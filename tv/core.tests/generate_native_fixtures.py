@@ -8,6 +8,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 from unittest.mock import patch
+from fixture_check import check_fixture
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "hue"))
@@ -170,8 +171,7 @@ def main():
         raise SystemExit("A committed public certificate fixture is missing.")
     payload = render(generate()) + "\n"
     if args.check:
-        if not path.exists() or path.read_text() != payload:
-            raise SystemExit("Native fixtures are stale; regenerate and review the Python changes.")
+        check_fixture(path, payload)
         print("Native fixtures match Python.")
     else:
         path.write_text(payload)

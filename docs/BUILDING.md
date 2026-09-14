@@ -10,7 +10,9 @@ the portable core targets `netstandard2.0`. The desktop tests target `net6.0`.
 - [.NET SDK 6.0.428](https://dotnet.microsoft.com/en-us/download/dotnet/6.0),
   including its .NET 6 runtime. `global.json` selects this version. A modern
   SDK alone is not a replacement for this tested legacy Tizen build setup.
-- Python 3.9 or later. CI uses Python 3.11.
+- Python 3.11 for the reference checks; the original Python 3.9 baseline also
+  matches. Python 3.12+ changes floating-point summation and can change a golden
+  packet at a rounding boundary, so use the documented interpreter.
 - OpenSSL 3 for HTTPS/DTLS integration tests. On macOS, install it with
   `brew install openssl@3`; the system LibreSSL is insufficient. On Ubuntu 22.04,
   install the `openssl` and `python3-venv` packages if absent.
@@ -60,6 +62,8 @@ OpenSSL 3 is missing; a release check must run them without skips.
 Four fixture generators execute the unchanged Python reference behaviour.
 Capture was always C#: its generator executes the frozen, hash-checked
 `tv/core.tests/oracle/7.0.5` source. Do not change fixtures to make new code pass.
+Intermediate doubles allow the C# tests' existing absolute `1e-12` tolerance
+across host math libraries. Source hashes and complete packet bytes remain exact.
 
 ## Build the installer
 

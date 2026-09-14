@@ -14,6 +14,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from fixture_check import check_fixture
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = "7.0.5"
@@ -109,8 +110,7 @@ def main():
         fixtures = {"baseline": BASELINE, "source_sha256": SOURCE_HASHES, **json.loads(result.read_text())}
         rendered = json.dumps(fixtures, indent=2) + "\n"
     if args.check:
-        if TARGET.read_text() != rendered:
-            raise SystemExit("Capture fixtures differ from the 7.0.5 sampler.")
+        check_fixture(TARGET, rendered)
         print("Capture fixtures match the original 7.0.5 sampler.")
     else:
         TARGET.write_text(rendered)

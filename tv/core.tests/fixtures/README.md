@@ -5,7 +5,7 @@ and `hue/huesync/huestream.py`. The generator records their SHA-256 hashes and
 uses synthetic channel IDs, positions, colours, and an area UUID. It never
 loads bridge configuration or credentials.
 
-From the repository root, with Python 3.9 or later:
+From the repository root, with Python 3.11 (or the original 3.9 baseline):
 
 ```sh
 python3 tv/core.tests/generate_mapping_fixtures.py
@@ -32,8 +32,12 @@ both blend modes, gain/fade/clipping, per-zone impulses, and seeded random
 20-channel layouts. Transfer fixtures cover all 256 sRGB byte values and the
 adjacent doubles around each transfer-function threshold.
 
-Floating-point comparisons allow an absolute error of `1e-12` for platform math
-differences. Complete wire messages must match byte-for-byte with no tolerance.
+Floating-point comparisons, including generator `--check`, allow an absolute
+error of `1e-12` for host math-library differences. Source hashes, types,
+structure, integer values and complete wire messages still match exactly.
+Use Python 3.11 for reference checks (the original Python 3.9 baseline also
+matches). Python 3.12 changed floating-point summation and can change a packet
+at a rounding boundary; it is not the supported oracle toolchain.
 
 This ports the host-side colour pipeline only. Average's capture-side salience
 and temporal smoothing remain in `tv/service/Sampler.cs`; its unchanged gamut
