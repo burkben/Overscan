@@ -1,17 +1,17 @@
 # Build Overscan
 
-The TV runs the legacy Tizen .NET runtime. The UI/service target `tizen50` and
+The UI/service target the TV's `tizen50` .NET runtime and
 the portable core targets `netstandard2.0`. The desktop tests target `net6.0`.
 
 ## Prerequisites
 
 - A recent Git with SHA-256 repository support. This repository uses SHA-256;
-  Git 2.50.1 was used for the initial clean checkout.
+  Git 2.50.1 is a tested version.
 - [.NET SDK 6.0.428](https://dotnet.microsoft.com/en-us/download/dotnet/6.0),
-  including its .NET 6 runtime. `global.json` selects this version. A modern
-  SDK alone is not a replacement for this tested legacy Tizen build setup.
-- Python 3.11 for the reference checks; the original Python 3.9 baseline also
-  matches. Python 3.12+ changes floating-point summation and can change a golden
+  including its .NET 6 runtime. `global.json` selects this version for the
+  `tizen50` build targets.
+- Python 3.11 for the reference checks; Python 3.9 also matches the fixtures.
+  Python 3.12+ changes floating-point summation and can change a golden
   packet at a rounding boundary, so use the documented interpreter.
 - OpenSSL 3 for HTTPS/DTLS integration tests. On macOS, install it with
   `brew install openssl@3`; the system LibreSSL is insufficient. On Ubuntu 22.04,
@@ -39,7 +39,7 @@ dotnet --version
 The commands below assume the virtual environment is active and `dotnet` is on
 PATH. On Windows, activate with `.venv\Scripts\Activate.ps1`; use the matching
 Python executable. The package helper also accepts `--dotnet /path/to/dotnet`.
-No TV, Hue Bridge, credentials or private Git history is required to build/test.
+No TV, Hue Bridge or credentials are required to build/test.
 
 ## Run the checks
 
@@ -59,9 +59,9 @@ on localhost. Set `HUESYNC_PYTHON` to the virtual environment's Python executabl
 if the test process cannot find it. The Python integration tests skip when
 OpenSSL 3 is missing; a release check must run them without skips.
 
-Four fixture generators execute the unchanged Python reference behaviour.
-Capture was always C#: its generator executes the frozen, hash-checked
-`tv/core.tests/oracle/7.0.5` source. Do not change fixtures to make new code pass.
+Four fixture generators execute the Python reference implementation.
+The capture generator executes a [frozen C# reference](../tv/core.tests/oracle/7.0.5/README.md)
+and verifies its source hashes. Do not change fixtures to make new code pass.
 Intermediate doubles allow the C# tests' existing absolute `1e-12` tolerance
 across host math libraries. Source hashes and complete packet bytes remain exact.
 
@@ -80,10 +80,11 @@ Outputs:
 The helper builds and signs the combined UI/service package, then checks its
 manifests, launcher name, runtime dependencies, license notices and resources.
 It rejects provisioning/signing-input/debug files and local home/checkout paths.
-It loads the actual packaged core with and without an older Newtonsoft.Json
-already loaded. Keep the private **TizenHueSync.Json** assembly identity.
+It also verifies that the packaged libraries load correctly on a runtime with
+a preloaded JSON library. See [build internals](../tv/build/README.md) when
+changing dependency or assembly settings.
 
-The legacy SDK uses its default signing certificates for this build. This is
+The Tizen SDK uses its default signing certificates for this build. This is
 an input for sideloading with Apps2Samsung, which handles the TV installation
 and signing requirements. It is not a Samsung Store submission. Keep the same
 installer signing identity for updates; see the [installation guide](INSTALL.md).
@@ -110,13 +111,5 @@ python3 tools/render_panel_preview.py dist-local/ui-preview
 Pass `--font /path/to/font.ttf` if the default desktop font is unavailable.
 After changing rounded shapes, add `--assets tv/ui/res/panel` and review the
 generated PNGs. The preview uses the same geometry as the native UI but cannot
-emulate Tizen font layout or remote behaviour. A previous desktop preview missed
-heading clipping seen on the TV; device checks remain essential.
-
-## Compatibility identifiers
-
-The visible name is **Overscan**. `org.tizenhuesync.tv`, its UI/service IDs,
-Preference keys and existing assembly names are intentionally retained from
-the earlier test app. This lets same-signer updates preserve pairing and keeps
-the private JSON binding that older TVs require. They are implementation
-identifiers, not a dependency on a different repository.
+emulate Tizen font layout or remote behaviour. Check text layout and controls
+on a TV using the [device checklist](TESTING.md).

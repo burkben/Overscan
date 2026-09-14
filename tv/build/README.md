@@ -1,8 +1,9 @@
 # Private Json.NET assembly
 
-The 2019 TV reported `FileLoadException` for `Newtonsoft.Json` during settings
-initialization, even though version 13.0.4 was in the TPK. A packaged DLL's
-presence does not establish which assembly a platform loader will bind to.
+Tizen can preload a Newtonsoft.Json assembly that is incompatible with the
+app's dependency. This can cause `FileLoadException` during initialization even
+when the required version is in the TPK. A packaged DLL's presence does not
+establish which assembly the platform loader will bind to.
 
 `PrivateJson.targets` uses Mono.Cecil 0.11.6 at build time to give the upstream
 13.0.4 **netstandard2.0** DLL the assembly name `TizenHueSync.Json`. It preserves

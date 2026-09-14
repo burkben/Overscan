@@ -3,35 +3,30 @@
 ## Tested TVs
 
 The maintainer has tested working native TV-to-Hue sync on **two Samsung Frame
-TVs**. The table records each physical TV separately so the baseline can grow
-with model-specific reports. Compatibility depends on the TV, firmware and
+TVs**. The table records each physical TV separately so compatibility information
+can grow with model-specific reports. Compatibility depends on the TV, firmware and
 video input.
 
 | TV | Model / generation | Tizen | Recorded result |
 | --- | --- | --- | --- |
-| Frame 1 | QN65LS03RAFXZA / LS03R, 2019 | 5.0 | Working native sync; detailed development baseline below. |
+| Frame 1 | QN65LS03RAFXZA / LS03R, 2019 | 5.0 | Working native sync; confirmed controls and video inputs below. |
 | Frame 2 | QN65LS03BAFXZA / LS03B, 2022 | 6.5 | Working native sync. |
 
-The maintainer reports testing many development builds, likely beginning with
-the 7.0 series, but does not recall the exact versions tested on each TV.
-That starting point is approximate. Firmware versions have not been recorded;
-the second TV's installed Tizen version is also unknown. The Overscan 1.0.2
-checks below remain open until tested.
+Exact app versions for these reports and TV firmware versions were not recorded.
+Use the checklist below to record results for each TV and Overscan release.
 
 Samsung lists QN65LS03BAFXZA in its
 [2022 Frame specification sheet](https://image-us.samsung.com/SamsungUS/samsungbusiness/tv-ci-resources/2022-the-frame-spec-sheet/2022_The_Frame_Spec_Sheet.pdf).
 
 ## What has been established
 
-The development baseline runs on a **2019 Samsung Frame LS03R with Tizen 5.0**.
-Capture worked with a built-in video app and an HDMI source. The tester confirmed
+On the **2019 Samsung Frame LS03R with Tizen 5.0**, capture worked with a built-in
+video app and an HDMI source. The tester confirmed
 Start/Resume, Stop, Room/Colour selection and BACK, and described turn-off as
 graceful. Average versus Dominant preference remains under evaluation.
 
-The setup flow has been tried on the TV and received positive feedback, with a
-reported heading-clipping problem. Version 1.0.1 split large headings into
-separate labels; 1.0.2 adds Overscan branding. The revised rendering and the full
-pairing/reset checklist below have not yet been confirmed on the device.
+Setup has also been tried on the TV. The current 1.0.2 build still needs the
+full pairing/reset, persistence and rendering checks listed below.
 
 Compatibility beyond these two TVs is unverified. Successful
 installation, desktop tests or a layout preview do not establish capture or
@@ -81,8 +76,8 @@ Python suites with OpenSSL integration enabled, and the package checker. Review
 the public source and final TPK, including resource contents and certificate
 metadata, for private information. Use synthetic preview images only.
 
-Keep all project/upstream/library notices. Verify the public checkout builds
-without any private history, configuration or local build cache dependency.
+Keep all project/upstream/library notices. Verify a fresh checkout builds
+without device configuration or a pre-existing local build cache.
 Package checks cover the private JSON loader, both app manifests, resource
 identity, license text and absence of provisioning/debug/signing-input files.
 

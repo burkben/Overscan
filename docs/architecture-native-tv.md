@@ -68,13 +68,13 @@ for the old workers to finish before forgetting pairing; failure retains the
 old data. Cleanup is best-effort if the bridge is unreachable, and power loss
 cannot run it. Only one TV should sync through a shared bridge at a time.
 
-## Older runtime compatibility
+## Runtime compatibility
 
 The UI/service target API 5. Core remains free of Tizen references. Json.NET is
 renamed at build time to **TizenHueSync.Json** to prevent the platform's older
 assembly satisfying an incompatible reference. Tests load the actual packaged
 DLLs in both clean and older-JSON contexts. See [build internals](../tv/build/README.md).
 
-The `org.tizenhuesync.tv` package identity and internal namespaces are retained
-for updates. The app's visible name is Overscan. No private repository, old Git
-commits or laptop Hue configuration is required by this source snapshot.
+App IDs, Preference keys and signing identity form the update and persistence
+contracts. Keep them stable across Overscan releases so updates preserve pairing
+and settings. Builds require only this repository and the documented toolchain.

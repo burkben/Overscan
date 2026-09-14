@@ -6,7 +6,7 @@ holds the current colours while you choose.
 
 | Style | Behaviour |
 | --- | --- |
-| **Average** — default | Blends nearby colours for a softer look. Matches the established capture/mapping baseline. |
+| **Average** — default | Blends nearby colours for a softer look. |
 | **Dominant** — experimental | Chooses a stronger local hue from the sampled picture. Can keep separate colours more distinct in mixed scenes. |
 
 Neither is declared the best style. Feedback from real footage and different
@@ -23,8 +23,8 @@ follows. Back-of-room lights blend a screen column without using height.
 
 Average combines capture-side salience, linear-light averaging, gamut mapping
 and temporal smoothing. Its mapping and encoded packets are checked against
-Python; capture output is checked against the included frozen 7.0.5 C# sampler.
-The source oracle and fixture hashes make this repeatable without old Git history.
+the Python reference. Capture output is checked against a frozen C# sampler
+included with the tests. See the [reference fixtures](../tv/core.tests/fixtures/README.md).
 
 Dominant pools 24 hue buckets plus a neutral bucket across each light's region.
 Neighbouring buckets are combined; near-black/low-saturation samples are handled

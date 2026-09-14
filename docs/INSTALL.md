@@ -6,9 +6,8 @@ app first. The TV, bridge and installation device should share the same network.
 Only the TV and bridge are needed during playback.
 
 Working sync has been tested on **two Samsung Frame TVs: a 2019 LS03R
-(QN65LS03RAFXZA, Tizen 5.0) and a 2022 LS03B (QN65LS03BAFXZA)**.
-The LS03B's installed firmware/Tizen version is not recorded. See the
-[tested-TV records and device checklist](TESTING.md) for the evidence and
+(QN65LS03RAFXZA, Tizen 5.0) and a 2022 LS03B (QN65LS03BAFXZA, Tizen 6.5)**.
+See the [tested-TV records and device checklist](TESTING.md) for the evidence and
 remaining checks for each TV.
 
 ## Install with Apps2Samsung

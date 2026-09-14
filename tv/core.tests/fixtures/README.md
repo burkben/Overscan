@@ -5,7 +5,7 @@ and `hue/huesync/huestream.py`. The generator records their SHA-256 hashes and
 uses synthetic channel IDs, positions, colours, and an area UUID. It never
 loads bridge configuration or credentials.
 
-From the repository root, with Python 3.11 (or the original 3.9 baseline):
+From the repository root, with Python 3.11 (Python 3.9 also matches the fixtures):
 
 ```sh
 python3 tv/core.tests/generate_mapping_fixtures.py
@@ -35,32 +35,31 @@ adjacent doubles around each transfer-function threshold.
 Floating-point comparisons, including generator `--check`, allow an absolute
 error of `1e-12` for host math-library differences. Source hashes, types,
 structure, integer values and complete wire messages still match exactly.
-Use Python 3.11 for reference checks (the original Python 3.9 baseline also
-matches). Python 3.12 changed floating-point summation and can change a packet
+Use Python 3.11 for reference checks (Python 3.9 also matches the fixtures).
+Python 3.12 changed floating-point summation and can change a packet
 at a rounding boundary; it is not the supported oracle toolchain.
 
-This ports the host-side colour pipeline only. Average's capture-side salience
-and temporal smoothing remain in `tv/service/Sampler.cs`; its unchanged gamut
+Mapping fixtures cover the shared colour pipeline. Average's capture-side
+salience and temporal smoothing live in `tv/service/Sampler.cs`; gamut
 projection is shared through `tv/core/HueGamut.cs`. No additional smoothing or
 gamut stage is applied to Average.
 
-The remaining port is checked by `native.json`, generated using
+Native bridge and sender behaviour is checked by `native.json`, generated using
 `generate_native_fixtures.py`. It covers channel parsing, light snapshots and
 restore request bodies, unwritten-zone repair, configuration defaults, and the
 actual Python sender loop under a virtual clock. Public `.der` certificates
 use different subject/issuer names; their temporary signing keys are discarded.
 Regeneration reuses those public certificates to keep the fixtures deterministic.
 
-`FrameRepair` now carries the receiver workaround into the native mailbox. See
-`docs/architecture-native-tv.md` for integration, pairing and the remaining
-on-device soak test.
+`FrameRepair` repairs unwritten capture zones in the native mailbox. See the
+[architecture guide](../../../docs/architecture-native-tv.md) for integration
+and pairing, and the [device checklist](../../../docs/TESTING.md) for TV tests.
 
-## Capture baseline and experimental Dominant mode
+## Capture reference and experimental Dominant mode
 
-`capture-average.json` comes from executing the actual C# 7.0.5 sampler in
-[`oracle/7.0.5`](../oracle/7.0.5). There is no Python implementation
-of that capture sampler to use as an oracle. The generator compiles its
-original `Sampler.cs` and `Config.cs` from that frozen copy, calls their pure frame/gamut
+`capture-average.json` comes from executing the
+[frozen C# capture reference](../oracle/7.0.5/README.md). The generator compiles
+its `Sampler.cs` and `Config.cs`, calls their pure frame/gamut
 analysis on synthetic inputs, and records the output. No TV, capture library
 or real screen content is involved. Regenerate with:
 
@@ -69,15 +68,14 @@ python3 tv/core.tests/generate_capture_fixtures.py
 python3 tv/core.tests/generate_capture_fixtures.py --check
 ```
 
-The generator verifies both source hashes; no previous Git history is needed. The tests compare
+The generator verifies both source hashes. The tests compare
 whole Average frames byte-for-byte, both with and without histogram collection,
-and compare the extracted gamut projection with the original at `1e-12`.
+and compare gamut projection with the reference at `1e-12`.
 Each frame starts with fresh temporal state, so these fixtures check capture
 conversion, sampling geometry, salience, gamut mapping and output quantization;
 they do not prove the full temporal response curve.
 
-Dominant selection is explicitly new behaviour, exercised with synthetic scene
-properties rather than presented as Python parity. See
+Dominant selection is exercised with synthetic scene properties. See
 [`docs/colour-comparison.md`](../../../docs/colour-comparison.md).
 
 `area-listing.json` comes from `generate_area_fixtures.py`, which executes

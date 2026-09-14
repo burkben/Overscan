@@ -12,14 +12,14 @@ computer left running during playback.
 
 ## Why I built this
 
-I am a huge fan of Samsung The Frame series ov TVs.  I love the smart TV functionality 
-but was frustrated by the requirement of using an HDMI Box.  I was overjoyed 
+I am a huge fan of Samsung The Frame series ov TVs.  I love the smart TV functionality
+but was frustrated by the requirement of using an HDMI Box.  I was overjoyed
 when I heard about the official app on the Tizen store.  Unfortunately the app is not
 available for 2019 Frame TVs.  Every avenue I explored indicated that there was just
 no service or API to call.  The thing is that the TV has [ACR](https://en.wikipedia.org/wiki/Automatic_content_recognition) so
 I knew that it had some sort of method to do screen capture.  After a lot of trial, error,
-and research, I was able to get a functional prototype. 
-I hope you enjoy this as much as I do.  I still am not totally sold on how the colors work, 
+and research, I was able to get a functional prototype.
+I hope you enjoy this as much as I do.  I still am not totally sold on how the colors work,
 and I only tested this with downlights, so I would love feedback and more test results from you.
 
 ## What it does
@@ -43,7 +43,7 @@ bridge must be on the same network. TVs sharing one bridge must take turns
 syncing.
 
 **Working sync has been tested on two Samsung Frame TVs: a 2019 LS03R and a
-2022 LS03B.** The documented 2019 baseline uses Tizen 5.0 and includes
+2022 LS03B.** On the 2019 Frame (Tizen 5.0), confirmed tests include
 built-in video and HDMI capture, Start/Resume, Stop, Room, Colour and BACK.
 See the [tested-TV records and checklist](docs/TESTING.md) for model-specific
 results and the remaining 1.0.2 pairing/reset and rendering checks.
