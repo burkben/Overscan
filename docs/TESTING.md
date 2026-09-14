@@ -1,5 +1,20 @@
 # Compatibility and release checks
 
+## Tested TVs
+
+The maintainer has tested working native TV-to-Hue sync on **two Samsung Frame
+TVs**. The table records each physical TV separately so the baseline can grow
+with model-specific reports. Compatibility depends on the TV, firmware and
+video input.
+
+| TV | Model / year | Tizen | Recorded result |
+| --- | --- | --- | --- |
+| Frame 1 | QN65LS03RAFXZA / LS03R, 2019 | 5.0 | Working native sync; detailed development baseline below. |
+| Frame 2 | Samsung Frame; model/year awaiting confirmation | Awaiting confirmation | Working sync reported by the maintainer; app version and individual test results to be recorded. |
+
+The two-TV report was confirmed on 13 September 2026. It does not identify the
+app version on each TV; the Overscan 1.0.2 checks below remain open until tested.
+
 ## What has been established
 
 The development baseline runs on a **2019 Samsung Frame LS03R with Tizen 5.0**.
@@ -12,12 +27,16 @@ reported heading-clipping problem. Version 1.0.1 split large headings into
 separate labels; 1.0.2 adds Overscan branding. The revised rendering and the full
 pairing/reset checklist below have not yet been confirmed on the device.
 
-Other TV models, firmware and capture interfaces are unverified. Successful
+Compatibility beyond these two TVs is unverified. Successful
 installation, desktop tests or a layout preview do not establish capture or
 remote behaviour on a particular TV. Please report specific tests rather than
 describing a model as universally supported.
 
 ## Device checklist
+
+Record results separately for each TV and app version. Mark checks you have not
+run as **not tested**. Stop sync on any other device using the same Hue Bridge
+before starting; the TVs must take turns.
 
 - [ ] Launcher/menu show Overscan and the expected version.
 - [ ] Welcome, bridge-button, room and error-screen headings render in full.
@@ -35,6 +54,19 @@ describing a model as universally supported.
 Record TV model/year, firmware/Tizen version, app version and the exact tests
 performed. Include SDR/HDR, video source and light models for colour reports.
 Keep serial numbers, DUIDs and credentials private.
+
+## Share a TV test result
+
+[Open a TV compatibility report](https://github.com/burkben/Overscan/issues/new?template=bug_report.yml).
+Successful tests are useful too. Submit one report per TV, with its model/year,
+firmware/Tizen version, app version and the checklist items you tried. Identify
+each built-in app or HDMI source tested and whether the lights followed it.
+Installing or opening the menu alone does not establish working capture.
+
+For Average/Dominant feedback, describe the scene, SDR/HDR if known, light
+models, colour accuracy, brightness and responsiveness. A preference for one
+style is useful feedback even when both work. Screenshots are optional; remove
+network addresses and other private details before sharing them.
 
 ## Before publishing an installer
 

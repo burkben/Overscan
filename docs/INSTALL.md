@@ -5,8 +5,9 @@ lights. Create an Entertainment area and position its lights in the Hue phone
 app first. The TV, bridge and installation device should share the same network.
 Only the TV and bridge are needed during playback.
 
-The tested baseline is the **2019 Samsung Frame LS03R / Tizen 5.0**. Other models
-and firmware are unverified; see [compatibility and device testing](TESTING.md).
+Working sync has been tested on **two Samsung Frame TVs**, including a
+**2019 Frame LS03R / Tizen 5.0**. See the [tested-TV records and device
+checklist](TESTING.md) for the evidence and remaining checks for each TV.
 
 ## Install with Apps2Samsung
 

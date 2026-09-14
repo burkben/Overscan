@@ -3,7 +3,18 @@ description: Report a problem or a successful test on your TV.
 body:
   - type: markdown
     attributes:
-      value: Please remove bridge keys, certificate files, network addresses and personal details from screenshots/logs before sharing them.
+      value: Successful TV tests are welcome. Please submit one TV per compatibility report and mark checks you have not run as "not tested". Remove bridge keys, certificate files, network addresses and personal details from screenshots/logs before sharing them.
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Working sync on this TV
+        - Partial operation or a rendering problem
+        - Unable to install or start
+        - Another bug or regression
+    validations:
+      required: true
   - type: input
     id: version
     attributes:

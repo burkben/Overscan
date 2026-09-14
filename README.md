@@ -30,13 +30,16 @@ lights arranged in an Entertainment area using the Hue phone app. The TV and
 bridge must be on the same network. TVs sharing one bridge must take turns
 syncing.
 
-**Tested baseline: 2019 Samsung Frame LS03R, Tizen 5.0.** Capture and the everyday
-Start/Resume, Stop, Room, Colour and BACK controls have been tested on that TV,
-including video from built-in apps and an HDMI source. Other models and firmware
-are unverified. First-run pairing/reset, persistence and the latest heading
-layout have a [device checklist](docs/TESTING.md) still to complete. This project
-depends on a device-specific capture interface, so installing successfully does
-not establish that a TV can capture video.
+**Working sync has been tested on two Samsung Frame TVs**, including a
+**2019 Frame LS03R with Tizen 5.0**. The documented 2019 baseline includes
+built-in video and HDMI capture, Start/Resume, Stop, Room, Colour and BACK.
+See the [tested-TV records and checklist](docs/TESTING.md) for model-specific
+results and the remaining 1.0.2 pairing/reset and rendering checks.
+
+Compatibility beyond those two TVs is unverified. The capture interface varies
+by device, so installing successfully does not establish working video capture.
+[Share a successful test or a problem on your TV](https://github.com/burkben/Overscan/issues/new?template=bug_report.yml)
+to help expand the baseline.
 
 [Remote controls](docs/tv-menu.md) · [Colour styles](docs/colour-comparison.md) ·
 [How it works](docs/architecture-native-tv.md) · [Contributing](CONTRIBUTING.md)
