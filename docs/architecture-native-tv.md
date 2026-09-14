@@ -1,0 +1,80 @@
+# Native TV architecture
+
+Overscan runs capture and Hue Entertainment streaming inside one Tizen .NET
+service. A separate NUI application provides the remote-controlled menu.
+
+```mermaid
+flowchart LR
+    Menu[Overscan menu] -->|AppControl| Runtime[TV service]
+    Capture[Native video capture] --> Slot[Latest frame]
+    Slot --> Mapping[Colour and light mapping]
+    Mapping --> Sender[DTLS sender]
+    Runtime --> Capture
+    Runtime --> Sender
+    Runtime -->|Pinned HTTPS| Bridge[Hue Bridge]
+    Sender -->|HueStream| Bridge
+```
+
+## Source layout
+
+| Directory | Responsibility |
+| --- | --- |
+| `tv/core` | Tizen-independent `netstandard2.0` bridge client, pairing, mapping, sender and session ownership |
+| `tv/service` | Tizen Preference, background workers and device capture |
+| `tv/ui` | NUI launcher and renderer |
+| `tv/shared` | Menu scene, remote navigation and AppControl protocol |
+| `tv/core.tests` | Unit/integration tests, synthetic fixtures and frozen capture oracle |
+| `tv/ui.preview` | Exports shared layout geometry for desktop inspection |
+| `tv/build`, `tv/package.checks` | Private JSON assembly generation and packaged startup verification |
+| `hue` | Unchanged Python reference client, fixtures' oracle and mock bridge |
+
+## Capture and colour
+
+The tested 2019 Frame path loads the TV's `libsec-video-capture.so.0` and captures
+640×360 NV12 frames. Overscan samples 50 perimeter zones, excludes detected top/
+bottom black bars and uses the outer 12% of the remaining picture. It keeps only
+the latest frame rather than queuing old pictures.
+
+Average blends linear-light colours, gamut maps and smooths them. Dominant uses
+local hue distributions to choose a stronger colour. Each Hue channel combines
+zones according to its configured light position. New setup uses the tested
+stretch mapping preset, sigma 0.45 and Average. See [colour styles](colour-comparison.md).
+
+The sender has a 25 Hz cap. By default it sends fresh captures as they arrive
+with 5 Hz keepalives; the cap is not a claim of 25 unique captured frames per
+second. Capture support and colour conversion can vary by TV/firmware.
+
+## Pairing, ownership and shutdown
+
+Setup discovers a bridge, pairs through the physical link button and saves the
+credentials and Entertainment area in this TV's Preference data. An incomplete
+pairing survives app restart. Capture/streaming workers start only after setup
+has a complete pairing and area. Sync stays off until Start.
+
+Authenticated HTTPS connections verify the bridge's subject identity and
+certificate fingerprint. A first pin is saved before acceptance; pin changes
+fail closed. Discovery probes carry no credentials. Pairing requests are bounded,
+idempotent by request ID, and associated with a context so stale controls cannot
+cross a reset.
+
+Opening the menu renews a temporary colour hold. Start/Resume sends the desired
+power, selected settings and hold release together, then closes when the local
+service confirms. BACK from the main menu releases the hold while retaining the
+requested power state.
+
+Each streaming session owns its original area and snapshot of the lights. Stop
+closes DTLS, stops the area and attempts to restore those settings. Reset waits
+for the old workers to finish before forgetting pairing; failure retains the
+old data. Cleanup is best-effort if the bridge is unreachable, and power loss
+cannot run it. Only one TV should sync through a shared bridge at a time.
+
+## Older runtime compatibility
+
+The UI/service target API 5. Core remains free of Tizen references. Json.NET is
+renamed at build time to **TizenHueSync.Json** to prevent the platform's older
+assembly satisfying an incompatible reference. Tests load the actual packaged
+DLLs in both clean and older-JSON contexts. See [build internals](../tv/build/README.md).
+
+The `org.tizenhuesync.tv` package identity and internal namespaces are retained
+for updates. The app's visible name is Overscan. No private repository, old Git
+commits or laptop Hue configuration is required by this source snapshot.

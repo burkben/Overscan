@@ -1,0 +1,61 @@
+<Project>
+  <!-- Keep Json.NET's implementation and namespaces, but give the assembly a
+       private identity. A TV's preloaded Newtonsoft.Json must never satisfy
+       our reference to a different version. Generate before compilation so
+       the laptop tests and the TPK use the same assembly references. -->
+  <PropertyGroup>
+    <PrivateJsonDirectory>$(MSBuildProjectDirectory)/obj/$(Configuration)/private-json</PrivateJsonDirectory>
+    <PrivateJsonPath>$(PrivateJsonDirectory)/TizenHueSync.Json.dll</PrivateJsonPath>
+    <PrivateJsonTargetsPath>$(MSBuildThisFileFullPath)</PrivateJsonTargetsPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" GeneratePathProperty="true"
+                      PrivateAssets="all" ExcludeAssets="compile;runtime" />
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" GeneratePathProperty="true"
+                      PrivateAssets="all" ExcludeAssets="all" />
+    <Reference Include="TizenHueSync.Json">
+      <HintPath>$(PrivateJsonPath)</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <UsingTask TaskName="CreatePrivateJsonAssembly" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source Required="true" />
+      <Destination Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Reference Include="$(PkgMono_Cecil)/lib/netstandard2.0/Mono.Cecil.dll" />
+      <Using Namespace="Mono.Cecil" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        using (var assembly = AssemblyDefinition.ReadAssembly(Source))
+        {
+            if (assembly.Name.Name != "Newtonsoft.Json" || assembly.Name.Version.Major != 13)
+                throw new System.InvalidOperationException("Unexpected Json.NET assembly identity.");
+            assembly.Name.Name = "TizenHueSync.Json";
+            assembly.Name.PublicKey = new byte[0];
+            assembly.Name.HasPublicKey = false;
+            assembly.MainModule.Name = "TizenHueSync.Json.dll";
+            assembly.MainModule.Attributes &= ~ModuleAttributes.StrongNameSigned;
+            // Only assembly identity/signature metadata changes. Method bodies,
+            // public API, version, resources and copyright remain upstream's.
+            assembly.Write(Destination, new WriterParameters { DeterministicMvid = true });
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="GeneratePrivateJson" BeforeTargets="ResolveAssemblyReferences"
+          DependsOnTargets="ResolvePackageAssets"
+          Inputs="$(PkgNewtonsoft_Json)/lib/netstandard2.0/Newtonsoft.Json.dll;$(PrivateJsonTargetsPath)"
+          Outputs="$(PrivateJsonPath)">
+    <MakeDir Directories="$(PrivateJsonDirectory)" />
+    <CreatePrivateJsonAssembly Source="$(PkgNewtonsoft_Json)/lib/netstandard2.0/Newtonsoft.Json.dll"
+                               Destination="$(PrivateJsonPath)" />
+    <ItemGroup>
+      <FileWrites Include="$(PrivateJsonPath)" />
+    </ItemGroup>
+  </Target>
+</Project>

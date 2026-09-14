@@ -1,0 +1,12 @@
+<Project>
+  <!-- Core's public bridge API includes Json.NET values. Raw assembly
+       references do not flow transitively as compile assets, so consumers
+       reference the same generated DLL explicitly. Core builds first through
+       the existing project-reference graph. -->
+  <ItemGroup>
+    <Reference Include="TizenHueSync.Json">
+      <HintPath>$(MSBuildThisFileDirectory)../core/obj/$(Configuration)/private-json/TizenHueSync.Json.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

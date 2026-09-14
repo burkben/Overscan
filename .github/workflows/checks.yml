@@ -1,0 +1,56 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-and-package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      # checkout initializes before fetching; match this repository's format.
+      GIT_DEFAULT_HASH: sha256
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '6.0.428'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+      - name: Install test dependencies
+        run: python3 -m pip install -r requirements-dev.txt
+      - name: Verify OpenSSL 3 is available
+        run: |
+          python3 -c "import sys; sys.path.insert(0, 'hue'); from tests.mock_bridge import openssl_binary; assert openssl_binary(), 'OpenSSL 3 is required'"
+      - name: Check public source boundaries
+        run: |
+          python3 tools/check_public_source.py
+          python3 -m unittest discover -s tools/tests
+      - name: Verify reference fixtures
+        run: |
+          python3 tv/core.tests/generate_mapping_fixtures.py --check
+          python3 tv/core.tests/generate_native_fixtures.py --check
+          python3 tv/core.tests/generate_area_fixtures.py --check
+          python3 tv/core.tests/generate_pairing_fixtures.py --check
+          python3 tv/core.tests/generate_capture_fixtures.py --check
+      - name: Test C# core and remote navigation
+        run: dotnet test tv/core.tests/Core.Tests.csproj --verbosity minimal
+      - name: Test unchanged Python reference
+        run: python3 -m unittest discover -s hue/tests
+      - name: Build and inspect the TPK
+        run: python3 tools/build_tv_package.py

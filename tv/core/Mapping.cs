@@ -1,0 +1,251 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+
+namespace TizenHueSync.Core
+{
+    /// <summary>
+    /// Entertainment channel position: x left to right, y back to front,
+    /// z bottom to top. Immutable because a ZoneMap precomputes its weights.
+    /// </summary>
+    public sealed class Channel
+    {
+        public const double BackThreshold = 0.1;
+
+        public int ChannelId { get; }
+        public double X { get; }
+        public double Y { get; }
+        public double Z { get; }
+        public string Name { get; }
+        public double Frontness
+        {
+            get { return Clamp((Y - BackThreshold) / (1.0 - BackThreshold), 0.0, 1.0); }
+        }
+
+        public Channel(int channelId, double x, double y, double z, string name = "")
+        {
+            ChannelId = channelId;
+            X = Clamp(x); Y = Clamp(y); Z = Clamp(z);
+            Name = name;
+        }
+
+        private static double Clamp(double value, double lo = -1.0, double hi = 1.0)
+        {
+            return value < lo ? lo : (value > hi ? hi : value);
+        }
+    }
+
+    public readonly struct ZonePosition
+    {
+        public double X { get; }
+        public double Z { get; }
+        public ZonePosition(double x, double z) { X = x; Z = z; }
+    }
+
+    public readonly struct ZoneWeight
+    {
+        public int Index { get; }
+        public double Weight { get; }
+        public ZoneWeight(int index, double weight) { Index = index; Weight = weight; }
+    }
+
+    /// <summary>
+    /// Port of hue/huesync/mapping.py. Front lights follow a screen region;
+    /// back lights follow a column, ignoring height. The sparse Gaussian
+    /// weights are built once per area/geometry/settings change.
+    /// </summary>
+    public sealed class ZoneMap
+    {
+        public const double DefaultSigma = 0.45;
+        public const double WeightPrune = 1e-3;
+        public const double MinStretchSpan = 0.25;
+        public const string FitAbsolute = "absolute";
+        public const string FitStretch = "stretch";
+
+        public int HCount { get; }
+        public int VCount { get; }
+        public int ZoneCount { get { return Zones.Count; } }
+        public double Sigma { get; }
+        public bool BlendInLinear { get; }
+        public string Fit { get; }
+        public IReadOnlyList<Channel> Placed { get; }
+        public IReadOnlyList<Channel> Channels { get; }
+        public IReadOnlyList<int> ChannelIds { get; }
+        public IReadOnlyList<ZonePosition> Zones { get; }
+        public IReadOnlyList<IReadOnlyList<ZoneWeight>> Weights { get; }
+
+        public ZoneMap(IReadOnlyList<Channel> channels, int hCount, int vCount,
+                       double sigma = DefaultSigma, bool blendInLinear = true,
+                       string fit = FitAbsolute)
+        {
+            if (channels == null || channels.Count == 0)
+                throw new ArgumentException("entertainment area has no channels to map onto");
+            if (sigma <= 0.0)
+                throw new ArgumentException("sigma must be positive");
+            if (fit != FitAbsolute && fit != FitStretch)
+                throw new ArgumentException("fit must be 'absolute' or 'stretch'");
+            if (channels.Any(c => c == null))
+                throw new ArgumentException("channel must not be null");
+
+            HCount = hCount; VCount = vCount; Sigma = sigma;
+            BlendInLinear = blendInLinear; Fit = fit;
+            Placed = Array.AsReadOnly(channels.ToArray());
+            Channels = Array.AsReadOnly(fit == FitStretch
+                ? StretchToScreen(Placed) : Placed.ToArray());
+            ChannelIds = Array.AsReadOnly(Channels.Select(c => c.ChannelId).ToArray());
+            Zones = Array.AsReadOnly(ZonePositions(hCount, vCount));
+            Weights = Array.AsReadOnly(Channels.Select(c =>
+                (IReadOnlyList<ZoneWeight>)Array.AsReadOnly(WeightsFor(c))).ToArray());
+        }
+
+        /// <summary>Top L→R, right T→B, bottom R→L, left B→T.</summary>
+        public static ZonePosition[] ZonePositions(int hCount, int vCount)
+        {
+            if (hCount < 0 || vCount < 0 || hCount + vCount == 0)
+                throw new ArgumentException("need at least one zone");
+            var positions = new ZonePosition[(hCount + vCount) * 2];
+            int at = 0;
+            for (int i = 0; i < hCount; i++)
+                positions[at++] = new ZonePosition(-1.0 + (2.0 * i + 1.0) / hCount, 1.0);
+            for (int i = 0; i < vCount; i++)
+                positions[at++] = new ZonePosition(1.0, 1.0 - (2.0 * i + 1.0) / vCount);
+            for (int i = 0; i < hCount; i++)
+                positions[at++] = new ZonePosition(1.0 - (2.0 * i + 1.0) / hCount, -1.0);
+            for (int i = 0; i < vCount; i++)
+                positions[at++] = new ZonePosition(-1.0, -1.0 + (2.0 * i + 1.0) / vCount);
+            return positions;
+        }
+
+        /// <summary>
+        /// Stretch x and z to the screen when their span is at least 0.25.
+        /// Depth is preserved, as are flat axes and single-light layouts.
+        /// </summary>
+        public static Channel[] StretchToScreen(IReadOnlyList<Channel> channels)
+        {
+            if (channels.Count < 2) return channels.ToArray();
+            double xMin = channels.Min(c => c.X), xSpan = channels.Max(c => c.X) - xMin;
+            double zMin = channels.Min(c => c.Z), zSpan = channels.Max(c => c.Z) - zMin;
+            return channels.Select(c => new Channel(c.ChannelId,
+                xSpan >= MinStretchSpan ? -1.0 + 2.0 * (c.X - xMin) / xSpan : c.X,
+                c.Y,
+                zSpan >= MinStretchSpan ? -1.0 + 2.0 * (c.Z - zMin) / zSpan : c.Z,
+                c.Name)).ToArray();
+        }
+
+        private ZoneWeight[] WeightsFor(Channel channel)
+        {
+            double twoSigmaSq = 2.0 * Sigma * Sigma;
+            double front = channel.Frontness;
+            var raw = new double[ZoneCount];
+            double peak = 0.0;
+            for (int i = 0; i < ZoneCount; i++)
+            {
+                double dx = channel.X - Zones[i].X, dz = channel.Z - Zones[i].Z;
+                // Preserve Python's operation order, including the depth blend.
+                double distanceSq = front * (dx * dx + dz * dz) + (1.0 - front) * (dx * dx);
+                raw[i] = Math.Exp(-distanceSq / twoSigmaSq);
+                peak = Math.Max(peak, raw[i]);
+            }
+
+            if (peak <= 0.0)
+                return Enumerable.Range(0, ZoneCount)
+                    .Select(i => new ZoneWeight(i, 1.0 / ZoneCount)).ToArray();
+
+            var kept = new List<ZoneWeight>();
+            double total = 0.0;
+            for (int i = 0; i < ZoneCount; i++)
+                if (raw[i] >= peak * WeightPrune)
+                {
+                    kept.Add(new ZoneWeight(i, raw[i]));
+                    total += raw[i];
+                }
+            return kept.Select(w => new ZoneWeight(w.Index, w.Weight / total)).ToArray();
+        }
+
+        /// <summary>
+        /// Blend one frame of 8-bit sRGB triples into one 0..1 sRGB triple per
+        /// channel, in ChannelIds order, ready for HueStreamEncoder.Encode.
+        /// Gain (brightness/fade) is applied in linear light in BOTH blend modes.
+        /// Returns a new array; neither the frame nor earlier results are modified.
+        /// </summary>
+        public double[][] Apply(byte[][] zones, double gain = 1.0)
+        {
+            if (zones == null || zones.Length != ZoneCount)
+                throw new ArgumentException("frame has " + (zones == null ? 0 : zones.Length)
+                    + " zones, this map expects " + ZoneCount);
+            var source = new double[ZoneCount, 3];
+            for (int i = 0; i < ZoneCount; i++)
+            {
+                if (zones[i] == null || zones[i].Length != 3)
+                    throw new ArgumentException("zone " + i + " is not an RGB triple");
+                for (int component = 0; component < 3; component++)
+                    source[i, component] = BlendInLinear
+                        ? Colour.SrgbToLinear(zones[i][component]) : zones[i][component] / 255.0;
+            }
+
+            var result = new double[Channels.Count][];
+            for (int c = 0; c < Channels.Count; c++)
+            {
+                double r = 0.0, g = 0.0, b = 0.0;
+                foreach (ZoneWeight weight in Weights[c])
+                {
+                    r += source[weight.Index, 0] * weight.Weight;
+                    g += source[weight.Index, 1] * weight.Weight;
+                    b += source[weight.Index, 2] * weight.Weight;
+                }
+                if (!BlendInLinear)
+                {
+                    r = Colour.SrgbToLinear(r);
+                    g = Colour.SrgbToLinear(g);
+                    b = Colour.SrgbToLinear(b);
+                }
+                if (gain != 1.0) { r *= gain; g *= gain; b *= gain; }
+                result[c] = new[] { Colour.LinearToSrgb(r), Colour.LinearToSrgb(g), Colour.LinearToSrgb(b) };
+            }
+            return result;
+        }
+
+        public string ZoneLabel(int index)
+        {
+            if (index < HCount) return "top[" + index + "/" + HCount + "]";
+            index -= HCount;
+            if (index < VCount) return "right[" + index + "/" + VCount + "]";
+            index -= VCount;
+            if (index < HCount) return "bottom[" + index + "/" + HCount + "]";
+            index -= HCount;
+            return "left[" + index + "/" + VCount + "]";
+        }
+
+        /// <summary>Mapping diagnostics without needing a bridge or television.</summary>
+        public string Describe(int topN = 4)
+        {
+            var culture = CultureInfo.InvariantCulture;
+            var text = new StringBuilder(string.Format(culture,
+                "{0} channels, {1}x{2} zones, sigma={3:F2}, fit={4}",
+                Channels.Count, HCount, VCount, Sigma, Fit));
+            for (int c = 0; c < Channels.Count; c++)
+            {
+                Channel placed = Placed[c], channel = Channels[c];
+                string moved = placed.X == channel.X && placed.Z == channel.Z ? ""
+                    : " [placed " + Signed(placed.X) + "," + Signed(placed.Z) + "]";
+                // OrderByDescending is stable, like Python's sorted: ties keep
+                // perimeter order. Explicit midpoint rounding matches Python %f.
+                string share = string.Join(", ", Weights[c].OrderByDescending(w => w.Weight)
+                    .Take(topN).Select(w => ZoneLabel(w.Index) + " "
+                        + Math.Round(w.Weight * 100.0, MidpointRounding.ToEven).ToString("F0", culture) + "%"));
+                text.Append('\n').AppendFormat(culture,
+                    "  channel {0,-3} ({1}, {2}, {3}){4} front={5:F2}{6} -> {7}",
+                    channel.ChannelId, Signed(channel.X), Signed(channel.Y), Signed(channel.Z),
+                    moved, channel.Frontness, string.IsNullOrEmpty(channel.Name) ? "" : "  " + channel.Name, share);
+            }
+            return text.ToString();
+        }
+
+        private static string Signed(double value)
+        {
+            return (value < 0.0 ? "" : "+") + value.ToString("F2", CultureInfo.InvariantCulture);
+        }
+    }
+}

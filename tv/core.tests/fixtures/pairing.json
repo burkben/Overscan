@@ -1,0 +1,139 @@
+{
+  "cases": [
+    {
+      "credentials": null,
+      "name": "button",
+      "outcome": "button",
+      "requests": [
+        {
+          "authenticated": false,
+          "body": {
+            "devicetype": "tizenhuesync#tv",
+            "generateclientkey": true
+          },
+          "method": "POST",
+          "path": "/api"
+        }
+      ],
+      "response": [
+        {
+          "error": {
+            "description": "link button not pressed",
+            "type": 101
+          }
+        }
+      ]
+    },
+    {
+      "credentials": [
+        "pairing-oracle-user",
+        "00112233445566778899AABBCCDDEEFF"
+      ],
+      "name": "success",
+      "outcome": "success",
+      "requests": [
+        {
+          "authenticated": false,
+          "body": {
+            "devicetype": "tizenhuesync#tv",
+            "generateclientkey": true
+          },
+          "method": "POST",
+          "path": "/api"
+        }
+      ],
+      "response": [
+        {
+          "success": {
+            "clientkey": "00112233445566778899AABBCCDDEEFF",
+            "username": "pairing-oracle-user"
+          }
+        }
+      ]
+    },
+    {
+      "credentials": null,
+      "name": "missing-clientkey",
+      "outcome": "error",
+      "requests": [
+        {
+          "authenticated": false,
+          "body": {
+            "devicetype": "tizenhuesync#tv",
+            "generateclientkey": true
+          },
+          "method": "POST",
+          "path": "/api"
+        }
+      ],
+      "response": [
+        {
+          "success": {
+            "username": "pairing-oracle-user"
+          }
+        }
+      ]
+    },
+    {
+      "credentials": null,
+      "name": "rejected",
+      "outcome": "error",
+      "requests": [
+        {
+          "authenticated": false,
+          "body": {
+            "devicetype": "tizenhuesync#tv",
+            "generateclientkey": true
+          },
+          "method": "POST",
+          "path": "/api"
+        }
+      ],
+      "response": [
+        {
+          "error": {
+            "description": "synthetic rejection",
+            "type": 1
+          }
+        }
+      ]
+    },
+    {
+      "credentials": null,
+      "name": "empty",
+      "outcome": "error",
+      "requests": [
+        {
+          "authenticated": false,
+          "body": {
+            "devicetype": "tizenhuesync#tv",
+            "generateclientkey": true
+          },
+          "method": "POST",
+          "path": "/api"
+        }
+      ],
+      "response": []
+    },
+    {
+      "credentials": null,
+      "name": "object",
+      "outcome": "error",
+      "requests": [
+        {
+          "authenticated": false,
+          "body": {
+            "devicetype": "tizenhuesync#tv",
+            "generateclientkey": true
+          },
+          "method": "POST",
+          "path": "/api"
+        }
+      ],
+      "response": {}
+    }
+  ],
+  "provenance": {
+    "hue/huesync/bridge.py": "ddd503687b486e9115bf2296cfeefd6d1a24c7b3ad6fdb71077f6d5c4c1444a5"
+  }
+}

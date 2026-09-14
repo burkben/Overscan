@@ -1,0 +1,68 @@
+using System;
+using System.Globalization;
+using System.Threading;
+using TizenHueSync.Core;
+
+namespace HueSyncProbe
+{
+    /// <summary>One bridge's workers. Replacement requires a complete stop.</summary>
+    sealed class NativeRuntime
+    {
+        private readonly CancellationTokenSource _stop = new CancellationTokenSource();
+        private readonly FrameMailbox _frames = new FrameMailbox();
+        private readonly Thread _capture, _sender;
+        private readonly object _stopGate = new object();
+        private volatile string _captureTiming = "";
+        public NativeSyncService Sync { get; }
+        public CancellationToken Token { get { return _stop.Token; } }
+        public string CaptureTiming { get { return _captureTiming; } }
+
+        public NativeRuntime(SyncConfiguration config, Action<SyncConfiguration> save, Action<string> log)
+        {
+            Sync = new NativeSyncService(config, _frames, save, log);
+            Sync.Hold(8);
+            _sender = new Thread(() => Sync.Run(_stop.Token)) { IsBackground = true, Name = "huesync-stream" };
+            _capture = new Thread(() =>
+            {
+                double started = MonotonicClock.Instance.Now;
+                bool first = true;
+                while (!_stop.IsCancellationRequested)
+                {
+                    try
+                    {
+                        Sampler.Run((h, v, rgb, palettes) =>
+                        {
+                            bool usable = _frames.Publish(h, v, rgb, MonotonicClock.Instance.Now,
+                                config.Input.RepairUnwrittenZones, palettes);
+                            if (usable && first)
+                            {
+                                first = false;
+                                _captureTiming = "capture wait " + (MonotonicClock.Instance.Now - started)
+                                    .ToString("F1", CultureInfo.InvariantCulture) + "s";
+                                log("Startup " + _captureTiming);
+                            }
+                        }, (kind, message) => log(kind + ": " + message), _stop.Token,
+                            () => Sync.Control.Enabled && Sync.State != "error",
+                            () => Sync.Control.ColourMode == ColourModes.Dominant);
+                    }
+                    catch (Exception ex) { log("Capture failed (" + ex.GetType().Name + ")."); }
+                    if (_stop.Token.WaitHandle.WaitOne(5000)) break;
+                }
+            }) { IsBackground = true, Name = "huesync-capture" };
+            _sender.Start(); _capture.Start();
+        }
+
+        public bool Stop(bool persistOff = true)
+        {
+            lock (_stopGate)
+            {
+                if (persistOff) Sync.SetEnabled(false);
+                _stop.Cancel(); _frames.Wake(); Sampler.Stop();
+                bool senderStopped = _sender.Join(11000);
+                bool captureStopped = _capture.Join(1000);
+                // Never dispose a mailbox beneath a still-blocked native call.
+                return senderStopped && captureStopped;
+            }
+        }
+    }
+}

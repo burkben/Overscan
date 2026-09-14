@@ -1,0 +1,38 @@
+<Project Sdk="Tizen.NET.Sdk/1.1.9">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>tizen50</TargetFramework>
+    <AssemblyName>HueSyncProbeUi</AssemblyName>
+    <RootNamespace>HueSyncProbe.Ui</RootNamespace>
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>None</DebugType>
+  </PropertyGroup>
+
+  <!-- Referencing the service project makes the legacy Tizen SDK merge its
+       manifest and bundle its assembly into this project's single TPK. -->
+  <ItemGroup>
+    <ProjectReference Include="..\service\Service.csproj" />
+    <Compile Include="..\shared\PanelProtocol.cs" Link="PanelProtocol.cs" />
+    <Compile Include="..\shared\PanelCloseRequest.cs" Link="PanelCloseRequest.cs" />
+    <Compile Include="..\shared\PanelColourChoice.cs" Link="PanelColourChoice.cs" />
+    <Compile Include="..\shared\PanelAreaChoice.cs" Link="PanelAreaChoice.cs" />
+    <Compile Include="..\shared\PanelNavigation.cs" Link="PanelNavigation.cs" />
+    <Compile Include="..\shared\PanelSetup.cs" Link="PanelSetup.cs" />
+    <Compile Include="..\shared\PanelSetupNavigation.cs" Link="PanelSetupNavigation.cs" />
+    <Compile Include="..\shared\PanelSetupScene.cs" Link="PanelSetupScene.cs" />
+    <Compile Include="..\shared\PanelScene.cs" Link="PanelScene.cs" />
+  </ItemGroup>
+
+  <Target Name="RejectProvisioning" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(HueProvisioningFile)' != ''" Text="Public TV builds cannot bundle Hue provisioning. Pair on the TV." />
+  </Target>
+
+  <Import Project="..\build\PrivateJsonReference.targets" />
+  <Import Project="..\build\PublicPaths.props" />
+</Project>

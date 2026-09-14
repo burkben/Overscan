@@ -1,0 +1,54 @@
+using System;
+
+namespace TizenHueSync.Panel
+{
+    // Shared source in the two Tizen apps and the laptop tests. No Tizen types:
+    // the wire contract can be checked without loading native libraries.
+    internal static class PanelProtocol
+    {
+        public const string Version = "1.0.2";
+
+        public static void WriteSetup(Action<string, string> add, TizenHueSync.Core.PairingStatus status)
+        {
+            add("setup_context", status.Context);
+            add("setup_stage", status.Stage);
+            add("setup_busy", status.Busy ? "true" : "false");
+            add("setup_bridges", status.BridgesJson);
+            add("setup_areas", status.AreasJson);
+            Optional(add, "setup_message", status.Message);
+            Optional(add, "setup_bridge_ip", status.BridgeIp);
+            Optional(add, "setup_request", status.RequestId);
+        }
+
+        public static void WriteStatus(Action<string, string> add, bool enabled,
+            bool receiving, string state, string area, string stats, string warning, string error,
+            string startup = null, string shutdown = null, string colourMode = null,
+            string areaId = null, string areas = null, string areasError = null, bool areasLoading = false)
+        {
+            add("version", Version);
+            add("enabled", enabled ? "true" : "false");
+            add("sending", receiving ? "true" : "false");
+            add("state", string.IsNullOrEmpty(state) ? "error" : state);
+            Optional(add, "area", area);
+            Optional(add, "stats", stats);
+            Optional(add, "warning", warning);
+            Optional(add, "error", error);
+            Optional(add, "startup", startup);
+            Optional(add, "shutdown", shutdown);
+            Optional(add, "colour_mode", colourMode);
+            Optional(add, "area_id", areaId);
+            Optional(add, "areas", areas);
+            Optional(add, "areas_error", areasError);
+            if (areasLoading) add("areas_loading", "true");
+        }
+
+        private static void Optional(Action<string, string> add, string key, string value)
+        {
+            // Tizen 5 ExtraDataCollection.Add throws ArgumentNullException for
+            // an empty value. In 7.0.0 the empty startup stats/error prevented
+            // EVERY reply, including the attempt to report that failure.
+            // Absence means empty; the panel already reads missing keys as "".
+            if (!string.IsNullOrEmpty(value)) add(key, value);
+        }
+    }
+}

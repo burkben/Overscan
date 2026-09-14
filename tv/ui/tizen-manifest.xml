@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Base manifest for the package. Root package id/version/api-version (5) are
+     defined here; the referenced service project's manifest is merged in. -->
+<manifest xmlns="http://tizen.org/ns/packages" package="org.tizenhuesync.tv" version="1.0.2" api-version="5">
+  <profile name="tv" />
+  <ui-application appid="org.tizenhuesync.tv.ui"
+                  exec="HueSyncProbeUi.dll"
+                  type="dotnet"
+                  multiple="false"
+                  taskmanage="true"
+                  nodisplay="false"
+                  launch_mode="single">
+    <label>Overscan</label>
+    <icon>tizenhuesync.png</icon>
+  </ui-application>
+  <privileges>
+    <privilege>http://tizen.org/privilege/appmanager.launch</privilege>
+    <privilege>http://tizen.org/privilege/internet</privilege>
+  </privileges>
+</manifest>

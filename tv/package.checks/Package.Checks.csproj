@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Deliberately old test fixture. No compile/runtime reference and never
+         shipped to the TV: the checker preloads it in an isolated context. -->
+    <PackageReference Include="Newtonsoft.Json" Version="9.0.1" GeneratePathProperty="true"
+                      ExcludeAssets="all" PrivateAssets="all" />
+    <None Include="$(PkgNewtonsoft_Json)/lib/netstandard1.0/Newtonsoft.Json.dll"
+          Link="legacy/Newtonsoft.Json.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

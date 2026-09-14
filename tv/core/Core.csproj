@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- netstandard2.0, and no Tizen reference anywhere in here.
+       This library owns the portable capture-to-light pipeline. It builds and
+       tests on a laptop under net6.0 while the same assembly is consumed by the
+       tizen50 service, so the only device-only code is capture and the panel. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>TizenHueSync.Core</AssemblyName>
+    <RootNamespace>TizenHueSync.Core</RootNamespace>
+    <LangVersion>7.3</LangVersion>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <!-- Public installers must not carry local source paths in a PDB. -->
+    <DebugType>None</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Portable.BouncyCastle" Version="1.9.0" />
+  </ItemGroup>
+
+  <Import Project="..\build\PrivateJson.targets" />
+  <Import Project="..\build\PublicPaths.props" />
+
+</Project>

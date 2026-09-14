@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- net6.0 on purpose: these run on a laptop, not on the television.
+       The library under test is netstandard2.0 and is consumed unchanged by the
+       tizen50 service, so what passes here is the same code that ships. -->
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <Nullable>disable</Nullable>
+    <RootNamespace>TizenHueSync.Core.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.3.2" />
+    <PackageReference Include="xunit" Version="2.4.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.4.5" />
+    <!-- The test host requires its own Json.NET. Hide its compile assets so
+         test code binds to the same private JSON assembly as the TV core. -->
+    <PackageReference Include="Newtonsoft.Json" Version="9.0.1" ExcludeAssets="compile" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\core\Core.csproj" />
+    <Compile Include="..\shared\PanelProtocol.cs" Link="PanelProtocol.cs" />
+    <Compile Include="..\shared\PanelCloseRequest.cs" Link="PanelCloseRequest.cs" />
+    <Compile Include="..\shared\PanelColourChoice.cs" Link="PanelColourChoice.cs" />
+    <Compile Include="..\shared\PanelAreaChoice.cs" Link="PanelAreaChoice.cs" />
+    <Compile Include="..\shared\PanelNavigation.cs" Link="PanelNavigation.cs" />
+    <Compile Include="..\shared\PanelSetup.cs" Link="PanelSetup.cs" />
+    <Compile Include="..\shared\PanelSetupNavigation.cs" Link="PanelSetupNavigation.cs" />
+    <Compile Include="..\shared\PanelSetupScene.cs" Link="PanelSetupScene.cs" />
+    <Compile Include="..\shared\PanelScene.cs" Link="PanelScene.cs" />
+    <!-- Capture P/Invoke is not invoked by these tests. Its pure frame analysis
+         is compiled here to check the exact sampler shipped to the TV. -->
+    <Compile Include="..\service\Sampler.cs" Link="Sampler.cs" />
+    <Compile Include="..\service\Config.cs" Link="CaptureConfig.cs" />
+    <Compile Include="..\shared\StartupDiagnostics.cs" Link="StartupDiagnostics.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The frozen original sampler is compiled only by its fixture generator. -->
+    <Compile Remove="oracle\**\*.cs" />
+    <None Update="fixtures\*.json;fixtures\*.der" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Import Project="..\build\PrivateJsonReference.targets" />
+</Project>

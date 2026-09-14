@@ -1,0 +1,1387 @@
+{
+  "python_sha256": "ddd503687b486e9115bf2296cfeefd6d1a24c7b3ad6fdb71077f6d5c4c1444a5",
+  "cases": [
+    {
+      "name": "two-areas",
+      "payload": {
+        "errors": [],
+        "data": [
+          {
+            "id": "7b5c1e2a-0f3d-4a6b-8c9d-0e1f2a3b4c5d",
+            "type": "entertainment_configuration",
+            "metadata": {
+              "name": "Upstairs"
+            },
+            "status": "inactive",
+            "configuration_type": "screen",
+            "channels": [
+              {
+                "channel_id": 0,
+                "position": {
+                  "x": -0.8,
+                  "y": 1.0,
+                  "z": 0.0
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0000-0000-0000-0000-000000000000",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 1,
+                "position": {
+                  "x": -0.4,
+                  "y": 1.0,
+                  "z": 0.2
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0001-0000-0000-0000-000000000001",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 2,
+                "position": {
+                  "x": 0.0,
+                  "y": 1.0,
+                  "z": 0.3
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0002-0000-0000-0000-000000000002",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 3,
+                "position": {
+                  "x": 0.4,
+                  "y": 1.0,
+                  "z": 0.2
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0003-0000-0000-0000-000000000003",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 4,
+                "position": {
+                  "x": 0.8,
+                  "y": 1.0,
+                  "z": 0.0
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0004-0000-0000-0000-000000000004",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 5,
+                "position": {
+                  "x": -1.0,
+                  "y": 0.6,
+                  "z": -0.4
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0005-0000-0000-0000-000000000005",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 6,
+                "position": {
+                  "x": 1.0,
+                  "y": 0.6,
+                  "z": -0.4
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0006-0000-0000-0000-000000000006",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 7,
+                "position": {
+                  "x": -1.0,
+                  "y": -0.8,
+                  "z": 0.3
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0007-0000-0000-0000-000000000007",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 8,
+                "position": {
+                  "x": 1.0,
+                  "y": -0.8,
+                  "z": 0.3
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0008-0000-0000-0000-000000000008",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              }
+            ],
+            "light_services": [
+              {
+                "rid": "light-0000-0000-0000-0000-000000000000",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0001-0000-0000-0000-000000000001",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0002-0000-0000-0000-000000000002",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0003-0000-0000-0000-000000000003",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0004-0000-0000-0000-000000000004",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0005-0000-0000-0000-000000000005",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0006-0000-0000-0000-000000000006",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0007-0000-0000-0000-000000000007",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0008-0000-0000-0000-000000000008",
+                "rtype": "light"
+              }
+            ],
+            "locations": {
+              "service_locations": [
+                {
+                  "service": {
+                    "rid": "light-0000-0000-0000-0000-000000000000",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 0",
+                  "positions": [
+                    {
+                      "x": -0.8,
+                      "y": 1.0,
+                      "z": 0.0
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0001-0000-0000-0000-000000000001",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 1",
+                  "positions": [
+                    {
+                      "x": -0.4,
+                      "y": 1.0,
+                      "z": 0.2
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0002-0000-0000-0000-000000000002",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 2",
+                  "positions": [
+                    {
+                      "x": 0.0,
+                      "y": 1.0,
+                      "z": 0.3
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0003-0000-0000-0000-000000000003",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 3",
+                  "positions": [
+                    {
+                      "x": 0.4,
+                      "y": 1.0,
+                      "z": 0.2
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0004-0000-0000-0000-000000000004",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 4",
+                  "positions": [
+                    {
+                      "x": 0.8,
+                      "y": 1.0,
+                      "z": 0.0
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0005-0000-0000-0000-000000000005",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 5",
+                  "positions": [
+                    {
+                      "x": -1.0,
+                      "y": 0.6,
+                      "z": -0.4
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0006-0000-0000-0000-000000000006",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 6",
+                  "positions": [
+                    {
+                      "x": 1.0,
+                      "y": 0.6,
+                      "z": -0.4
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0007-0000-0000-0000-000000000007",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 7",
+                  "positions": [
+                    {
+                      "x": -1.0,
+                      "y": -0.8,
+                      "z": 0.3
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0008-0000-0000-0000-000000000008",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 8",
+                  "positions": [
+                    {
+                      "x": 1.0,
+                      "y": -0.8,
+                      "z": 0.3
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-0000-0000-000000000099",
+            "type": "entertainment_configuration",
+            "metadata": {
+              "name": "Downstairs"
+            },
+            "status": "inactive",
+            "configuration_type": "screen",
+            "channels": [
+              {
+                "channel_id": 0,
+                "position": {
+                  "x": -0.8,
+                  "y": 1.0,
+                  "z": 0.0
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0000-0000-0000-0000-000000000000",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 1,
+                "position": {
+                  "x": -0.4,
+                  "y": 1.0,
+                  "z": 0.2
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0001-0000-0000-0000-000000000001",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 2,
+                "position": {
+                  "x": 0.0,
+                  "y": 1.0,
+                  "z": 0.3
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0002-0000-0000-0000-000000000002",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 3,
+                "position": {
+                  "x": 0.4,
+                  "y": 1.0,
+                  "z": 0.2
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0003-0000-0000-0000-000000000003",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 4,
+                "position": {
+                  "x": 0.8,
+                  "y": 1.0,
+                  "z": 0.0
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0004-0000-0000-0000-000000000004",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 5,
+                "position": {
+                  "x": -1.0,
+                  "y": 0.6,
+                  "z": -0.4
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0005-0000-0000-0000-000000000005",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 6,
+                "position": {
+                  "x": 1.0,
+                  "y": 0.6,
+                  "z": -0.4
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0006-0000-0000-0000-000000000006",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 7,
+                "position": {
+                  "x": -1.0,
+                  "y": -0.8,
+                  "z": 0.3
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0007-0000-0000-0000-000000000007",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              },
+              {
+                "channel_id": 8,
+                "position": {
+                  "x": 1.0,
+                  "y": -0.8,
+                  "z": 0.3
+                },
+                "members": [
+                  {
+                    "service": {
+                      "rid": "light-0008-0000-0000-0000-000000000008",
+                      "rtype": "entertainment"
+                    },
+                    "index": 0
+                  }
+                ]
+              }
+            ],
+            "light_services": [
+              {
+                "rid": "light-0000-0000-0000-0000-000000000000",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0001-0000-0000-0000-000000000001",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0002-0000-0000-0000-000000000002",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0003-0000-0000-0000-000000000003",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0004-0000-0000-0000-000000000004",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0005-0000-0000-0000-000000000005",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0006-0000-0000-0000-000000000006",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0007-0000-0000-0000-000000000007",
+                "rtype": "light"
+              },
+              {
+                "rid": "light-0008-0000-0000-0000-000000000008",
+                "rtype": "light"
+              }
+            ],
+            "locations": {
+              "service_locations": [
+                {
+                  "service": {
+                    "rid": "light-0000-0000-0000-0000-000000000000",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 0",
+                  "positions": [
+                    {
+                      "x": -0.8,
+                      "y": 1.0,
+                      "z": 0.0
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0001-0000-0000-0000-000000000001",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 1",
+                  "positions": [
+                    {
+                      "x": -0.4,
+                      "y": 1.0,
+                      "z": 0.2
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0002-0000-0000-0000-000000000002",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 2",
+                  "positions": [
+                    {
+                      "x": 0.0,
+                      "y": 1.0,
+                      "z": 0.3
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0003-0000-0000-0000-000000000003",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 3",
+                  "positions": [
+                    {
+                      "x": 0.4,
+                      "y": 1.0,
+                      "z": 0.2
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0004-0000-0000-0000-000000000004",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 4",
+                  "positions": [
+                    {
+                      "x": 0.8,
+                      "y": 1.0,
+                      "z": 0.0
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0005-0000-0000-0000-000000000005",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 5",
+                  "positions": [
+                    {
+                      "x": -1.0,
+                      "y": 0.6,
+                      "z": -0.4
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0006-0000-0000-0000-000000000006",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 6",
+                  "positions": [
+                    {
+                      "x": 1.0,
+                      "y": 0.6,
+                      "z": -0.4
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0007-0000-0000-0000-000000000007",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 7",
+                  "positions": [
+                    {
+                      "x": -1.0,
+                      "y": -0.8,
+                      "z": 0.3
+                    }
+                  ]
+                },
+                {
+                  "service": {
+                    "rid": "light-0008-0000-0000-0000-000000000008",
+                    "rtype": "entertainment"
+                  },
+                  "name": "Light 8",
+                  "positions": [
+                    {
+                      "x": 1.0,
+                      "y": -0.8,
+                      "z": 0.3
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/clip/v2/resource/entertainment_configuration",
+          "body": null
+        }
+      ],
+      "result": [
+        {
+          "id": "7b5c1e2a-0f3d-4a6b-8c9d-0e1f2a3b4c5d",
+          "type": "entertainment_configuration",
+          "metadata": {
+            "name": "Upstairs"
+          },
+          "status": "inactive",
+          "configuration_type": "screen",
+          "channels": [
+            {
+              "channel_id": 0,
+              "position": {
+                "x": -0.8,
+                "y": 1.0,
+                "z": 0.0
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0000-0000-0000-0000-000000000000",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 1,
+              "position": {
+                "x": -0.4,
+                "y": 1.0,
+                "z": 0.2
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0001-0000-0000-0000-000000000001",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 2,
+              "position": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.3
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0002-0000-0000-0000-000000000002",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 3,
+              "position": {
+                "x": 0.4,
+                "y": 1.0,
+                "z": 0.2
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0003-0000-0000-0000-000000000003",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 4,
+              "position": {
+                "x": 0.8,
+                "y": 1.0,
+                "z": 0.0
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0004-0000-0000-0000-000000000004",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 5,
+              "position": {
+                "x": -1.0,
+                "y": 0.6,
+                "z": -0.4
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0005-0000-0000-0000-000000000005",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 6,
+              "position": {
+                "x": 1.0,
+                "y": 0.6,
+                "z": -0.4
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0006-0000-0000-0000-000000000006",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 7,
+              "position": {
+                "x": -1.0,
+                "y": -0.8,
+                "z": 0.3
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0007-0000-0000-0000-000000000007",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 8,
+              "position": {
+                "x": 1.0,
+                "y": -0.8,
+                "z": 0.3
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0008-0000-0000-0000-000000000008",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            }
+          ],
+          "light_services": [
+            {
+              "rid": "light-0000-0000-0000-0000-000000000000",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0001-0000-0000-0000-000000000001",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0002-0000-0000-0000-000000000002",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0003-0000-0000-0000-000000000003",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0004-0000-0000-0000-000000000004",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0005-0000-0000-0000-000000000005",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0006-0000-0000-0000-000000000006",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0007-0000-0000-0000-000000000007",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0008-0000-0000-0000-000000000008",
+              "rtype": "light"
+            }
+          ],
+          "locations": {
+            "service_locations": [
+              {
+                "service": {
+                  "rid": "light-0000-0000-0000-0000-000000000000",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 0",
+                "positions": [
+                  {
+                    "x": -0.8,
+                    "y": 1.0,
+                    "z": 0.0
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0001-0000-0000-0000-000000000001",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 1",
+                "positions": [
+                  {
+                    "x": -0.4,
+                    "y": 1.0,
+                    "z": 0.2
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0002-0000-0000-0000-000000000002",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 2",
+                "positions": [
+                  {
+                    "x": 0.0,
+                    "y": 1.0,
+                    "z": 0.3
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0003-0000-0000-0000-000000000003",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 3",
+                "positions": [
+                  {
+                    "x": 0.4,
+                    "y": 1.0,
+                    "z": 0.2
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0004-0000-0000-0000-000000000004",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 4",
+                "positions": [
+                  {
+                    "x": 0.8,
+                    "y": 1.0,
+                    "z": 0.0
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0005-0000-0000-0000-000000000005",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 5",
+                "positions": [
+                  {
+                    "x": -1.0,
+                    "y": 0.6,
+                    "z": -0.4
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0006-0000-0000-0000-000000000006",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 6",
+                "positions": [
+                  {
+                    "x": 1.0,
+                    "y": 0.6,
+                    "z": -0.4
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0007-0000-0000-0000-000000000007",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 7",
+                "positions": [
+                  {
+                    "x": -1.0,
+                    "y": -0.8,
+                    "z": 0.3
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0008-0000-0000-0000-000000000008",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 8",
+                "positions": [
+                  {
+                    "x": 1.0,
+                    "y": -0.8,
+                    "z": 0.3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "00000000-0000-0000-0000-000000000099",
+          "type": "entertainment_configuration",
+          "metadata": {
+            "name": "Downstairs"
+          },
+          "status": "inactive",
+          "configuration_type": "screen",
+          "channels": [
+            {
+              "channel_id": 0,
+              "position": {
+                "x": -0.8,
+                "y": 1.0,
+                "z": 0.0
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0000-0000-0000-0000-000000000000",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 1,
+              "position": {
+                "x": -0.4,
+                "y": 1.0,
+                "z": 0.2
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0001-0000-0000-0000-000000000001",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 2,
+              "position": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.3
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0002-0000-0000-0000-000000000002",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 3,
+              "position": {
+                "x": 0.4,
+                "y": 1.0,
+                "z": 0.2
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0003-0000-0000-0000-000000000003",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 4,
+              "position": {
+                "x": 0.8,
+                "y": 1.0,
+                "z": 0.0
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0004-0000-0000-0000-000000000004",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 5,
+              "position": {
+                "x": -1.0,
+                "y": 0.6,
+                "z": -0.4
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0005-0000-0000-0000-000000000005",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 6,
+              "position": {
+                "x": 1.0,
+                "y": 0.6,
+                "z": -0.4
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0006-0000-0000-0000-000000000006",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 7,
+              "position": {
+                "x": -1.0,
+                "y": -0.8,
+                "z": 0.3
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0007-0000-0000-0000-000000000007",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "channel_id": 8,
+              "position": {
+                "x": 1.0,
+                "y": -0.8,
+                "z": 0.3
+              },
+              "members": [
+                {
+                  "service": {
+                    "rid": "light-0008-0000-0000-0000-000000000008",
+                    "rtype": "entertainment"
+                  },
+                  "index": 0
+                }
+              ]
+            }
+          ],
+          "light_services": [
+            {
+              "rid": "light-0000-0000-0000-0000-000000000000",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0001-0000-0000-0000-000000000001",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0002-0000-0000-0000-000000000002",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0003-0000-0000-0000-000000000003",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0004-0000-0000-0000-000000000004",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0005-0000-0000-0000-000000000005",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0006-0000-0000-0000-000000000006",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0007-0000-0000-0000-000000000007",
+              "rtype": "light"
+            },
+            {
+              "rid": "light-0008-0000-0000-0000-000000000008",
+              "rtype": "light"
+            }
+          ],
+          "locations": {
+            "service_locations": [
+              {
+                "service": {
+                  "rid": "light-0000-0000-0000-0000-000000000000",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 0",
+                "positions": [
+                  {
+                    "x": -0.8,
+                    "y": 1.0,
+                    "z": 0.0
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0001-0000-0000-0000-000000000001",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 1",
+                "positions": [
+                  {
+                    "x": -0.4,
+                    "y": 1.0,
+                    "z": 0.2
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0002-0000-0000-0000-000000000002",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 2",
+                "positions": [
+                  {
+                    "x": 0.0,
+                    "y": 1.0,
+                    "z": 0.3
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0003-0000-0000-0000-000000000003",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 3",
+                "positions": [
+                  {
+                    "x": 0.4,
+                    "y": 1.0,
+                    "z": 0.2
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0004-0000-0000-0000-000000000004",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 4",
+                "positions": [
+                  {
+                    "x": 0.8,
+                    "y": 1.0,
+                    "z": 0.0
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0005-0000-0000-0000-000000000005",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 5",
+                "positions": [
+                  {
+                    "x": -1.0,
+                    "y": 0.6,
+                    "z": -0.4
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0006-0000-0000-0000-000000000006",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 6",
+                "positions": [
+                  {
+                    "x": 1.0,
+                    "y": 0.6,
+                    "z": -0.4
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0007-0000-0000-0000-000000000007",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 7",
+                "positions": [
+                  {
+                    "x": -1.0,
+                    "y": -0.8,
+                    "z": 0.3
+                  }
+                ]
+              },
+              {
+                "service": {
+                  "rid": "light-0008-0000-0000-0000-000000000008",
+                  "rtype": "entertainment"
+                },
+                "name": "Light 8",
+                "positions": [
+                  {
+                    "x": 1.0,
+                    "y": -0.8,
+                    "z": 0.3
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "failed": false
+    },
+    {
+      "name": "empty",
+      "payload": {
+        "errors": [],
+        "data": []
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/clip/v2/resource/entertainment_configuration",
+          "body": null
+        }
+      ],
+      "result": [],
+      "failed": false
+    },
+    {
+      "name": "rejected",
+      "payload": {
+        "errors": [
+          {
+            "description": "synthetic rejection"
+          }
+        ],
+        "data": []
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/clip/v2/resource/entertainment_configuration",
+          "body": null
+        }
+      ],
+      "result": null,
+      "failed": true
+    }
+  ]
+}

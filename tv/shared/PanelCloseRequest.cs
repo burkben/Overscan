@@ -1,0 +1,26 @@
+using System;
+
+namespace TizenHueSync.Panel
+{
+    internal static class PanelCloseRequest
+    {
+        // Start and hold release travel together; never enable the service and
+        // depend on a later repaint/BACK to release the menu's colour hold.
+        public static void WriteClose(Action<string, string> add, int power,
+            PanelAreaChoice area, PanelColourChoice colour)
+        {
+            add("hold_seconds", "0");
+            if (power >= 0) add("enabled", power == 1 ? "true" : "false");
+            area.WriteRequest(add);
+            colour.WriteRequest(add);
+        }
+
+        public static bool StartWasAccepted(string version, string enabled, string state, string warning,
+            string requestedArea, string reportedArea, string requestedColour, string reportedColour)
+        {
+            return version == PanelProtocol.Version && enabled == "true" && !string.IsNullOrEmpty(state) && state != "error"
+                && string.IsNullOrEmpty(warning) && requestedArea == reportedArea && requestedColour == reportedColour;
+        }
+
+    }
+}

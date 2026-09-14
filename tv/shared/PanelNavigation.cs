@@ -1,0 +1,160 @@
+using System;
+using TizenHueSync.Core;
+
+namespace TizenHueSync.Panel
+{
+    // Shared with laptop tests and the layout preview; no native UI dependency.
+    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset }
+    internal enum PanelKey { Up, Down, Left, Right, Accept, Back }
+    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup }
+
+    internal sealed class PanelAction
+    {
+        public PanelActionKind Kind { get; }
+        public string Value { get; }
+        public string Parameter { get; }
+        public PanelAction(PanelActionKind kind = PanelActionKind.None, string value = null, string parameter = null)
+        { Kind = kind; Value = value; Parameter = parameter; }
+    }
+
+    internal sealed class PanelViewState
+    {
+        public bool Reached, Enabled, AreasLoading = false, PowerPending = false, Starting = false;
+        public string ServiceState = "waiting", Error = "", ConnectionError = "", Warning = "";
+        public string AreasError = "", Startup = "", Shutdown = "", Stats = "";
+        public PanelAreaChoice Areas = new PanelAreaChoice();
+        public PanelColourChoice Colours = new PanelColourChoice();
+        public PanelSetup Setup = new PanelSetup();
+        public bool CanConfigure { get { return Reached && ServiceState != "error" && Setup.Ready; } }
+        public bool CanStart { get { return CanConfigure && !Starting && !PowerPending && !string.IsNullOrEmpty(Areas.Selected); } }
+        public bool ShowStop { get { return Enabled || PowerPending || ServiceState == "restoring"; } }
+    }
+
+    internal sealed partial class PanelNavigation
+    {
+        public PanelPage Page { get; private set; }
+        public int HomeFocus { get; private set; }
+        public const int Start = 0, Room = 1, Colour = 2, Help = 3, Stop = 4, Retry = 5;
+        public int ColourFocus { get; private set; }
+        public int DetailFocus { get; private set; }
+        public int HelpFocus { get; private set; }
+        // Keep an ID, not an index: polling may reorder or replace the area list.
+        // null is the explicit Refresh row and never means "select the first area".
+        public string AreaFocus { get; private set; }
+
+        public PanelAction Handle(PanelKey key, PanelViewState state)
+        {
+            UpdateSetup(state);
+            if (Page == PanelPage.Setup || Page == PanelPage.ManualIp || Page == PanelPage.Reset)
+                return HandleSetup(key, state);
+            if (key == PanelKey.Back)
+            {
+                if (Page == PanelPage.Home) return new PanelAction(PanelActionKind.Close);
+                Page = Page == PanelPage.Details ? PanelPage.Help : PanelPage.Home;
+                return new PanelAction();
+            }
+            int direction = key == PanelKey.Up || key == PanelKey.Left ? -1 : 1;
+            bool vertical = key == PanelKey.Up || key == PanelKey.Down;
+            bool horizontal = key == PanelKey.Left || key == PanelKey.Right;
+            if (Page == PanelPage.Home)
+            {
+                var items = HomeItems(state);
+                HomeFocus = FocusedHomeItem(state);
+                if (vertical || horizontal)
+                {
+                    int index = Array.IndexOf(items, HomeFocus);
+                    HomeFocus = items[Clamp(index + direction, items.Length - 1)];
+                }
+                else if (HomeFocus == Start && key == PanelKey.Accept && state.CanStart)
+                    return new PanelAction(PanelActionKind.StartAndClose, "true");
+                else if (HomeFocus == Stop && key == PanelKey.Accept && state.ShowStop)
+                    return new PanelAction(PanelActionKind.Power, "false");
+                else if (HomeFocus == Retry && key == PanelKey.Accept && !state.Reached)
+                    return new PanelAction(PanelActionKind.Retry);
+                else if (HomeFocus == Room && key == PanelKey.Accept)
+                {
+                    Page = PanelPage.Areas;
+                    AreaFocus = FindArea(state, state.Areas.Selected) >= 0 ? state.Areas.Selected
+                        : state.Areas.HasAreas ? state.Areas.Areas[0].Id : null;
+                    if (!state.Areas.HasAreas && !state.AreasLoading)
+                        return new PanelAction(PanelActionKind.RefreshAreas);
+                }
+                else if (HomeFocus == Colour && key == PanelKey.Accept)
+                {
+                    Page = PanelPage.Colours;
+                    ColourFocus = state.Colours.Selected == ColourModes.Dominant ? 1 : 0;
+                }
+                else if (HomeFocus == Help && key == PanelKey.Accept) { Page = PanelPage.Help; HelpFocus = 0; }
+            }
+            else if (Page == PanelPage.Areas)
+            {
+                int index = FindArea(state, AreaFocus);
+                if (vertical || horizontal)
+                {
+                    if (index < 0) index = state.Areas.Areas.Count;
+                    index = Clamp(index + direction, state.Areas.Areas.Count);
+                    AreaFocus = index < state.Areas.Areas.Count ? state.Areas.Areas[index].Id : null;
+                }
+                else if (key == PanelKey.Accept)
+                {
+                    if (index < 0)
+                    {
+                        AreaFocus = null;
+                        return new PanelAction(PanelActionKind.RefreshAreas);
+                    }
+                    if (index >= 0 && state.CanConfigure)
+                    {
+                        Page = PanelPage.Home;
+                        return new PanelAction(PanelActionKind.Area, AreaFocus);
+                    }
+                }
+            }
+            else if (Page == PanelPage.Colours)
+            {
+                if (vertical || horizontal) ColourFocus = Clamp(ColourFocus + direction, 1);
+                else if (key == PanelKey.Accept && state.CanConfigure)
+                {
+                    Page = PanelPage.Home;
+                    return new PanelAction(PanelActionKind.Colour, ColourFocus == 0 ? ColourModes.Average : ColourModes.Dominant);
+                }
+            }
+            else if (Page == PanelPage.Help)
+            {
+                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, 1);
+                else if (key == PanelKey.Accept && HelpFocus == 1)
+                { Page = PanelPage.Reset; ResetFocus = 0; }
+                else if (key == PanelKey.Accept)
+                {
+                    Page = PanelPage.Details;
+                    DetailFocus = state.Error.Length + state.ConnectionError.Length + state.Warning.Length + state.AreasError.Length > 0 ? 2 : 0;
+                }
+            }
+            else if (Page == PanelPage.Details && horizontal) DetailFocus = Clamp(DetailFocus + direction, 2);
+            return new PanelAction();
+        }
+
+        // Stable identities keep a delayed stop/status reply from moving focus
+        // onto a different action when the separate Stop control disappears.
+        internal bool ShowsStop(PanelViewState state) { return state.ShowStop || HomeFocus == Stop; }
+        internal bool ShowsRetry(PanelViewState state) { return !state.Reached || HomeFocus == Retry; }
+        internal int[] HomeItems(PanelViewState state)
+        {
+            var items = new System.Collections.Generic.List<int> { Start };
+            if (ShowsStop(state)) items.Add(Stop);
+            items.Add(Room); items.Add(Colour); items.Add(Help);
+            if (ShowsRetry(state)) items.Add(Retry);
+            return items.ToArray();
+        }
+        internal int FocusedHomeItem(PanelViewState state)
+        { return Array.IndexOf(HomeItems(state), HomeFocus) >= 0 ? HomeFocus : Start; }
+
+        internal static int FindArea(PanelViewState state, string id)
+        {
+            if (id != null)
+                for (int i = 0; i < state.Areas.Areas.Count; i++)
+                    if (state.Areas.Areas[i].Id == id) return i;
+            return -1;
+        }
+        private static int Clamp(int value, int maximum) { return Math.Max(0, Math.Min(maximum, value)); }
+    }
+}

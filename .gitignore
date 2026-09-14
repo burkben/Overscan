@@ -1,0 +1,29 @@
+# Builds, previews and installer working files
+bin/
+obj/
+dist/
+dist-local/
+*.tpk
+*.wgt
+*.pdb
+*.log
+*.user
+.vs/
+
+# Python environments/cache
+.venv/
+__pycache__/
+*.pyc
+
+# Local bridge settings and signing inputs
+.env
+.env.*
+hue.json
+*provisioning*.json
+Secrets.cs
+*.pfx
+*.p12
+*.pem
+*.key
+
+.DS_Store

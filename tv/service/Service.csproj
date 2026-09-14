@@ -1,0 +1,29 @@
+<Project Sdk="Tizen.NET.Sdk/1.1.9">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>tizen50</TargetFramework>
+    <AssemblyName>HueSyncProbeService</AssemblyName>
+    <RootNamespace>HueSyncProbe</RootNamespace>
+    <!-- Preserve the exact original author key across builds so the TV can
+         update in place. Replace Default with a real profile for the device. -->
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>None</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\core\Core.csproj" />
+    <!-- The diagnostic probe is excluded from the production build. -->
+    <Compile Remove="Capture.cs" />
+    <Compile Include="..\shared\PanelProtocol.cs" Link="PanelProtocol.cs" />
+    <Compile Include="..\shared\StartupDiagnostics.cs" Link="StartupDiagnostics.cs" />
+  </ItemGroup>
+
+  <Import Project="..\build\PrivateJsonReference.targets" />
+  <Import Project="..\build\PublicPaths.props" />
+</Project>

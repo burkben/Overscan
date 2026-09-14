@@ -1,0 +1,164 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using TizenHueSync.Panel;
+
+// Export production layout with synthetic data. This does not emulate Tizen's
+// native renderer, AppControl, DPI, font fallback, or the device's behaviour.
+if (args.Length != 1) throw new ArgumentException("Pass an output directory for the layout previews.");
+Directory.CreateDirectory(args[0]);
+var state = new PanelViewState { Reached = true, Enabled = true, ServiceState = "streaming" };
+const string area1 = "00000000-0000-0000-0000-000000000001";
+state.Areas.ReadStatus(area1, "Living room", "[{\"id\":\"" + area1 + "\",\"name\":\"Living room\"},"
+    + "{\"id\":\"00000000-0000-0000-0000-000000000002\",\"name\":\"Downstairs TV\"}]");
+var nav = new PanelNavigation();
+state.Enabled = false; state.ServiceState = "off";
+Save("home-off");
+nav.Handle(PanelKey.Down, state); Save("home-room-focus");
+nav.Handle(PanelKey.Down, state); Save("home-colour-focus");
+nav.Handle(PanelKey.Down, state); Save("home-help-focus");
+nav = new PanelNavigation();
+state.Enabled = true; state.ServiceState = "streaming";
+Save("home-paused");
+nav.Handle(PanelKey.Down, state); Save("home-stop-focus");
+Open(PanelNavigation.Room);
+Save("areas");
+Open(PanelNavigation.Colour);
+Save("colours");
+nav.Handle(PanelKey.Down, state);
+Save("colours-dominant-focus");
+Open(PanelNavigation.Help);
+Save("help");
+nav.Handle(PanelKey.Accept, state);
+state.Stats = "sent=225 rate=25.0 capture=14.1Hz";
+Save("details-connection");
+state.Startup = "Service load 1.2s; capture wait 0.1s\nLast start: bridge 0.7s, panel 3.0s, capture 0.0s, area read 0.1s, snapshot 0.2s, prepare 0.1s, area start 0.4s, DTLS 0.4s, first frame 0.0s";
+state.Shutdown = "Last stop: DTLS close 0.0s, area stop 1.1s, restore 0.2s";
+nav.Handle(PanelKey.Right, state);
+Save("details-timings");
+nav = new PanelNavigation();
+state.Starting = true;
+Save("starting");
+state.Starting = false;
+state.ServiceState = "restoring";
+state.Enabled = false;
+state.PowerPending = true;
+nav.Handle(PanelKey.Down, state);
+Save("stopping");
+state.PowerPending = false;
+state.ServiceState = "off";
+Save("stopped-focus");
+state.ServiceState = "error";
+state.Error = "Could not load on-device settings (FileLoadException).";
+Save("setup-needed");
+Open(PanelNavigation.Help);
+Save("help-setup");
+nav.Handle(PanelKey.Accept, state);
+Save("details-messages");
+nav = new PanelNavigation();
+state.Reached = false;
+state.ConnectionError = "An older Hue service is still running. Restart the TV to load " + PanelProtocol.Version + ".";
+Save("connection-error");
+for (int i = 0; i < 10; i++) nav.Handle(PanelKey.Down, state);
+Save("connection-retry-focus");
+state.Reached = true;
+Save("connection-recovered-focus");
+state.Reached = false;
+nav = new PanelNavigation();
+state.Enabled = true;
+nav.Handle(PanelKey.Down, state);
+Save("disconnected-stop");
+state.Reached = true;
+state.Error = "Entertainment area is in use.";
+state.ServiceState = "retrying";
+Save("bridge-busy");
+state.Enabled = false;
+state.Error = state.ConnectionError = "";
+state.ServiceState = "off";
+state.Warning = "The colour choice could not be saved; a restart may reset it.";
+Save("save-warning");
+state.Warning = "";
+state.Areas.ReadStatus(area1, new string('W', 64), JsonSerializer.Serialize(Enumerable.Range(1, 10).Select(i => new
+{
+    id = "00000000-0000-0000-0000-" + i.ToString("D12"),
+    name = i == 1 ? new string('W', 64) : "Entertainment area " + i,
+})));
+Save("home-long-name");
+Open(PanelNavigation.Room);
+Save("areas-long-names");
+for (int i = 0; i < 10; i++) nav.Handle(PanelKey.Down, state);
+Save("areas-scrolled");
+state.Areas.ReadStatus(area1, "Living room", "[]");
+state.AreasError = "Example bridge connection failure.";
+Save("areas-error");
+
+// First-run and reset use the same shared navigation and geometry as the TV.
+state = new PanelViewState { Reached = true, ServiceState = "setup" };
+nav = new PanelNavigation();
+Setup("welcome"); Save("setup-welcome");
+nav.Handle(PanelKey.Down, state); Save("setup-manual-focus");
+nav.Handle(PanelKey.Accept, state); Save("setup-ip");
+for (int i = 0; i < 4; i++) nav.Handle(PanelKey.Accept, state);
+Save("setup-ip-confirm");
+Setup("welcome", true); Save("setup-ip-working");
+Setup("welcome", message: "No Hue Bridge answered at that address. Check its IP in the Hue app.");
+Save("setup-ip-error");
+nav = new PanelNavigation(); Setup("bridges", true); Save("setup-searching");
+Setup("bridges", message: "No bridges found. Check the network, search again, or enter its IP address."); Save("setup-no-bridges");
+Setup("bridges", bridges: 2); Save("setup-bridges");
+Setup("bridges", bridges: 12); Save("setup-bridges-many");
+for (int i = 0; i < 13; i++) nav.Handle(PanelKey.Down, state);
+Save("setup-bridges-scrolled");
+Setup("button"); Save("setup-button");
+nav.Handle(PanelKey.Down, state); Save("setup-button-other-focus");
+Setup("button", true); Save("setup-button-waiting");
+Setup("button", message: "Pairing wasn't completed."); Save("setup-button-timeout");
+Setup("button", message: "Could not persist the bridge certificate pin."); Save("setup-button-save-error");
+Setup("areas", true); Save("setup-rooms-loading");
+Setup("areas", message: "Create an Entertainment area in the Hue phone app, then choose Refresh rooms."); Save("setup-no-rooms");
+Setup("areas", rooms: 3); Save("setup-rooms");
+Setup("areas", rooms: 9); Save("setup-rooms-many");
+for (int i = 0; i < 10; i++) nav.Handle(PanelKey.Down, state);
+Save("setup-rooms-scrolled");
+nav.Handle(PanelKey.Accept, state); Save("setup-reset-partial");
+nav.Handle(PanelKey.Back, state);
+Setup("ready");
+Open(PanelNavigation.Help); nav.Handle(PanelKey.Down, state); Save("help-change-bridge");
+nav.Handle(PanelKey.Accept, state); Save("setup-reset-cancel");
+nav.Handle(PanelKey.Right, state); Save("setup-reset-confirm");
+Setup("resetting", true); Save("setup-resetting");
+Setup("reset_failed", message: "Sync is still shutting down. Your pairing was kept. Wait a moment, then try again."); Save("setup-reset-failed");
+Setup("welcome"); Save("setup-after-reset");
+
+void Setup(string stage, bool busy = false, string message = "", int bridges = 0, int rooms = 0)
+{
+    var fields = new System.Collections.Generic.Dictionary<string, string>
+    {
+        ["setup_context"] = "00000000-0000-0000-0000-000000000099",
+        ["setup_stage"] = stage, ["setup_busy"] = busy ? "true" : "false", ["setup_message"] = message,
+        ["setup_bridge_ip"] = "192.0.2.25",
+        ["setup_bridges"] = JsonSerializer.Serialize(Enumerable.Range(1, bridges).Select(i => new { Id = "001788fffe" + i.ToString("D6"), Ip = "192.0.2." + i, Name = i == 1 ? "Hue Bridge" : "Hue Bridge " + i })),
+        ["setup_areas"] = JsonSerializer.Serialize(Enumerable.Range(1, rooms).Select(i => new { id = "00000000-0000-0000-0000-" + i.ToString("D12"), name = i == 1 ? "Living room" : "Entertainment area " + i })),
+    };
+    state.Setup.ReadStatus(key => fields.TryGetValue(key, out var value) ? value : "");
+}
+
+void Open(int item)
+{
+    nav = new PanelNavigation();
+    for (int i = 0; nav.HomeFocus != item && i < 10; i++) nav.Handle(PanelKey.Down, state);
+    nav.Handle(PanelKey.Accept, state);
+}
+
+void Save(string name)
+{
+    var scene = PanelScene.Create(nav, state);
+    File.WriteAllText(Path.Combine(args[0], name + ".json"), JsonSerializer.Serialize(new
+    {
+        width = 1280, height = 720, background = PanelScene.Background,
+        note = "Layout preview using synthetic data; not a TV screenshot.",
+        elements = scene.Elements,
+    }, new JsonSerializerOptions { IncludeFields = true, WriteIndented = true }));
+    Console.WriteLine("Exported " + name);
+}

@@ -1,0 +1,99 @@
+# Install and pair Overscan
+
+You need a compatible Samsung Tizen TV, a Hue Bridge and Entertainment-compatible
+lights. Create an Entertainment area and position its lights in the Hue phone
+app first. The TV, bridge and installation device should share the same network.
+Only the TV and bridge are needed during playback.
+
+The tested baseline is the **2019 Samsung Frame LS03R / Tizen 5.0**. Other models
+and firmware are unverified; see [compatibility and device testing](TESTING.md).
+
+## Install with Apps2Samsung
+
+1. [Build Overscan](BUILDING.md), or use an installer from this project's
+   [Releases](https://github.com/burkben/Overscan/releases) when one is available.
+   Verify it against the accompanying `SHA256SUMS` file.
+2. Download [Apps2Samsung from its official releases](https://github.com/Apps2Samsung/Apps2Samsung/releases)
+   for your computer or Android device. This separate community tool handles
+   TV discovery, signing and installation.
+3. Enable the TV's Developer Mode using the
+   [Apps2Samsung guide](https://github.com/Apps2Samsung/Apps2Samsung/wiki/FAQ#-how-to-enable-developer-mode-on-your-tv).
+   Typically: open Apps, enter `12345`, enable Developer Mode, enter the
+   installation device's local IP, then restart the TV as instructed. Use the
+   installer device's address, not the bridge's address.
+4. Open Apps2Samsung and select your TV. Choose a custom/local package and select
+   a **copy** of `Overscan-1.0.2.tpk`. The tool supports `.tpk`; show that file type
+   in the picker if needed. Install it and follow any signing/account prompts.
+   The current app requests public `internet` and `appmanager.launch` privileges;
+   it does not request ContentAnalysis or partner privileges. Installation
+   requirements can still vary with the TV and firmware.
+5. Launch **Overscan** from the TV's Apps screen or Apps2Samsung's installed-apps
+   list. Check **v1.0.2** on the welcome screen or in Help & details.
+
+Apps2Samsung may clean up its input file while working. Keep your original
+build and checksum outside its working copy. Use its
+[documentation](https://github.com/Apps2Samsung/Apps2Samsung/wiki) for installer
+settings and supported installation platforms.
+
+## Pair on the TV
+
+![Overscan pairing screen](images/pairing.png)
+
+*Layout preview with a synthetic bridge address.*
+
+1. Select **Find my bridge**, highlight the bridge and press **OK**.
+2. Briefly press the round link button on the Hue Bridge, then select
+   **Pair this TV**. The app waits up to 30 seconds. Retry if pairing did not
+   finish; **BACK** cancels a pending attempt.
+3. Choose the Entertainment area for this TV and press **OK**. If the list is
+   empty, create an Entertainment area in the Hue phone app and select
+   **Refresh rooms**. An ordinary Hue room is not an Entertainment area.
+4. Select **Start sync & watch** to return to your programme and start syncing.
+   Pairing and room selection leave sync off until you start it.
+
+Pairing is saved on this TV, including interrupted setup before room selection.
+Overscan ships with no bridge address, application key or client key. There is
+no laptop provisioning step and no Hue account password to enter on the remote.
+
+If discovery finds nothing, choose **Enter bridge IP manually**. Find the
+address in the Hue app's bridge settings. LEFT/RIGHT chooses a box; UP/DOWN
+changes its number; number keys also work. OK advances to **Find this bridge**.
+
+## Playback and changing settings
+
+Reopening Overscan holds the current colours while you choose. **Resume & watch**
+returns to playback. **Stop sync** returns lights to their previous settings;
+lights that were already on may remain on. Open **Room** or **Colour**, highlight
+a choice and press OK to save. BACK cancels a picker; BACK from the main menu
+returns to TV without changing whether sync is enabled.
+
+**TVs sharing a bridge must take turns syncing.** Stop sync on the other TV or
+app first. Overscan's area check helps detect a busy bridge but is not a lock
+against another client starting simultaneously.
+
+## Reset pairing or change bridge
+
+Open **Help & details → Change bridge → Stop & reset pairing**. Keep current
+pairing is focused first, and BACK cancels before confirmation.
+
+Reset stops syncing, attempts the usual light restoration, and waits for its
+workers to stop before forgetting this TV's pairing and room. Setup then opens
+again. A failed stop or save keeps the old pairing and offers a retry. Other TVs,
+Hue room definitions and the bridge itself are unchanged; the old authorization
+entry is not deleted from the bridge. The colour preference is retained.
+
+## Updating and troubleshooting
+
+- Install over the existing app using the same Apps2Samsung signing identity.
+  Avoid uninstall/remove-old-version options if you want to retain pairing.
+  A different author certificate can prevent an in-place update; keep your
+  installer certificate backup private and follow Apps2Samsung's guidance.
+- The previous TizenHueSync 1.0 test app uses the same package identity and becomes
+  **Overscan** when updated. Older 7.x apps are separate; stop them first.
+- If the old service/version survives an update, fully restart the TV. Standby
+  alone may leave it running.
+- If pairing or room listing fails, confirm network access and the Entertainment
+  area in the Hue app. A changed bridge certificate requires resetting pairing;
+  Overscan does not silently accept a changed certificate.
+- Use **Help & details → Technical details** for connection, timing and error
+  reports. Check screenshots/logs for private details before posting an issue.

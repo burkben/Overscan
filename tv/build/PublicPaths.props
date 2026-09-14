@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <!-- CallerFilePath is compiled into Tizen.Log calls even without a PDB.
+         Public installers must not contain the builder's home/worktree path. -->
+    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))=/src/Overscan</PathMap>
+  </PropertyGroup>
+</Project>
