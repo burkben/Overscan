@@ -10,7 +10,9 @@ Input construction lives here; ALL expected results come from huesync itself.
 """
 
 import argparse
+import difflib
 import hashlib
+from itertools import islice
 import json
 import math
 from pathlib import Path
@@ -181,6 +183,10 @@ def main():
     payload = render(generate()) + "\n"
     if args.check:
         if not DESTINATION.exists() or DESTINATION.read_text() != payload:
+            if DESTINATION.exists():
+                difference = difflib.unified_diff(DESTINATION.read_text().splitlines(),
+                    payload.splitlines(), fromfile="committed oracle", tofile="current Python", n=1)
+                print("\n".join(islice(difference, 60)), file=sys.stderr)
             raise SystemExit("mapping fixtures are stale; regenerate and review the diff")
         print("Mapping fixtures match Python.")
     else:
