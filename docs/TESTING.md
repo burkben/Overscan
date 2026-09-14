@@ -10,7 +10,7 @@ video input.
 | TV | Model / generation | Tizen | Recorded result |
 | --- | --- | --- | --- |
 | Frame 1 | QN65LS03RAFXZA / LS03R, 2019 | 5.0 | Working native sync; detailed development baseline below. |
-| Frame 2 | QN65LS03BAFXZA / LS03B, 2022 | Not recorded | Working native sync across multiple development builds; exact versions and individual test results are not recorded here. |
+| Frame 2 | QN65LS03BAFXZA / LS03B, 2022 | 6.5 | Working native sync. |
 
 The maintainer reports testing many development builds, likely beginning with
 the 7.0 series, but does not recall the exact versions tested on each TV.
