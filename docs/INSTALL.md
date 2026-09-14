@@ -91,10 +91,6 @@ entry is not deleted from the bridge. The colour preference is retained.
   Avoid uninstall/remove-old-version options if you want to retain pairing.
   A different author certificate can prevent an in-place update; keep your
   installer certificate backup private and follow Apps2Samsung's guidance.
-- The previous TizenHueSync 1.0 test app uses the same package identity and becomes
-  **Overscan** when updated. Older 7.x apps are separate; stop them first.
-- If the old service/version survives an update, fully restart the TV. Standby
-  alone may leave it running.
 - If pairing or room listing fails, confirm network access and the Entertainment
   area in the Hue app. A changed bridge certificate requires resetting pairing;
   Overscan does not silently accept a changed certificate.
