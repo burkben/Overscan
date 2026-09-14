@@ -30,8 +30,8 @@ lights arranged in an Entertainment area using the Hue phone app. The TV and
 bridge must be on the same network. TVs sharing one bridge must take turns
 syncing.
 
-**Working sync has been tested on two Samsung Frame TVs**, including a
-**2019 Frame LS03R with Tizen 5.0**. The documented 2019 baseline includes
+**Working sync has been tested on two Samsung Frame TVs: a 2019 LS03R and a
+2022 LS03B.** The documented 2019 baseline uses Tizen 5.0 and includes
 built-in video and HDMI capture, Start/Resume, Stop, Room, Colour and BACK.
 See the [tested-TV records and checklist](docs/TESTING.md) for model-specific
 results and the remaining 1.0.2 pairing/reset and rendering checks.

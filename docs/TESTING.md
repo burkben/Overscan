@@ -7,13 +7,19 @@ TVs**. The table records each physical TV separately so the baseline can grow
 with model-specific reports. Compatibility depends on the TV, firmware and
 video input.
 
-| TV | Model / year | Tizen | Recorded result |
+| TV | Model / generation | Tizen | Recorded result |
 | --- | --- | --- | --- |
 | Frame 1 | QN65LS03RAFXZA / LS03R, 2019 | 5.0 | Working native sync; detailed development baseline below. |
-| Frame 2 | Samsung Frame; model/year awaiting confirmation | Awaiting confirmation | Working sync reported by the maintainer; app version and individual test results to be recorded. |
+| Frame 2 | QN65LS03BAFXZA / LS03B, 2022 | Not recorded | Working native sync across multiple development builds; exact versions and individual test results are not recorded here. |
 
-The two-TV report was confirmed on 13 September 2026. It does not identify the
-app version on each TV; the Overscan 1.0.2 checks below remain open until tested.
+The maintainer reports testing many development builds, likely beginning with
+the 7.0 series, but does not recall the exact versions tested on each TV.
+That starting point is approximate. Firmware versions have not been recorded;
+the second TV's installed Tizen version is also unknown. The Overscan 1.0.2
+checks below remain open until tested.
+
+Samsung lists QN65LS03BAFXZA in its
+[2022 Frame specification sheet](https://image-us.samsung.com/SamsungUS/samsungbusiness/tv-ci-resources/2022-the-frame-spec-sheet/2022_The_Frame_Spec_Sheet.pdf).
 
 ## What has been established
 
