@@ -1,27 +1,40 @@
 # Overscan remote controls
 
+The 1.2.0 menu uses warm focus lighting, room maps when channel positions are available, held-color swatches, illustrated color/response choices and bundled fonts. Its installer is host-verified; device rendering and animation checks are pending. Layout previews use synthetic data.
+
+Home focus follows **Start → Stop (when shown) → Retry (when shown) → Room → Color → Help**. BACK while sync is enabled says **TV · keeps syncing**. Browsing a picker does not save until OK.
+
+Under **Help & details → Response experiment**, choose Current, Direct, Output-clocked or **Fast (experimental)**. Output-clocked remains the default for TVs without a saved choice. Fast follows small changes sooner and may show more dark-scene noise; it does not increase source capture FPS. Three cards are visible; moving right reveals the fourth. Existing saved choices survive updates.
+
+
 Arrow keys move focus. **OK** activates the highlighted control. Browsing a
 choice does not change it until you confirm.
 
 | Control | Action |
 | --- | --- |
-| Start sync & watch | Start syncing and return to your programme after the TV service confirms. |
-| Resume & watch | Release the menu's colour hold and return to playback. |
+| Start sync & watch | Start syncing and return to your program after the TV service confirms. |
+| Resume & watch | Release the menu's color hold and return to playback. |
 | Stop sync | Stop syncing and restore the lights' previous settings; keep the menu open. |
 | Room | Choose and confirm an Entertainment area from the paired bridge. |
-| Colour | Choose and confirm Average or experimental Dominant. |
-| Help & details | Setup help, installed version, Change bridge and Technical details. |
+| Color | Choose and confirm Average or experimental Dominant. |
+| Help & details | Setup help, installed version, Response experiment, Change bridge and Technical details. |
 | Retry connection | Retry the TV service connection when it cannot be reached. |
 
 **BACK** cancels an unconfirmed picker. From Technical details it returns to Help;
 from Help it returns to the main menu. From the main menu it closes Overscan and
-releases the colour hold, retaining whether sync was enabled or disabled.
+releases the color hold, retaining whether sync was enabled or disabled.
 
-Reopening Overscan pauses colour changes while you choose. Start/Resume closes
+Reopening Overscan pauses color changes while you choose. Start/Resume closes
 only after the service confirms; a failed confirmation leaves the menu open
 with a diagnostic. Stop may leave lamps on if that was their state before sync.
 
-Room and colour preferences are saved separately on each TV. Changing rooms
+**Response experiment** offers Current (the earlier default), Direct and
+Output-clocked (the default for TVs without a saved choice).
+UP/DOWN highlights a mode, OK saves it and returns to the main menu, and BACK
+cancels. The main menu shows the active mode. Changing it does not restart the
+bridge session.
+
+Room, color and response preferences are saved separately on each TV. Changing rooms
 stops and restores the old room before starting the new one. TVs sharing a
 bridge must take turns syncing.
 

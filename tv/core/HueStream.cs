@@ -93,7 +93,7 @@ namespace TizenHueSync.Core
         {
             if (colours == null || colours.Length != _channelCount)
                 throw new HueStreamException(
-                    "expected " + _channelCount + " colours, got "
+                    "expected " + _channelCount + " colors, got "
                     + (colours == null ? 0 : colours.Length));
 
             _buffer[11] = _sequence;

@@ -18,8 +18,10 @@ namespace HueSyncProbe.Ui
         private readonly PanelNavigation _navigation = new PanelNavigation();
         private NuiTimer _repaint;
         private bool _foreground = true;
+        private readonly PanelLightColours _lightColours = new PanelLightColours();
+        private bool _sending;
         private bool _reached, _enabled;
-        private string _area = "", _error = "", _serviceState = "waiting", _stats = "", _warning = "";
+        private string _area = "", _error = "", _serviceState = "waiting", _stats = "", _warning = "", _capture = "";
         private int _pendingPower = -1, _lastPower = -1;
         private int _optimistic = -1;
         private DateTime _optimisticUntil, _nextRequest, _requestStarted;
@@ -31,6 +33,7 @@ namespace HueSyncProbe.Ui
         private readonly Stopwatch _closing = new Stopwatch();
         private bool _exiting, _startOnClose;
         private PanelColourChoice _colourChoice = new PanelColourChoice();
+        private PanelResponseChoice _responseChoice = new PanelResponseChoice();
         private PanelAreaChoice _areaChoice = new PanelAreaChoice();
         private readonly PanelSetup _setup = new PanelSetup();
         private bool _refreshAreas = true, _areasLoading;
@@ -39,6 +42,7 @@ namespace HueSyncProbe.Ui
         protected override void OnCreate()
         {
             base.OnCreate();
+            PanelRenderer.RegisterFonts();
             BuildUi();
             _repaint = new NuiTimer(250);
             _repaint.Tick += OnRepaint;
@@ -66,12 +70,14 @@ namespace HueSyncProbe.Ui
                 PowerPending = _pendingPower >= 0 || _requestPower >= 0 || on != _enabled,
                 ConnectionError = _connectionError, Error = _error, Warning = _warning,
                 Areas = _areaChoice, Colours = _colourChoice, AreasLoading = _areasLoading,
-                AreasError = _areasError, Startup = _startup, Shutdown = _shutdown, Stats = _stats,
-                Setup = _setup,
+                Response = _responseChoice,
+                AreasError = _areasError, Startup = _startup, Shutdown = _shutdown, Stats = _stats, Capture = _capture,
+                Setup = _setup, LightColours = _lightColours.Current(MonotonicSeconds()), Sending = _sending,
             };
         }
 
-        private void Render() { _renderer.Render(PanelScene.Create(_navigation, ViewState())); }
+        private static double MonotonicSeconds() { return Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency; }
+        private void Render() { if (!_foreground && !_closing.IsRunning) return; _renderer.Render(PanelScene.Create(_navigation, ViewState())); }
 
         private bool OnRepaint(object sender, NuiTimer.TickEventArgs e)
         {
@@ -116,6 +122,7 @@ namespace HueSyncProbe.Ui
                 {
                     if (power >= 0) request.ExtraData.Add("enabled", power == 1 ? "true" : "false");
                     _colourChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
+                    _responseChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
                     _areaChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
                     if (_refreshAreas) { request.ExtraData.Add("areas_refresh", "true"); _refreshAreas = false; }
                 }
@@ -159,11 +166,15 @@ namespace HueSyncProbe.Ui
             _serviceState = Read(reply, "state");
             _error = Read(reply, "error");
             _stats = Read(reply, "stats");
+            _capture = Read(reply, "capture");
+            _sending = Read(reply, "sending") == "true" && _serviceState == "streaming";
+            _lightColours.Read(Read(reply, "light_colours"), Read(reply, "area_id"), MonotonicSeconds());
             _warning = Read(reply, "warning");
             if (_setup.Stage == "ready" && _setup.Message.Length != 0) _warning = _setup.Message;
             _startup = Read(reply, "startup");
             _shutdown = Read(reply, "shutdown");
             _colourChoice.ReadStatus(Read(reply, "colour_mode"));
+            _responseChoice.ReadStatus(Read(reply, "response_mode"));
             _areaChoice.ReadStatus(Read(reply, "area_id"), _area, Read(reply, "areas"));
             _areasLoading = Read(reply, "areas_loading") == "true";
             _areasError = Read(reply, "areas_error");
@@ -173,7 +184,9 @@ namespace HueSyncProbe.Ui
         {
             _pendingPower = _lastPower = _optimistic = _requestPower = -1;
             _areaChoice = new PanelAreaChoice(); _colourChoice = new PanelColourChoice();
+            _responseChoice = new PanelResponseChoice();
             _refreshAreas = true;
+            _lightColours.Clear();
         }
 
         private void FailRequest(string error)
@@ -198,7 +211,7 @@ namespace HueSyncProbe.Ui
                 _setup.WriteContext((key, value) => request.ExtraData.Add(key, value));
                 if (!_setup.Ready) request.ExtraData.Add("setup_cancel", "true");
                 PanelCloseRequest.WriteClose((key, value) => request.ExtraData.Add(key, value),
-                    _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice);
+                    _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice);
                 AppControl.SendLaunchRequest(request);
             }
             catch (Exception) { /* the eight-second lease still expires */ }
@@ -221,9 +234,10 @@ namespace HueSyncProbe.Ui
                 _setup.WriteContext((key, value) => request.ExtraData.Add(key, value));
                 if (!_setup.Ready) request.ExtraData.Add("setup_cancel", "true");
                 PanelCloseRequest.WriteClose((key, value) => request.ExtraData.Add(key, value),
-                    _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice);
+                    _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice);
                 // Capture the requested choices before a reply updates the list.
                 string wantedArea = _areaChoice.Selected, wantedColour = _colourChoice.Selected;
+                string wantedResponse = _responseChoice.Selected;
                 AppControl.SendLaunchRequest(request, (launch, reply, result) =>
                 {
                     if (closeId != _requestId || !_closing.IsRunning) return;
@@ -243,7 +257,7 @@ namespace HueSyncProbe.Ui
                         _optimistic = -1;
                         if (PanelCloseRequest.StartWasAccepted(Read(reply, "version"), Read(reply, "enabled"),
                             Read(reply, "state"), Read(reply, "warning"), wantedArea, Read(reply, "area_id"),
-                            wantedColour, Read(reply, "colour_mode"))) FinishClose();
+                            wantedColour, Read(reply, "colour_mode"), wantedResponse, Read(reply, "response_mode"))) FinishClose();
                         else FailStart("Sync or a setting wasn't confirmed. Open Help & details before trying again.", true);
                     }
                     catch (Exception ex) { FailStart("Could not read the start reply (" + ex.GetType().Name + ")."); }
@@ -260,7 +274,7 @@ namespace HueSyncProbe.Ui
         {
             _closing.Reset();
             _startOnClose = false;
-            _foreground = true;
+            _foreground = true; _renderer?.ResumeMotion();
             _pendingPower = _lastPower = _optimistic = -1;
             FailRequest(error); // invalidates a late close reply as well
             if (replied)
@@ -276,6 +290,7 @@ namespace HueSyncProbe.Ui
         {
             if (_exiting) return;
             _exiting = true;
+            _renderer?.PauseMotion();
             Exit();
         }
 
@@ -318,6 +333,7 @@ namespace HueSyncProbe.Ui
                     break;
                 case PanelActionKind.Area: _areaChoice.Select(action.Value); break;
                 case PanelActionKind.Colour: _colourChoice.Select(action.Value); break;
+                case PanelActionKind.Response: _responseChoice.Select(action.Value); break;
                 case PanelActionKind.RefreshAreas: _refreshAreas = true; break;
                 case PanelActionKind.Setup:
                     if (action.Value == "reset") ClearBridgeIntents();
@@ -337,13 +353,13 @@ namespace HueSyncProbe.Ui
 
         protected override void OnPause()
         {
-            base.OnPause(); _foreground = false; ReleaseHold();
+            base.OnPause(); _foreground = false; _renderer?.PauseMotion(); ReleaseHold();
         }
         protected override void OnResume()
         {
             base.OnResume();
             if (_closing.IsRunning) return;
-            _foreground = true; _nextRequest = DateTime.MinValue; _failedRequests = 0;
+            _foreground = true; _renderer?.ResumeMotion(); _nextRequest = DateTime.MinValue; _failedRequests = 0;
             _refreshAreas = true;
         }
         protected override void OnTerminate()
@@ -351,12 +367,17 @@ namespace HueSyncProbe.Ui
             _foreground = false;
             ReleaseHold();
             _repaint?.Stop();
+            _renderer?.Dispose();
             base.OnTerminate();
         }
     }
 
     static class Program
     {
+#if RENDERER_SANDBOX
+        static void Main(string[] args) => new PanelSandboxApp().Run(args);
+#else
         static void Main(string[] args) => new UiApp().Run(args);
+#endif
     }
 }

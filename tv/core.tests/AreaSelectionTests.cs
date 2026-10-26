@@ -30,7 +30,7 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
-        public void PickerSortsUsableAreasAndOnlyPublishesIdsAndNames()
+        public void PickerSortsUsableAreasAndOnlyPublishesAnonymousDisplayData()
         {
             var resources = (JArray)Cases[0]["result"].DeepClone();
             resources.Add(new JObject { ["id"] = "invalid-id", ["metadata"] = new JObject { ["name"] = "Broken" } });
@@ -39,7 +39,7 @@ namespace TizenHueSync.Core.Tests
             var options = EntertainmentArea.FromBridge(resources);
             Assert.Equal(new[] { "Downstairs", "Upstairs" }, options.Select(a => a.Name));
             var json = JArray.Parse(EntertainmentArea.WriteList(options));
-            Assert.All(json.Cast<JObject>(), obj => Assert.Equal(new[] { "id", "name" }, obj.Properties().Select(p => p.Name)));
+            Assert.All(json.Cast<JObject>(), obj => Assert.Equal(new[] { "id", "name", "lights", "layout" }, obj.Properties().Select(p => p.Name)));
             Assert.Equal(options.Select(a => a.Id), EntertainmentArea.ReadList(json.ToString()).Select(a => a.Id));
         }
 

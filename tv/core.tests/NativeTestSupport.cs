@@ -25,7 +25,9 @@ namespace TizenHueSync.Core.Tests
             json["bridge"]["clientkey"] = "0123456789abcdef0123456789abcdef";
             json["bridge"]["cert_sha256"] = new string('a', 64);
             json["area"]["id"] = (string)Data["parsed"][0]["area"]["id"];
-            return SyncConfiguration.Parse(json.ToString());
+            var config = SyncConfiguration.Parse(json.ToString());
+            config.Tv.ResponseMode = ResponseModes.Current; // the Python oracle models Current
+            return config;
         }
         public static byte[] Rgb(JToken zones)
         { return zones.SelectMany(rgb => rgb.Select(v => (byte)v)).ToArray(); }

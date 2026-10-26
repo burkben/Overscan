@@ -27,11 +27,20 @@
     <Compile Include="..\shared\PanelSetupNavigation.cs" Link="PanelSetupNavigation.cs" />
     <Compile Include="..\shared\PanelSetupScene.cs" Link="PanelSetupScene.cs" />
     <Compile Include="..\shared\PanelScene.cs" Link="PanelScene.cs" />
+    <Compile Include="..\shared\PanelDesign.cs" Link="PanelDesign.cs" />
+    <Compile Include="..\shared\PanelLightColours.cs" Link="PanelLightColours.cs" />
   </ItemGroup>
 
   <Target Name="RejectProvisioning" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(HueProvisioningFile)' != ''" Text="Public TV builds cannot bundle Hue provisioning. Pair on the TV." />
   </Target>
+
+  <PropertyGroup Condition="'$(RendererSandbox)' == 'true'">
+    <DefineConstants>$(DefineConstants);RENDERER_SANDBOX</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RendererSandbox)' == 'true'">
+    <Compile Include="..\ui.preview\PanelSandbox.cs" Link="PanelSandbox.cs" />
+  </ItemGroup>
 
   <Import Project="..\build\PrivateJsonReference.targets" />
   <Import Project="..\build\PublicPaths.props" />

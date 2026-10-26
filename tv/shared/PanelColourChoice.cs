@@ -21,12 +21,26 @@ namespace TizenHueSync.Panel
         }
         public void Select(string mode)
         {
-            if (!ColourModes.IsValid(mode)) throw new ArgumentException("Unknown colour choice.");
+            if (!ColourModes.IsValid(mode)) throw new ArgumentException("Unknown color choice.");
             _wanted = mode;
         }
         public void ReadStatus(string mode)
         { if (ColourModes.IsValid(mode)) _reported = mode; }
         public void WriteRequest(Action<string, string> add)
         { if (_wanted != null) add("colour_mode", _wanted); }
+    }
+
+    internal sealed class PanelResponseChoice
+    {
+        private string _reported = ResponseModes.Default, _wanted;
+        public string Selected { get { return _wanted ?? _reported; } }
+        public bool Pending { get { return _wanted != null && _wanted != _reported; } }
+        public void Select(string mode)
+        {
+            if (!ResponseModes.IsValid(mode)) throw new ArgumentException("Unknown response choice.");
+            _wanted = mode;
+        }
+        public void ReadStatus(string mode) { if (ResponseModes.IsValid(mode)) _reported = mode; }
+        public void WriteRequest(Action<string, string> add) { if (_wanted != null) add("response_mode", _wanted); }
     }
 }

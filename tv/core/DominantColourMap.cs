@@ -40,7 +40,7 @@ namespace TizenHueSync.Core
             _previous = new double[_smooth.Length];
         }
 
-        public double[][] Apply(EdgeFrame frame, double gain = 1)
+        public double[][] Apply(EdgeFrame frame, double gain = 1, bool smooth = true)
         {
             if (frame.Palettes == null) return _map.Apply(frame.Zones, gain);
             if (frame.Palettes.Length != _map.ZoneCount) throw new ArgumentException("Palette geometry differs from the map.");
@@ -87,7 +87,12 @@ namespace TizenHueSync.Core
                     colour = HueGamut.Map(new LinearRgb(colour.R * dim, colour.G * dim, colour.B * dim));
                     targets[c * 3] = colour.R; targets[c * 3 + 1] = colour.G; targets[c * 3 + 2] = colour.B;
                 }
-                Smooth(targets, frame.CapturedAt, reset);
+                if (smooth) Smooth(targets, frame.CapturedAt, reset);
+                else
+                {
+                    Array.Copy(targets, _smooth, targets.Length);
+                    _lastAt = frame.CapturedAt;
+                }
                 _sequence = frame.Sequence;
             }
             var result = new double[_winner.Length][];

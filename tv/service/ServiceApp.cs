@@ -28,6 +28,9 @@ namespace HueSyncProbe
         {
             base.OnCreate();
             Log("Native Hue service " + PanelProtocol.Version + ": loading settings.");
+#if CAPTURE_MEASUREMENT
+            Log(CaptureMeasurement.Label + ": diagnostic capture accounting is compiled in. Not a release build.");
+#endif
             string stage = "creating settings store";
             try
             {
@@ -62,7 +65,7 @@ namespace HueSyncProbe
             try
             {
                 if (request.CallerApplicationId != UiAppId)
-                    error = "The Hue service did not recognise its control panel. Restart the TV and reopen Overscan.";
+                    error = "The Hue service did not recognize its control panel. Restart the TV and reopen Overscan.";
                 else
                 {
                     request.ExtraData.TryGet("setup_context", out string context);
@@ -89,6 +92,7 @@ namespace HueSyncProbe
                                 sync?.SetEnabled(enabled == "true");
                             }
                             if (request.ExtraData.TryGet("colour_mode", out string mode)) sync?.SetColourMode(mode);
+                            if (request.ExtraData.TryGet("response_mode", out string response)) sync?.SetResponseMode(response);
                             if (request.ExtraData.TryGet("areas_refresh", out string refresh) && refresh == "true") RefreshAreas();
                             if (request.ExtraData.TryGet("area_id", out string area)) sync?.SelectArea(area);
                         }
@@ -122,7 +126,11 @@ namespace HueSyncProbe
                 _loadTiming + (runtime == null ? "" : "; " + runtime.CaptureTiming)
                     + (string.IsNullOrEmpty(sync?.StartupReport) ? "" : "\n" + sync.StartupReport), sync?.ShutdownReport,
                 sync?.Control.ColourMode, sync?.AreaId, sync?.AreasJson, sync?.AreasError,
-                Volatile.Read(ref _areaRefresh) != 0);
+                Volatile.Read(ref _areaRefresh) != 0, sync?.Control.ResponseMode
+#if CAPTURE_MEASUREMENT
+                , capture: runtime?.CaptureReport
+#endif
+                , lightColours: sync?.LightColours);
             if (setup != null)
                 PanelProtocol.WriteSetup((key, value) => reply.ExtraData.Add(key, value), setup);
             request.ReplyToLaunchRequest(reply, AppControlReplyResult.Succeeded);

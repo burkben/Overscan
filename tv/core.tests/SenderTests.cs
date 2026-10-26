@@ -20,7 +20,7 @@ namespace TizenHueSync.Core.Tests
             JToken fixture = NativeOracle.Data["sender"].Single(c => (string)c["name"] == name);
             var output = fixture["output"].ToObject<OutputSettings>();
             var clock = new VirtualClock();
-            var control = new StreamControl(true);
+            var control = new StreamControl(true, responseMode: ResponseModes.Current);
             using (var mailbox = new FrameMailbox())
             {
                 foreach (JToken frame in fixture["frames"])
@@ -102,7 +102,7 @@ namespace TizenHueSync.Core.Tests
                 var transport = new RecordingDtls(clock);
                 var cfg = NativeOracle.Config();
                 Assert.Throws<OperationCanceledException>(() => new SenderLoop(clock).Run(transport, mailbox,
-                    new[] { new Channel(0, 0, 1, 0) }, cfg.Area.Id, cfg.Output, new StreamControl(true), stop.Token));
+                    new[] { new Channel(0, 0, 1, 0) }, cfg.Area.Id, cfg.Output, new StreamControl(true, responseMode: ResponseModes.Current), stop.Token));
                 Assert.Empty(transport.Sends);
                 Assert.Equal(.05, clock.Now);
             }
@@ -116,7 +116,7 @@ namespace TizenHueSync.Core.Tests
             {
                 mailbox.Publish(1, 1, Enumerable.Repeat((byte)255, 12).ToArray(), 0);
                 clock.At(.06, () => mailbox.Publish(2, 1, new byte[18], .06));
-                var control = new StreamControl(true);
+                var control = new StreamControl(true, responseMode: ResponseModes.Current);
                 var transport = new RecordingDtls(clock);
                 transport.AfterSend = () => { if (transport.Sends.Count == 2) control.SetEnabled(false); };
                 var cfg = NativeOracle.Config();

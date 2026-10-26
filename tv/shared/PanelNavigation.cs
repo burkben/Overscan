@@ -4,9 +4,9 @@ using TizenHueSync.Core;
 namespace TizenHueSync.Panel
 {
     // Shared with laptop tests and the layout preview; no native UI dependency.
-    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset }
+    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response }
     internal enum PanelKey { Up, Down, Left, Right, Accept, Back }
-    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup }
+    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response }
 
     internal sealed class PanelAction
     {
@@ -22,8 +22,14 @@ namespace TizenHueSync.Panel
         public bool Reached, Enabled, AreasLoading = false, PowerPending = false, Starting = false;
         public string ServiceState = "waiting", Error = "", ConnectionError = "", Warning = "";
         public string AreasError = "", Startup = "", Shutdown = "", Stats = "";
+        // Empty except from a capture-measurement diagnostic service.
+        public string Capture = "";
+        public string[] LightColours = new string[0];
+        public bool Sending = false;
+        public int DetailTabs { get { return Capture.Length > 0 ? 4 : 3; } }
         public PanelAreaChoice Areas = new PanelAreaChoice();
         public PanelColourChoice Colours = new PanelColourChoice();
+        public PanelResponseChoice Response = new PanelResponseChoice();
         public PanelSetup Setup = new PanelSetup();
         public bool CanConfigure { get { return Reached && ServiceState != "error" && Setup.Ready; } }
         public bool CanStart { get { return CanConfigure && !Starting && !PowerPending && !string.IsNullOrEmpty(Areas.Selected); } }
@@ -38,6 +44,8 @@ namespace TizenHueSync.Panel
         public int ColourFocus { get; private set; }
         public int DetailFocus { get; private set; }
         public int HelpFocus { get; private set; }
+        public int ResponseFocus { get; private set; }
+        internal static readonly string[] Responses = { ResponseModes.Current, ResponseModes.Direct, ResponseModes.OutputClocked, ResponseModes.Fast };
         // Keep an ID, not an index: polling may reorder or replace the area list.
         // null is the explicit Refresh row and never means "select the first area".
         public string AreaFocus { get; private set; }
@@ -50,7 +58,7 @@ namespace TizenHueSync.Panel
             if (key == PanelKey.Back)
             {
                 if (Page == PanelPage.Home) return new PanelAction(PanelActionKind.Close);
-                Page = Page == PanelPage.Details ? PanelPage.Help : PanelPage.Home;
+                Page = Page == PanelPage.Details || Page == PanelPage.Response ? PanelPage.Help : PanelPage.Home;
                 return new PanelAction();
             }
             int direction = key == PanelKey.Up || key == PanelKey.Left ? -1 : 1;
@@ -120,7 +128,12 @@ namespace TizenHueSync.Panel
             }
             else if (Page == PanelPage.Help)
             {
-                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, 1);
+                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, 2);
+                else if (key == PanelKey.Accept && HelpFocus == 2)
+                {
+                    Page = PanelPage.Response;
+                    ResponseFocus = Math.Max(0, Array.IndexOf(Responses, state.Response.Selected));
+                }
                 else if (key == PanelKey.Accept && HelpFocus == 1)
                 { Page = PanelPage.Reset; ResetFocus = 0; }
                 else if (key == PanelKey.Accept)
@@ -129,7 +142,17 @@ namespace TizenHueSync.Panel
                     DetailFocus = state.Error.Length + state.ConnectionError.Length + state.Warning.Length + state.AreasError.Length > 0 ? 2 : 0;
                 }
             }
-            else if (Page == PanelPage.Details && horizontal) DetailFocus = Clamp(DetailFocus + direction, 2);
+            else if (Page == PanelPage.Response)
+            {
+                if (vertical || horizontal) ResponseFocus = Clamp(ResponseFocus + direction, Responses.Length - 1);
+                else if (key == PanelKey.Accept && state.CanConfigure)
+                {
+                    Page = PanelPage.Home;
+                    return new PanelAction(PanelActionKind.Response, Responses[ResponseFocus]);
+                }
+            }
+            else if (Page == PanelPage.Details && horizontal)
+                DetailFocus = Clamp(DetailFocus + direction, state.DetailTabs - 1);
             return new PanelAction();
         }
 
@@ -141,8 +164,8 @@ namespace TizenHueSync.Panel
         {
             var items = new System.Collections.Generic.List<int> { Start };
             if (ShowsStop(state)) items.Add(Stop);
-            items.Add(Room); items.Add(Colour); items.Add(Help);
             if (ShowsRetry(state)) items.Add(Retry);
+            items.Add(Room); items.Add(Colour); items.Add(Help);
             return items.ToArray();
         }
         internal int FocusedHomeItem(PanelViewState state)

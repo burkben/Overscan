@@ -24,13 +24,13 @@ remaining checks for each TV.
    installation device's local IP, then restart the TV as instructed. Use the
    installer device's address, not the bridge's address.
 4. Open Apps2Samsung and select your TV. Choose a custom/local package and select
-   a **copy** of `Overscan-1.0.2.tpk`. The tool supports `.tpk`; show that file type
+   a **copy** of `Overscan-1.2.0.tpk`. The tool supports `.tpk`; show that file type
    in the picker if needed. Install it and follow any signing/account prompts.
    The current app requests public `internet` and `appmanager.launch` privileges;
    it does not request ContentAnalysis or partner privileges. Installation
    requirements can still vary with the TV and firmware.
 5. Launch **Overscan** from the TV's Apps screen or Apps2Samsung's installed-apps
-   list. Check **v1.0.2** on the welcome screen or in Help & details.
+   list. Check **v1.2.0** on the welcome screen or in Help & details.
 
 Apps2Samsung may clean up its input file while working. Keep your original
 build and checksum outside its working copy. Use its
@@ -50,7 +50,7 @@ settings and supported installation platforms.
 3. Choose the Entertainment area for this TV and press **OK**. If the list is
    empty, create an Entertainment area in the Hue phone app and select
    **Refresh rooms**. An ordinary Hue room is not an Entertainment area.
-4. Select **Start sync & watch** to return to your programme and start syncing.
+4. Select **Start sync & watch** to return to your program and start syncing.
    Pairing and room selection leave sync off until you start it.
 
 Pairing is saved on this TV, including interrupted setup before room selection.
@@ -63,11 +63,18 @@ changes its number; number keys also work. OK advances to **Find this bridge**.
 
 ## Playback and changing settings
 
-Reopening Overscan holds the current colours while you choose. **Resume & watch**
+Reopening Overscan holds the current colors while you choose. **Resume & watch**
 returns to playback. **Stop sync** returns lights to their previous settings;
-lights that were already on may remain on. Open **Room** or **Colour**, highlight
+lights that were already on may remain on. Open **Room** or **Color**, highlight
 a choice and press OK to save. BACK cancels a picker; BACK from the main menu
 returns to TV without changing whether sync is enabled.
+
+**Help & details → Response experiment** chooses how the lights follow the
+picture. **Output-clocked**, the default, smooths each light at a steady 25 Hz.
+**Current**, the earlier response, and **Direct** remain for comparing delay
+and smoothness; a TV that saved Current keeps it. The main menu shows which one
+is active. **Fast (experimental)** follows small changes sooner and may show
+more dark-scene noise. None of these modes increases source capture FPS.
 
 **TVs sharing a bridge must take turns syncing.** Stop sync on the other TV or
 app first. Overscan's area check helps detect a busy bridge but is not a lock
@@ -82,7 +89,7 @@ Reset stops syncing, attempts the usual light restoration, and waits for its
 workers to stop before forgetting this TV's pairing and room. Setup then opens
 again. A failed stop or save keeps the old pairing and offers a retry. Other TVs,
 Hue room definitions and the bridge itself are unchanged; the old authorization
-entry is not deleted from the bridge. The colour preference is retained.
+entry is not deleted from the bridge. The color preference is retained.
 
 ## Updating and troubleshooting
 
@@ -90,6 +97,8 @@ entry is not deleted from the bridge. The colour preference is retained.
   Avoid uninstall/remove-old-version options if you want to retain pairing.
   A different author certificate can prevent an in-place update; keep your
   installer certificate backup private and follow Apps2Samsung's guidance.
+- After an update, if the menu says an older Hue service is still running,
+  restart the TV so the new service loads.
 - If pairing or room listing fails, confirm network access and the Entertainment
   area in the Hue app. A changed bridge certificate requires resetting pairing;
   Overscan does not silently accept a changed certificate.

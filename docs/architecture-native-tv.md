@@ -7,7 +7,7 @@ service. A separate NUI application provides the remote-controlled menu.
 flowchart LR
     Menu[Overscan menu] -->|AppControl| Runtime[TV service]
     Capture[Native video capture] --> Slot[Latest frame]
-    Slot --> Mapping[Colour and light mapping]
+    Slot --> Mapping[Color and light mapping]
     Mapping --> Sender[DTLS sender]
     Runtime --> Capture
     Runtime --> Sender
@@ -28,21 +28,27 @@ flowchart LR
 | `tv/build`, `tv/package.checks` | Private JSON assembly generation and packaged startup verification |
 | `hue` | Unchanged Python reference client, fixtures' oracle and mock bridge |
 
-## Capture and colour
+## Capture and color
 
 The tested 2019 Frame path loads the TV's `libsec-video-capture.so.0` and captures
 640×360 NV12 frames. Overscan samples 50 perimeter zones, excludes detected top/
 bottom black bars and uses the outer 12% of the remaining picture. It keeps only
 the latest frame rather than queuing old pictures.
 
-Average blends linear-light colours, gamut maps and smooths them. Dominant uses
-local hue distributions to choose a stronger colour. Each Hue channel combines
+Average blends linear-light colors, gamut maps and smooths them. Dominant uses
+local hue distributions to choose a stronger color. Each Hue channel combines
 zones according to its configured light position. New setup uses the tested
-stretch mapping preset, sigma 0.45 and Average. See [colour styles](colour-comparison.md).
+stretch mapping preset, sigma 0.45 and Average. See [color styles](colour-comparison.md).
 
-The sender has a 25 Hz cap. By default it sends fresh captures as they arrive
-with 5 Hz keepalives; the cap is not a claim of 25 unique captured frames per
-second. Capture support and colour conversion can vary by TV/firmware.
+Captures that report an error or an unexpected size or format are skipped
+without analysis, so the previous frame ages and fades normally.
+
+The sender has a 25 Hz cap. The default Output-clocked response smooths each
+light's target and advances it at a steady 25 Hz; smoothing between captures
+does not create new captured frames. Current, the earlier default, sends fresh
+captures as they arrive, with 5 Hz keepalives; the cap is not a claim of 25
+unique captured frames per second. Direct sends unsmoothed colors on Current's
+schedule. Capture support and color conversion can vary by TV/firmware.
 
 ## Pairing, ownership and shutdown
 
@@ -57,7 +63,7 @@ fail closed. Discovery probes carry no credentials. Pairing requests are bounded
 idempotent by request ID, and associated with a context so stale controls cannot
 cross a reset.
 
-Opening the menu renews a temporary colour hold. Start/Resume sends the desired
+Opening the menu renews a temporary color hold. Start/Resume sends the desired
 power, selected settings and hold release together, then closes when the local
 service confirms. BACK from the main menu releases the hold while retaining the
 requested power state.

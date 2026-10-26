@@ -16,7 +16,17 @@ used by this source snapshot; each linked license governs its own component.
 Json.NET's assembly name and strong-name metadata are changed at build time to
 avoid binding to the TV's older Newtonsoft.Json assembly. Its implementation,
 namespaces, version and upstream copyright are preserved. The final TPK remains
-signed. The package checker verifies all four license files against the source.
+signed. The package checker verifies all bundled license files and static font bytes against the source.
+
+## Bundled menu fonts
+
+Sora, Instrument Sans and JetBrains Mono are distributed under SIL Open Font License 1.1. Each ships static Regular, Medium and SemiBold TTFs; no variable font runtime is required. Pinned upstream file URLs and SHA-256 hashes are recorded in `tools/panel-fonts.json`.
+
+| Font | Upstream | Bundled license |
+| --- | --- | --- |
+| Sora | https://github.com/sora-xor/sora-font | [OFL](tv/ui/res/licenses/Sora-OFL.txt) |
+| Instrument Sans | https://github.com/Instrument/instrument-sans | [OFL](tv/ui/res/licenses/InstrumentSans-OFL.txt) |
+| JetBrains Mono | https://github.com/JetBrains/JetBrainsMono | [OFL](tv/ui/res/licenses/JetBrainsMono-OFL.txt) |
 
 The capture library is supplied by the TV firmware and loaded at runtime.
 Overscan does not redistribute proprietary Samsung capture binaries.

@@ -38,11 +38,18 @@ namespace TizenHueSync.Core
         public int HCount { get; }
         public int VCount { get; }
         public double CapturedAt { get; }
+        // In production CapturedAt is the capture-call start, not the source
+        // presentation time. Preserve return/publication separately for latency.
+        public double CaptureReturnedAt { get; }
+        public double PublishedAt { get; }
         public long Sequence { get; }
         internal byte[][] Zones { get; }
+        internal byte[][] RawZones { get; }
         internal ColourPalette[] Palettes { get; }
-        internal EdgeFrame(int h, int v, byte[][] zones, double at, long sequence, ColourPalette[] palettes = null)
-        { HCount = h; VCount = v; Zones = zones; CapturedAt = at; Sequence = sequence; Palettes = palettes; }
+        internal EdgeFrame(int h, int v, byte[][] zones, double at, long sequence, ColourPalette[] palettes = null, byte[][] rawZones = null,
+                           double? captureReturnedAt = null, double? publishedAt = null)
+        { HCount = h; VCount = v; Zones = zones; CapturedAt = at; Sequence = sequence; Palettes = palettes; RawZones = rawZones;
+          CaptureReturnedAt = captureReturnedAt ?? at; PublishedAt = publishedAt ?? CaptureReturnedAt; }
         public byte[][] CopyZones()
         {
             var copy = new byte[Zones.Length][];
@@ -99,13 +106,26 @@ namespace TizenHueSync.Core
         public long RepairedZones { get; private set; }
         public long DroppedFrames { get; private set; }
 
-        public bool Publish(int h, int v, byte[] rgb, double capturedAt, bool repair = true, ColourPalette[] palettes = null)
+        public bool Publish(int h, int v, byte[] rgb, double capturedAt, bool repair = true, ColourPalette[] palettes = null, byte[] rawRgb = null,
+                            double? captureReturnedAt = null, double? publishedAt = null)
         {
+            double returned = captureReturnedAt ?? capturedAt, published = publishedAt ?? returned;
+            if (!SyncConfiguration.Finite(capturedAt) || !SyncConfiguration.Finite(returned) || !SyncConfiguration.Finite(published)
+                || returned < capturedAt || published < returned)
+                throw new ArgumentException("Invalid capture timestamps.");
             if (h < 0 || v < 0 || h + v == 0 || rgb == null || rgb.Length != (h + v) * 6)
                 throw new ArgumentException("Invalid capture frame geometry or RGB length.");
             var zones = new byte[(h + v) * 2][];
             for (int i = 0; i < zones.Length; i++)
                 zones[i] = new[] { rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2] };
+            byte[][] rawZones = null;
+            if (rawRgb != null)
+            {
+                if (rawRgb.Length != rgb.Length) throw new ArgumentException("Invalid raw capture RGB length.");
+                rawZones = new byte[zones.Length][];
+                for (int i = 0; i < zones.Length; i++)
+                    rawZones[i] = new[] { rawRgb[i * 3], rawRgb[i * 3 + 1], rawRgb[i * 3 + 2] };
+            }
             if (palettes != null)
             {
                 if (palettes.Length != zones.Length || Array.Exists(palettes, p => p == null))
@@ -115,6 +135,12 @@ namespace TizenHueSync.Core
             byte[][] original = zones;
             int repaired = 0;
             if (repair) zones = FrameRepair.Repair(zones, out repaired);
+            if (rawZones != null && zones != null && repaired > 0)
+            {
+                var repairedRaw = new byte[rawZones.Length][];
+                for (int i = 0; i < zones.Length; i++) repairedRaw[i] = rawZones[Array.IndexOf(original, zones[i])];
+                rawZones = repairedRaw;
+            }
             if (palettes != null && zones != null && repaired > 0)
             {
                 var repairedPalettes = new ColourPalette[palettes.Length];
@@ -126,7 +152,7 @@ namespace TizenHueSync.Core
             {
                 RepairedZones += repaired;
                 if (zones == null) { DroppedFrames++; return false; }
-                _latest = new EdgeFrame(h, v, zones, capturedAt, ++_sequence, palettes);
+                _latest = new EdgeFrame(h, v, zones, capturedAt, ++_sequence, palettes, rawZones, returned, published);
                 _changed.Set();
             }
             return true;

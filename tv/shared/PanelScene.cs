@@ -1,9 +1,70 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using TizenHueSync.Core;
 
 namespace TizenHueSync.Panel
 {
+    internal enum PanelElementKind { Rect, Text, Image }
+    internal enum PanelFont { System, Display, Body, Mono }
+    internal enum PanelMotion { None, Breathe, Blink, Spin, Ripple, Ignite, Dim, Sway, Restore, Press, Led, Sweep, Pulse, Caret, RippleFast }
+
+    // Durations in milliseconds from the approved motion contract. The preview
+    // keeps the base state; only the native renderer consumes these timings.
+    internal static class PanelMotionTiming
+    {
+        public static int Duration(PanelMotion motion)
+        {
+            switch (motion)
+            {
+                case PanelMotion.Breathe: case PanelMotion.Sweep: return 3200;
+                case PanelMotion.Ignite: case PanelMotion.Led: return 1800;
+                case PanelMotion.Restore: case PanelMotion.Dim: return 4000;
+                case PanelMotion.Ripple: case PanelMotion.Press: case PanelMotion.Pulse: return 2400;
+                case PanelMotion.Spin: return 1000;
+                case PanelMotion.Blink: case PanelMotion.RippleFast: return 1600;
+                case PanelMotion.Caret: return 1400;
+                case PanelMotion.Sway: return 6000;
+                default: return 0;
+            }
+        }
+    }
+
+    // Source-image pixels, in the same order as API 5's ImageView.Border.
+    internal struct PanelImageBorder
+    {
+        public int Left, Right, Bottom, Top;
+        public PanelImageBorder(int left, int right, int bottom, int top)
+        { Left = left; Right = right; Bottom = bottom; Top = top; }
+        public bool SameAs(PanelImageBorder other)
+        { return Left == other.Left && Right == other.Right && Bottom == other.Bottom && Top == other.Top; }
+    }
+
+    internal struct PanelColour
+    {
+        public byte Red, Green, Blue, Alpha;
+
+        public static PanelColour Parse(string hex)
+        {
+            uint value;
+            if (hex == null || (hex.Length != 6 && hex.Length != 8)
+                || !uint.TryParse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value))
+                throw new FormatException("Panel colors must be RRGGBB or RRGGBBAA.");
+            if (hex.Length == 6) value = (value << 8) | 255;
+            return new PanelColour { Red = (byte)(value >> 24), Green = (byte)(value >> 16),
+                Blue = (byte)(value >> 8), Alpha = (byte)value };
+        }
+
+        public static string WithAlpha(string hex, float alpha)
+        {
+            if (float.IsNaN(alpha) || alpha < 0 || alpha > 1) throw new ArgumentOutOfRangeException(nameof(alpha));
+            var colour = Parse(hex);
+            return alpha == 1 ? hex : hex.Substring(0, 6)
+                + ((byte)Math.Round(colour.Alpha * alpha)).ToString("X2", CultureInfo.InvariantCulture);
+        }
+    }
+
     // One 1280 x 720 layout for the native renderer and the offline preview.
     // Explicit bounds also avoid the blank auto-sized labels on Tizen 5.0.
     internal sealed class PanelElement
@@ -12,35 +73,51 @@ namespace TizenHueSync.Panel
         public int X, Y, Width, Height, Radius;
         public float PointSize;
         public bool Right, SingleLine;
+        private PanelElementKind? _kind;
+        // Existing scene authors only set Text; preserve that contract.
+        public PanelElementKind Kind
+        {
+            get { return _kind ?? (Text != null ? PanelElementKind.Text : PanelElementKind.Rect); }
+            set { _kind = value; }
+        }
+        public float Opacity = 1;
+        public string Asset, Tint;
+        public PanelImageBorder Border;
+        public PanelFont Font = PanelFont.System;
+        public int Weight = 400;
+        public PanelMotion Motion = PanelMotion.None;
+        public int MotionDelay;
+        public static string AssetFileName(string asset)
+        {
+            if (string.IsNullOrWhiteSpace(asset) || asset.IndexOfAny(new[] { '/', '\\', ':' }) >= 0
+                || asset == "." || asset == "..") throw new ArgumentException("Panel assets must be file names.", nameof(asset));
+            return asset;
+        }
         public string ShapeFileName { get { return Colour + "-" + Width + "x" + Height + "-r" + Radius + ".png"; } }
         public bool SameAs(PanelElement other)
         {
             return other != null && Id == other.Id && Text == other.Text && Colour == other.Colour
                 && X == other.X && Y == other.Y && Width == other.Width && Height == other.Height
-                && PointSize == other.PointSize && Right == other.Right && SingleLine == other.SingleLine && Radius == other.Radius;
+                && PointSize == other.PointSize && Right == other.Right && SingleLine == other.SingleLine && Radius == other.Radius
+                && Kind == other.Kind && Opacity == other.Opacity && Asset == other.Asset && Tint == other.Tint
+                && Border.SameAs(other.Border) && Font == other.Font && Weight == other.Weight && Motion == other.Motion && MotionDelay == other.MotionDelay;
         }
     }
 
     internal sealed partial class PanelScene
     {
-        public const string Background = "121714", Ink = "F1F4EB", Muted = "A9B5A9", Accent = "D2ED8C";
-        private const string Card = "222D24", Focus = "354037", Amber = "FFD18C";
         public readonly List<PanelElement> Elements = new List<PanelElement>();
 
         public static PanelScene Create(PanelNavigation nav, PanelViewState state)
         {
             nav.UpdateSetup(state);
             var scene = new PanelScene();
-            scene.Rect("brand-bar-1", 72, 52, 6, 20, Accent);
-            scene.Rect("brand-bar-2", 83, 45, 6, 34, Accent);
-            scene.Rect("brand-bar-3", 94, 52, 6, 20, Accent);
-            scene.Text("brand", "Overscan", 116, 38, 600, 46, 24, Ink);
-            scene.Text("connection", state.Reached ? "TV service connected" : "Connecting to TV service…",
-                760, 44, 448, 36, 15, Muted, true);
+            scene.Shell(nav, state);
             if (nav.Page == PanelPage.Home) scene.Home(nav, state);
             else if (nav.Page == PanelPage.Areas) scene.Areas(nav, state);
             else if (nav.Page == PanelPage.Colours) scene.Colours(nav, state);
             else if (nav.Page == PanelPage.Help) scene.Help(nav, state);
+            else if (nav.Page == PanelPage.Response) scene.Response(nav, state);
             else if (nav.Page == PanelPage.Setup || nav.Page == PanelPage.ManualIp || nav.Page == PanelPage.Reset)
                 scene.Setup(nav, state);
             else scene.Details(nav, state);
@@ -50,220 +127,337 @@ namespace TizenHueSync.Panel
         private void Home(PanelNavigation nav, PanelViewState state)
         {
             string eyebrow = state.Enabled ? "SYNC PAUSED" : "SYNC OFF";
-            string title = state.Enabled ? "Back to your\nprogramme." : "Ready when\nyou are.";
-            string body = state.Enabled ? "Colours stay still while you choose." : "Your lights, in time with your TV.";
-            string colour = Muted;
+            string title = state.Enabled ? "Back to your\nprogram." : "Ready when\nyou are.";
+            string body = state.Enabled ? "Colors stay still while you choose." : "Your lights, in time with your TV.";
+            string color = state.Enabled ? Accent : Muted;
+            int titleY = state.Enabled ? 157 : 217, bodyY = state.Enabled ? 304 : 365, buttonY = state.Enabled ? 428 : 448;
+            bool restore = state.ServiceState == "restoring" || (!state.Enabled && state.PowerPending);
+            bool busy = state.Enabled && state.ServiceState == "retrying" && state.Error.IndexOf("in use", StringComparison.OrdinalIgnoreCase) >= 0;
             if (state.Starting)
-            {
-                eyebrow = "STARTING SYNC"; title = "Starting your\nlights…";
-                body = "Returning to your programme when confirmed.";
-            }
+            { eyebrow = "STARTING SYNC"; title = "Starting your\nlights…"; body = "Returning to your program when confirmed."; titleY = 196; bodyY = 344; buttonY = 467; }
             else if (!state.Reached)
             {
-                eyebrow = "TV CONNECTION";
-                title = state.ConnectionError.Length == 0 ? "Getting ready…" : "Can't reach the\nTV service.";
+                eyebrow = "TV CONNECTION"; title = state.ConnectionError.Length == 0 ? "Getting ready…" : "Can't reach the\nTV service.";
                 body = state.ConnectionError.Length == 0 ? "Starting the app. You can browse Help." : "Use Retry connection or open Help & details.";
-                colour = Amber;
+                color = Amber; titleY = 181; bodyY = 323; buttonY = 402;
             }
             else if (state.ServiceState == "error")
-            {
-                eyebrow = "SETUP NEEDED"; title = "Let's get you\nconnected.";
-                body = "Open Help & details for setup and the error report."; colour = Amber;
-            }
-            else if (state.ServiceState == "restoring" || (!state.Enabled && state.PowerPending))
-            {
-                eyebrow = state.Enabled ? "CHANGING ROOMS" : "STOPPING SYNC";
-                title = "Returning your\nlights.";
-                body = state.Enabled ? "Restoring the previous room's lights." : "Restoring their previous settings.";
-            }
+            { eyebrow = "SETUP NEEDED"; title = "Let's get you\nconnected."; body = "Open Help & details for setup and the error report."; color = Amber; }
+            else if (restore)
+            { eyebrow = state.Enabled ? "CHANGING ROOMS" : "STOPPING SYNC"; title = "Returning your\nlights."; body = state.Enabled ? "Restoring the previous room's lights." : "Restoring their previous settings."; titleY = 199; bodyY = 347; buttonY = 466; }
             else if (string.IsNullOrEmpty(state.Areas.Selected))
-            {
-                eyebrow = "CHOOSE A ROOM"; title = "Which lights\nshall we use?";
-                body = "Open Room to choose this TV's lights.";
-            }
+            { eyebrow = "CHOOSE A ROOM"; title = "Which lights\nshall we use?"; body = "Open Room to choose this TV's lights."; color = Accent; }
             else if (state.Enabled && state.ServiceState == "retrying")
             {
-                bool busy = state.Error.IndexOf("in use", StringComparison.OrdinalIgnoreCase) >= 0;
                 eyebrow = busy ? "BRIDGE BUSY" : "BRIDGE CONNECTION";
                 title = busy ? "Lights are\nin use." : "Reconnecting\nto your bridge.";
                 body = busy ? "Stop sync on the other device first." : "Check the bridge and network. We'll keep trying.";
-                colour = Amber;
+                color = Amber; titleY = 155; bodyY = 303; buttonY = 430;
             }
-            if (state.Warning.Length > 0) body = "A setting wasn't saved. Open Help & details.";
-            Text("status-label", eyebrow, 74, 172, 546, 30, 15, colour);
-            Heading("status-title", title, 72, 207, 558, 168, 42);
-            Text("status-body", body, 74, 375, 532, 75, 18, Muted);
+            int orbY = titleY - 42;
+            Dot("state-orb", 72, orbY, 38, Focus);
+            if (state.Starting || restore)
+            { Image("state-spinner", "spinner.png", 75, orbY + 3, 32, 32); Motion(PanelMotion.Spin); }
+            else if (state.Enabled && color != Amber)
+            { Image("state-ring", "light-ring.png", 72, orbY, 38, 38, Accent); Image("state-symbol", "icon-pause.png", 82, orbY + 10, 18, 18, Accent); }
+            else if (color == Amber) T("state-symbol", "!", 86, orbY, 20, 38, 22, Amber, weight: 600);
+            else Glyph("state-symbol", "home-syncoff", 1, 82, orbY + 10, 18, 18);
+            T("status-label", eyebrow, 124, orbY + 2, 480, 34, 15, color, weight: 600);
+            Heading("status-title", title, 72, titleY, 532, 140, !state.Reached ? 40.5f : 43.5f);
+            if (state.Warning.Length > 0) Notice("save-warning", "A setting wasn't saved. Open Help & details.", 72, bodyY, 532, 60);
+            else T("status-body", body, 72, bodyY, 532, 56, 21, Muted, single: false);
+            if (state.Enabled && !state.Starting && !restore && !busy && state.LightColours.Length > 0)
+            {
+                Surface("held", 72, 368, 310, 36, 18);
+                for (int i = 0; i < Math.Min(4, state.LightColours.Length); i++) Dot("held-" + i, 81 + i * 24, 377, 18, state.LightColours[i]);
+                T("held-label", "Holding the last scene", 184, 370, 190, 32, 16, Muted);
+            }
+            if (state.Starting || restore)
+            {
+                Rect("ignite-wire", 84, 421, 276, 1, Seam);
+                for (int i = 0; i < 5; i++)
+                {
+                    string sceneColor = state.LightColours.Length > 0 ? state.LightColours[i % state.LightColours.Length] : Spectrum[i];
+                    if (restore) Dot("restore-base-" + i, 75 + i * 65, 410, 22, Accent);
+                    Dot("ignite-" + i, (restore ? 75 : 78) + i * 65, restore ? 410 : 413, restore ? 22 : 16, sceneColor);
+                    Motion(restore ? PanelMotion.Restore : PanelMotion.Ignite, i * (restore ? 300 : 200));
+                }
+                if (restore) T("restore-caption", "Scene colors fade back", 385, 407, 218, 32, 16, Muted);
+            }
+            if (busy)
+            {
+                T("busy-tv", "This TV", 76, 365, 94, 34, 16, Muted);
+                T("busy-cross", "×", 174, 363, 32, 38, 24, Amber);
+                Image("busy-bridge", "bridge.png", 216, 350, 56, 56);
+                Rect("busy-link", 288, 382, 42, 2, Daylight);
+                Chip("busy-other", "Another device", 350, 365, 176, Daylight);
+            }
             int focus = nav.FocusedHomeItem(state);
-            Button("start", state.Starting ? "Starting…" : state.Enabled ? "Resume & watch" : "Start sync & watch",
-                72, 469, 544, 82, focus == PanelNavigation.Start, true, state.CanStart);
-            if (nav.ShowsStop(state))
-                Button("stop", state.ShowStop ? "Stop sync" : "Sync stopped", 72, 573, 208, 50,
-                    focus == PanelNavigation.Stop, enabled: state.ShowStop);
-            if (nav.ShowsRetry(state))
-                Button("retry", state.Reached ? "Connected" : "Retry connection", nav.ShowsStop(state) ? 306 : 72,
-                    573, 310, 50, focus == PanelNavigation.Retry, enabled: !state.Reached);
-            Setting("room", "Room" + (state.Areas.Pending ? " · Saving…" : ""),
-                state.AreasError.Length > 0 ? "Open to retry" : state.AreasLoading && !state.Areas.HasAreas ? "Loading…"
-                : string.IsNullOrEmpty(state.Areas.Selected) ? "Choose a room" : Short(state.Areas.SelectedName, 28),
-                249, focus == PanelNavigation.Room);
-            Setting("colour", "Colour" + (state.Colours.Pending ? " · Saving…" : ""),
-                state.Colours.Selected == ColourModes.Dominant ? "Dominant" : "Average", 414, focus == PanelNavigation.Colour);
-            Footer("UP / DOWN  Move     OK  Choose     BACK  TV", 770);
-            Button("help", "Help & details" + (state.Warning.Length > 0 ? " !" : ""),
-                934, 650, 274, 38, focus == PanelNavigation.Help);
+            Button("start", state.Starting ? "Starting…" : state.Enabled ? "Resume & watch" : "Start sync & watch", 72, buttonY, 532, 88,
+                focus == PanelNavigation.Start, true, state.CanStart || state.Starting, "play", state.Starting);
+            int secondaryY = Math.Min(554, buttonY + 110);
+            if (nav.ShowsStop(state)) Button("stop", state.ShowStop ? "Stop sync" : "Sync stopped", 72, secondaryY, 194, 56,
+                focus == PanelNavigation.Stop, enabled: state.ShowStop, glyph: "stop");
+            if (nav.ShowsRetry(state)) Button("retry", state.Reached ? "Connected" : "Retry connection", nav.ShowsStop(state) ? 288 : 72,
+                secondaryY, 264, 56, focus == PanelNavigation.Retry, enabled: !state.Reached, glyph: "retry");
+            var selected = state.Areas.Areas.FirstOrDefault(a => a.Id == state.Areas.Selected);
+            Setting("room", "ROOM" + (state.Areas.Pending ? " · SAVING…" : ""), state.AreasError.Length > 0 ? "Open to retry"
+                : state.AreasLoading && !state.Areas.HasAreas ? "Loading…" : string.IsNullOrEmpty(state.Areas.Selected) ? "Choose a room" : state.Areas.SelectedName,
+                !state.Reached ? "Waiting for the TV service" : (selected?.Lights != null ? selected.Lights + " lights · " : "") + "Entertainment area", 188, focus == PanelNavigation.Room);
+            LightMap("room-map-mini", selected, state.LightColours, 1023, 214, 120, 84, true);
+            bool dominant = state.Colours.Selected == ColourModes.Dominant;
+            Setting("colour", "COLOR" + (state.Colours.Pending ? " · SAVING…" : ""), dominant ? "Dominant" : "Average",
+                dominant ? "Stronger local color" : "Softer, blended light", 342, focus == PanelNavigation.Colour);
+            Glyph("color-illustration", dominant ? "colour" : "home-syncoff", dominant ? 2 : 6, 1023, 368, 120, 84);
+            Surface("experiment", 682, 496, 116, 28, 8);
+            T("experiment-label", "EXPERIMENT", 692, 496, 100, 28, 12, Accent, weight: 600);
+            T("response-badge", "Response · " + ResponseModes.Label(state.Response.Selected) + (state.Response.Pending ? " · Saving…" : ""), 810, 494, 398, 34, 16, Muted);
+            FooterHints("vertical", "Choose", state.Enabled ? "TV · keeps syncing" : "TV");
+            Surface("help", 1014, 638, 194, 44, 22, focus == PanelNavigation.Help);
+            Glyph("help-icon", "home-syncoff", 9, 1030, 650, 20, 20);
+            T("help-text", "Help & details", 1060, 641, 142, 38, 17, weight: focus == PanelNavigation.Help ? 600 : 500);
+            if (state.Warning.Length > 0) Dot("help-warning", 1192, 645, 8, Amber);
         }
 
-        private void Setting(string id, string label, string value, int y, bool focused)
+        private void Setting(string id, string label, string value, string hint, int y, bool focused)
         {
-            Border(id, 702, y - 13, 506, 122, focused ? Accent : Background);
-            Text(id + "-label", label, 722, y, 418, 32, 16, Muted);
-            Text(id + "-value", value, 722, y + 39, 418, 52, 27, Ink);
-            Text(id + "-arrow", "›", 1156, y + 32, 30, 54, 27, focused ? Accent : Ink, true);
-            Rect(id + "-line", 704, y + 110, 502, 1, Focus);
+            Surface(id, 676, y, 532, 136, 28, focused);
+            T(id + "-label", label, 705, y + 16, 306, 32, 15, focused ? Accent : Muted, weight: 600);
+            T(id + "-value", value, 705, y + 42, 306, 50, 30, font: PanelFont.Display, weight: focused ? 600 : 500);
+            T(id + "-hint", hint, 705, y + 88, 306, 34, 16, Muted);
+            T(id + "-arrow", "›", 1161, y + 42, 26, 50, 32, focused ? Accent : Muted);
         }
-
         private void Button(string id, string label, int x, int y, int width, int height,
-            bool focused, bool primary = false, bool enabled = true)
+            bool focused, bool primary = false, bool enabled = true, string glyph = "", bool busy = false)
         {
-            Border(id, x - 6, y - 6, width + 12, height + 12, focused ? Accent : Background);
-            Rect(id + "-fill", x, y, width, height, primary && enabled ? Accent : Background, 12);
-            Text(id + "-text", label, x + 20, y + 4, width - (primary ? 74 : 40), height - 8,
-                primary ? 24 : 17, primary && enabled ? "1D3114" : enabled ? Ink : Muted);
-            if (primary) Text(id + "-arrow", "›", x + width - 52, y + 4, 32, height - 8, 26, enabled ? "1D3114" : Muted);
+            Surface(id, x, y, width, height, primary ? 22 : 18, focused,
+                !enabled ? "disabled" : primary ? "primary" : id == "reset-confirm" ? "danger" : "rest");
+            if (primary && busy && focused)
+            {
+                var halo = Elements.FirstOrDefault(element => element.Id == id + "-halo");
+                if (halo != null) halo.Motion = PanelMotion.Pulse;
+            }
+            string ink = !enabled ? Dim : primary ? Wick : Ink;
+            int lead = primary ? 86 : glyph.Length > 0 ? 48 : 22;
+            if (primary)
+            {
+                Dot(id + "-disc", x + 22, y + (height - 46) / 2, 46, enabled ? Wick : Focus);
+                if (busy) { Image(id + "-busy", "spinner.png", x + 34, y + (height - 22) / 2, 22, 22); Motion(PanelMotion.Spin); }
+                else if (glyph == "find") Glyph(id + "-glyph", "setup-welcome", 1, x + 35, y + (height - 20) / 2, 20, 20);
+                else if (glyph == "pair") Glyph(id + "-glyph", "setup-pressbutton", 1, x + 35, y + (height - 20) / 2, 20, 20);
+                else if (glyph == "check") Glyph(id + "-glyph", "reset-confirm", 3, x + 36, y + (height - 18) / 2, 18, 18);
+                else Glyph(id + "-glyph", "home-syncoff", 2, x + 36, y + (height - 18) / 2, 18, 18);
+            }
+            else if (glyph == "stop") Rect(id + "-glyph", x + 20, y + (height - 14) / 2, 14, 14, focused ? Accent : Muted);
+            else if (glyph == "retry") Image(id + "-glyph", "icon-retry.png", x + 18, y + (height - 22) / 2, 22, 22, focused ? Accent : Muted);
+            else if (glyph.Length > 0) T(id + "-glyph", "‹", x + 18, y + 4, 26, height - 8, 24, focused ? Accent : Muted);
+            T(id + "-text", label, x + lead, y + 4, width - lead - (primary ? 62 : 18), height - 8,
+                primary ? (height == 80 ? 25 : 27) : 19, ink, primary ? PanelFont.Display : PanelFont.Body, primary || focused ? 600 : 500);
+            if (primary && enabled && !busy) T(id + "-arrow", "›", x + width - 52, y + 4, 30, height - 8, 32, Wick);
         }
-
-        private void Border(string id, int x, int y, int width, int height, string colour)
-        {
-            Rect(id + "-border", x, y, width, height, colour, 16);
-            Rect(id + "-inner", x + 2, y + 2, width - 4, height - 4, Background, 14);
-        }
-
         private void Areas(PanelNavigation nav, PanelViewState state)
         {
-            PageHeading("Choose your room", "Entertainment areas from your Hue Bridge.");
             string notice = !state.Reached ? "Waiting for the TV service. BACK returns to Retry connection."
                 : state.AreasLoading ? "Refreshing the list from your Hue Bridge…"
                 : state.AreasError.Length > 0 ? "Couldn't load areas. Check the bridge connection, then select Refresh rooms."
                 : !state.CanConfigure ? "Finish setup before choosing an area. See Help & details."
-                : !state.Areas.HasAreas ? "No usable areas found. Create an Entertainment area in the Hue app, then refresh."
-                : "Saved for this TV.";
-            Text("notice", notice, 74, 206, 1130, 45, 16, Muted);
-            int count = state.Areas.Areas.Count;
-            int focus = PanelNavigation.FindArea(state, nav.AreaFocus);
+                : !state.Areas.HasAreas ? "No usable areas found. Create an Entertainment area in the Hue app, then refresh." : "";
+            PageHeading("Choose your room", notice.Length == 0 ? "Entertainment areas from your Hue Bridge · Saved for this TV." : "");
+            if (notice.Length > 0) Notice("notice", notice, 72, 164, 1136, 46);
+            int count = state.Areas.Areas.Count, focus = PanelNavigation.FindArea(state, nav.AreaFocus);
             if (focus < 0) focus = count;
+            EntertainmentArea area = focus < count ? state.Areas.Areas[focus] : null;
+            bool map = area?.Layout != null;
             int start = Math.Max(0, Math.Min(focus - 2, count - 4));
             for (int slot = 0; slot < 5 && start + slot <= count; slot++)
             {
-                int index = start + slot;
-                bool refresh = index == count;
-                var area = refresh ? null : state.Areas.Areas[index];
-                Row(slot, 265 + slot * 64, refresh ? "Refresh rooms" : Short(area.Name, 64),
-                    "", refresh ? (state.AreasLoading ? "Loading…" : "Refresh")
-                        : area.Id == state.Areas.Selected ? (state.Areas.Pending ? "Saving…" : "Current") : "", index == focus, 58);
+                int index = start + slot; bool refresh = index == count;
+                var item = refresh ? null : state.Areas.Areas[index];
+                ListRow("row-" + slot, refresh ? "Refresh rooms" : item.Name,
+                    refresh ? (state.AreasLoading ? "Loading…" : "") : item.Id == state.Areas.Selected ? (state.Areas.Pending ? "Saving…" : "Current")
+                    : item.Lights.HasValue ? item.Lights + " lights" : "", 72, 212 + slot * 74, map ? 676 : 1136, 64, index == focus, refresh);
             }
-            if (count > 4) Text("list-position", (focus + 1) + " / " + (count + 1) + "  ·  Scroll for more",
-                72, 594, 1136, 28, 14, Muted, true);
-            Footer("UP / DOWN  Move     OK  Confirm     BACK  Cancel");
+            if (map)
+            {
+                T("map-label", "LIGHT MAP", 792, 218, 394, 30, 15, Muted, weight: 600);
+                T("map-title", area.Name, 792, 250, 394, 44, 26, font: PanelFont.Display, weight: 500);
+                LightMap("area-map", area, area.Id == state.Areas.Selected ? state.LightColours : new string[0], 792, 305, 372, 250);
+                if (area.Lights.HasValue) T("map-caption", area.Lights + " lights around the TV", 792, 560, 394, 32, 16, Muted);
+            }
+            if (count > 4) T("list-position", (focus + 1) + " / " + (count + 1), 72, 590, 1136, 32, 14, Muted, PanelFont.Mono, right: true);
+            FooterHints("vertical", "Confirm", "Cancel", "Browsing changes nothing until you press OK");
         }
-
         private void Colours(PanelNavigation nav, PanelViewState state)
         {
-            PageHeading("Choose your colour style", "Saved for this TV.");
-            Row(0, 268, "Average", "Blends nearby colours for a softer look.",
-                state.Colours.Selected == ColourModes.Average ? (state.Colours.Pending ? "Saving…" : "Current") : "",
-                nav.ColourFocus == 0, 106);
-            Row(1, 406, "Dominant", "Picks a stronger local colour. Experimental.",
-                state.Colours.Selected == ColourModes.Dominant ? (state.Colours.Pending ? "Saving…" : "Current") : "",
-                nav.ColourFocus == 1, 106);
-            if (!state.CanConfigure) Text("colour-note", "Finish setup to apply a style. Open Help & details.", 74, 554, 1130, 38, 17, Muted);
-            Footer("UP / DOWN  Move     OK  Save     BACK  Cancel");
+            PageHeading("Choose your color style", "How each light picks its color from the edge of the picture · Saved for this TV.");
+            for (int i = 0; i < 2; i++)
+            {
+                int x = 72 + i * 584; string id = "row-" + i;
+                Surface(id, x, 214, 552, 346, 28, nav.ColourFocus == i);
+                Glyph(id + "-illustration", "colour", i + 1, x + 23, 237, 506, 206);
+                T(id + "-title", i == 0 ? "Average" : "Dominant", x + 23, 453, 260, 48, 28, font: PanelFont.Display, weight: nav.ColourFocus == i ? 600 : 500);
+                string mode = i == 0 ? ColourModes.Average : ColourModes.Dominant;
+                if (state.Colours.Selected == mode) Chip(id + "-value", state.Colours.Pending ? "Saving…" : "Current", x + 412, 462, 116);
+                else if (i == 1) Chip(id + "-experiment", "Experimental", x + 374, 462, 154, Daylight);
+                T(id + "-hint", i == 0 ? "Blends nearby colors for a softer look." : "Picks a stronger local color.", x + 23, 504, 506, 38, 19, Muted);
+            }
+            if (!state.CanConfigure) Notice("colour-note", "Finish setup to apply a style. Open Help & details.", 72, 572, 1136, 44);
+            FooterHints("horizontal", "Save", "Cancel", "Browsing changes nothing until you press OK");
         }
-
+        private void Response(PanelNavigation nav, PanelViewState state)
+        {
+            PageHeading("Response experiment", "Compare with Average color and the same test sequence. Saved for this TV.");
+            // The integrated Fast profile adds a fourth choice. Preserve the
+            // approved 3-card geometry with a sliding window, never tiny text.
+            string[] hints = { "The earlier default: capture-rate smoothing and sending.", "No temporal smoothing; sends fresh captures.",
+                "Default. One linear-light response stage, rendered at 25 Hz.", "Quicker fades and small changes; may show more dark-scene noise." };
+            int start = Math.Max(0, nav.ResponseFocus - 2);
+            for (int slot = 0; slot < 3 && start + slot < PanelNavigation.Responses.Length; slot++)
+            {
+                int i = start + slot, x = 72 + slot * 387; string id = "row-" + i, mode = PanelNavigation.Responses[i];
+                Surface(id, x, 212, 362, 346, 24, nav.ResponseFocus == i);
+                if (i == 3) Image(id + "-graph", "response-fast.png", x + 21, 233, 320, 150);
+                else Glyph(id + "-graph", "response", i == 0 ? 1 : i == 1 ? 2 : 4, x + 21, 233, 320, 150);
+                T(id + "-title", i == 3 ? "Fast" : ResponseModes.Label(mode), x + 21, 397, 320, 44, 26, font: PanelFont.Display, weight: nav.ResponseFocus == i ? 600 : 500);
+                if (state.Response.Selected == mode) Chip(id + "-value", state.Response.Pending ? "Saving…" : "Selected", x + 21, 445, 116);
+                else if (i == 3) Chip(id + "-experiment", "Experimental", x + 21, 445, 154, Daylight);
+                T(id + "-hint", hints[i], x + 21, 482, 320, 64, 18, Muted, single: false);
+            }
+            T("response-position", (nav.ResponseFocus + 1) + " / " + PanelNavigation.Responses.Length, 1100, 580, 108, 32, 14, Muted, PanelFont.Mono, right: true);
+            Rect("legend-picture", 74, 592, 28, 2, "4A4456"); T("legend-picture-label", "The picture changes", 114, 575, 200, 36, 16, Muted);
+            Rect("legend-light", 332, 592, 28, 2, Accent); T("legend-light-label", "How the light follows", 372, 575, 240, 36, 16, Muted);
+            FooterHints("horizontal", "Save", "Cancel");
+        }
         private void Help(PanelNavigation nav, PanelViewState state)
         {
             PageHeading("Help & details", "Overscan v" + PanelProtocol.Version + " · Free & open source");
-            bool setup = !state.CanConfigure;
-            Text("help-title-1", setup ? "Getting started" : "Lights aren't following?", 74, 248, 532, 36, 21, Ink);
-            Text("help-body-1", setup
-                ? "Create an Entertainment area in the Hue app. Use Change bridge to run pairing on this TV."
+            string[] titles = { !state.CanConfigure ? "Getting started" : "Lights aren't following?", "Sharing a Hue Bridge?", "After an update", "New or reset bridge?" };
+            string[] bodies = { !state.CanConfigure ? "Create an Entertainment area in the Hue app. Use Change bridge to run pairing on this TV."
                 : "Choose " + (state.Enabled ? "Resume & watch" : "Start sync & watch") + " to leave the menu. Check the selected room.",
-                74, 295, 532, 105, 18, Muted);
-            Text("help-title-2", "Sharing a Hue Bridge?", 74, 422, 532, 36, 21, Ink);
-            Text("help-body-2", "Stop sync on the other TV first. Only one TV can sync at a time.", 74, 469, 532, 74, 18, Muted);
-            Text("help-title-3", "After an update", 704, 248, 504, 36, 21, Ink);
-            Text("help-body-3", "If the service won't start, fully restart the TV. Standby may leave the old service running.",
-                704, 295, 504, 105, 18, Muted);
-            Text("help-title-4", "New or reset bridge?", 704, 422, 504, 36, 21, Ink);
-            Text("help-body-4", "Change bridge forgets this TV's pairing and opens setup again.", 704, 469, 504, 74, 18, Muted);
-            Button("technical", "Technical details", 72, 565, 544, 50, nav.HelpFocus == 0);
-            Button("change-bridge", "Change bridge", 664, 565, 544, 50, nav.HelpFocus == 1);
-            Footer("ARROWS  Move     OK  Choose     BACK  Main menu");
+                "Stop sync on the other TV first. Only one TV can sync at a time.",
+                "If the service won't start, fully restart the TV. Standby may leave the old service running.",
+                "Change bridge forgets this TV's pairing and opens setup again." };
+            for (int i = 0; i < 4; i++)
+            {
+                int x = 72 + i % 2 * 576, y = 210 + i / 2 * 139;
+                Surface("help-card-" + i, x, y, 560, 124);
+                Dot("help-orb-" + i, x + 22, y + 24, 48, Spectrum[i], .14f);
+                Glyph("help-glyph-" + i, "help", i + 1, x + 35, y + 37, 22, 22);
+                T("help-title-" + (i + 1), titles[i], x + 90, y + 12, 438, 38, 21, font: PanelFont.Display, weight: 600);
+                T("help-body-" + (i + 1), bodies[i], x + 90, y + 50, 438, 66, 17, Muted, single: false);
+            }
+            Button("technical", "Technical details", 72, 497, 362, 62, nav.HelpFocus == 0);
+            Button("change-bridge", "Change bridge", 459, 497, 362, 62, nav.HelpFocus == 1);
+            Button("response", "Response experiment", 846, 497, 362, 62, nav.HelpFocus == 2);
+            FooterHints("all", "Choose", "Main menu");
         }
-
         private void Details(PanelNavigation nav, PanelViewState state)
         {
             PageHeading("Technical details", "These reports can help when opening an issue on GitHub.");
-            string[] tabs = { "Connection", "Timings", "Messages" };
+            string[] tabs = state.DetailTabs == 4 ? new[] { "Connection", "Timings", "Messages", "Capture test" } : new[] { "Connection", "Timings", "Messages" };
+            int focus = Math.Min(nav.DetailFocus, tabs.Length - 1), width = state.DetailTabs == 4 ? 140 : 148;
+            int left = 1208 - tabs.Length * (width + 6);
+            // Tabs above the report leave the longer diagnostic subtitle room.
             for (int i = 0; i < tabs.Length; i++)
             {
-                Rect("tab-bg-" + i, 72 + i * 380, 222, 366, 52, i == nav.DetailFocus ? Focus : Card);
-                Text("tab-" + i, tabs[i], 92 + i * 380, 227, 326, 42, 18, i == nav.DetailFocus ? Accent : Muted);
+                Surface("tab-bg-" + i, left + i * (width + 6), 204, width, 44, 22, style: focus == i ? "primary" : "rest");
+                T("tab-" + i, tabs[i], left + i * (width + 6) + 16, 208, width - 28, 36, 17, focus == i ? Wick : Muted, weight: focus == i ? 600 : 500);
             }
-            string body;
-            if (nav.DetailFocus == 0)
-                body = "TV service: " + (state.Reached ? "Connected" : "Not connected")
-                    + "\nSession: " + state.ServiceState + "\nSync requested: " + (state.Enabled ? "On" : "Off")
-                    + "\nEntertainment area: " + state.Areas.SelectedName
-                    + "\nColour style: " + state.Colours.Selected + "\n\n" + (state.Stats.Length > 0 ? state.Stats : "No streaming report yet.");
-            else if (nav.DetailFocus == 1)
-                body = "Startup\n" + (state.Startup.Length > 0 ? state.Startup : "No startup report yet.")
-                    + "\n\nShutdown\n" + (state.Shutdown.Length > 0 ? state.Shutdown : "No shutdown report yet.");
+            if (focus == 0)
+            {
+                Surface("connection-report", 72, 267, 552, 340);
+                string[] keys = { "TV service", "Session", "Sync requested", "Entertainment area", "Color", "Response" };
+                string[] values = { state.Reached ? "Connected" : "Not connected", state.ServiceState, state.Enabled ? "On" : "Off",
+                    state.Areas.SelectedName, state.Colours.Selected, ResponseModes.Label(state.Response.Selected) };
+                for (int i = 0; i < keys.Length; i++)
+                {
+                    T("connection-key-" + i, keys[i], 94, 280 + i * 50, 200, 40, 17, Muted, PanelFont.Mono);
+                    T("connection-value-" + i, values[i], 302, 280 + i * 50, 300, 40, 17, Ink, PanelFont.Mono);
+                    if (i < keys.Length - 1) Rect("connection-seam-" + i, 94, 326 + i * 50, 508, 1, Seam);
+                }
+                Surface("streaming-report", 656, 267, 552, 340);
+                T("streaming-title", "Streaming report", 680, 282, 390, 38, 21, font: PanelFont.Display, weight: 600);
+                if (state.LightColours.Length > 0)
+                {
+                    int count = state.LightColours.Length, pitch = Math.Min(80, 496 / count);
+                    for (int i = 0; i < count; i++)
+                    {
+                        var c = PanelColour.Parse(state.LightColours[i]);
+                        double luma = .2126 * Colour.SrgbToLinear(c.Red / 255.0) + .7152 * Colour.SrgbToLinear(c.Green / 255.0) + .0722 * Colour.SrgbToLinear(c.Blue / 255.0);
+                        int h = 20 + (int)(luma * 80), x = 684 + i * pitch;
+                        Rect("channel-" + i, x, 444 - h, Math.Max(8, pitch - 12), h, state.LightColours[i]);
+                        if (count <= 10) T("channel-label-" + i, "ch " + (i + 1), x, 446, pitch, 28, 13, Muted, PanelFont.Mono);
+                    }
+                    if (state.Sending) { Dot("streaming-live", 1118, 295, 8, Spectrum[0]); T("live-label", "Live", 1136, 282, 60, 38, 16, Muted); }
+                }
+                string[] wanted = { "sent", "publication_age_mean" };
+                var tokens = (state.Stats ?? "").Split(' ').Select(t => t.Split('=')).Where(t => t.Length == 2).ToArray();
+                bool parsed = wanted.All(key => tokens.Any(t => t[0] == key));
+                if (parsed)
+                    for (int i = 0; i < wanted.Length; i++)
+                    { T("stats-label-" + i, i == 0 ? "SEND RATE" : "PUBLICATION AGE", 684 + i * 254, 500, 242, 28, 13, Muted, PanelFont.Mono); T("stats-value-" + i, tokens.First(t => t[0] == wanted[i])[1], 684 + i * 254, 532, 242, 42, 24, font: PanelFont.Mono, weight: 500); }
+                else
+                {
+                    bool hasBars = state.LightColours.Length > 0;
+                    T("details-body", Wrap(state.Stats.Length > 0 ? state.Stats : "No streaming report yet.", 48, hasBars ? 3 : 6),
+                        680, hasBars ? 500 : 330, 504, hasBars ? 92 : 256, 17, Muted, PanelFont.Mono, single: false);
+                }
+            }
             else
             {
-                var messages = new List<string>();
-                foreach (string message in new[] { state.ConnectionError, state.Error, state.AreasError, state.Warning })
-                    if (!string.IsNullOrWhiteSpace(message) && !messages.Contains(message)) messages.Add(message);
-                body = messages.Count > 0 ? string.Join("\n\n", messages) : "No problems reported.";
+                string body;
+                if (focus == 3) body = state.Capture;
+                else if (focus == 1) body = "Startup\n" + (state.Startup.Length > 0 ? state.Startup : "No startup report yet.") + "\n\nShutdown\n" + (state.Shutdown.Length > 0 ? state.Shutdown : "No shutdown report yet.");
+                else
+                {
+                    var messages = new List<string>();
+                    foreach (string message in new[] { state.ConnectionError, state.Error, state.AreasError, state.Warning })
+                        if (!string.IsNullOrWhiteSpace(message) && !messages.Contains(message)) messages.Add(message);
+                    body = messages.Count > 0 ? string.Join("\n\n", messages) : "No problems reported.";
+                }
+                Surface("details-bg-surface", 72, 267, 1136, 340);
+                // Stable ID for the panel report bounds checks.
+                Elements[Elements.Count - 1].Id = "details-bg";
+                T("details-body", Wrap(body, 92, 12), 96, 279, 1088, 316, 16, Ink, PanelFont.Mono, single: false);
             }
-            Rect("details-bg", 72, 291, 1136, 324, Card);
-            Text("details-body", Wrap(body, 92, 12), 98, 306, 1084, 294, 16, Ink);
-            Footer("LEFT / RIGHT  Change report     BACK  Help & details");
+            FooterHints("report", "", "Help & details", "v" + PanelProtocol.Version);
         }
-
+        private void ListRow(string id, string title, string value, int x, int y, int w, int h, bool focused, bool action = false)
+        {
+            Surface(id, x, y, w, h, 20, focused, action ? "action" : "rest");
+            int meta = value.Length > 0 ? 170 : 42;
+            T(id + "-title", title, x + 22, y + 8, w - meta - 44, h - 16, action ? 19 : 22, action ? Muted : Ink,
+                action ? PanelFont.Body : PanelFont.Display, focused ? 600 : 500);
+            if (value == "Current" || value == "Saving…") Chip(id + "-value", value, x + w - 150, y + (h - 30) / 2, 116);
+            else T(id + "-value", value, x + w - meta - 18, y + 8, meta, h - 16, 16, Muted, right: true);
+            if (focused) T(id + "-arrow", "›", x + w - 31, y + 8, 22, h - 16, 26, Accent);
+        }
         private void PageHeading(string title, string subtitle)
         {
-            Text("page-title", title, 72, 125, 1136, 48, 28, Ink, singleLine: true);
-            Text("page-subtitle", subtitle, 74, 178, 1130, 30, 16, Muted);
+            T("page-title", title, 72, 96, 1136, 70, 40, font: PanelFont.Display, weight: 600);
+            T("page-subtitle", subtitle, 72, 155, 1136, 40, 18, Muted);
         }
         private void Heading(string id, string text, int x, int y, int width, int height, float size)
         {
-            // On the 2019 TV, a large multiline label elides the first line
-            // and loses the second even though the desktop preview fits.
-            // Give each authored line its own single-line native label and
-            // generous font-metric headroom. Keep this geometry in the preview.
+            // Each authored line remains a separate single-line native label:
+            // the 2019 device clips large multi-line labels despite preview fit.
             string[] lines = text.Split('\n');
-            int lineHeight = height / lines.Length;
+            int lineHeight = height / Math.Max(1, lines.Length);
             for (int i = 0; i < lines.Length; i++)
-                Text(id + "-" + i, lines[i], x, y + i * lineHeight, width, lineHeight, size, Ink, singleLine: true);
+                Text(id + "-" + i, lines[i], x, y + i * 60 + 14, width, Math.Max(84, lineHeight), size, Ink, singleLine: true, font: PanelFont.Display, weight: 600);
         }
-        private void Row(int index, int y, string title, string hint, string value, bool focused, int height = 74)
-        {
-            string id = "row-" + index;
-            Border(id, 72, y, 1136, height, focused ? Accent : Focus);
-            Text(id + "-title", title, 98, y + (hint.Length == 0 ? 4 : 10), 850,
-                hint.Length == 0 ? height - 8 : 40, 23, Ink);
-            if (hint.Length > 0) Text(id + "-hint", hint, 100, y + 57, 888, height - 63, 18, Muted);
-            Text(id + "-value", value, 1006, y + 6, 174, height - 12, 17, Accent, true);
-        }
-        private void Footer(string text, int width = 1130)
-        {
-            Rect("footer-line", 72, 636, 1136, 1, Focus);
-            Text("footer", text, 74, 650, width, 36, 15, Muted);
-        }
-        private void Rect(string id, int x, int y, int w, int h, string colour, int radius = 0)
-        { Elements.Add(new PanelElement { Id = id, X = x, Y = y, Width = w, Height = h, Colour = colour, Radius = radius }); }
-        private void Text(string id, string text, int x, int y, int w, int h, float size, string colour, bool right = false, bool singleLine = false)
-        { Elements.Add(new PanelElement { Id = id, Text = text, X = x, Y = y, Width = w, Height = h, PointSize = size, Colour = colour, Right = right, SingleLine = singleLine }); }
+        internal void Rect(string id, int x, int y, int w, int h, string colour, int radius = 0, float alpha = 1)
+        { Elements.Add(new PanelElement { Id = id, X = x, Y = y, Width = w, Height = h, Colour = PanelColour.WithAlpha(colour, alpha), Radius = radius }); }
+        internal void Circle(string id, int x, int y, int diameter, string colour, float alpha = 1)
+        { Rect(id, x, y, diameter, diameter, colour, diameter / 2, alpha); }
+        internal void Image(string id, string asset, int x, int y, int w, int h, string tint = null, float opacity = 1,
+            PanelImageBorder border = default(PanelImageBorder))
+        { Elements.Add(new PanelElement { Id = id, Kind = PanelElementKind.Image, Asset = PanelElement.AssetFileName(asset), X = x, Y = y,
+            Width = w, Height = h, Tint = tint, Opacity = opacity, Border = border }); }
+        internal void Text(string id, string text, int x, int y, int w, int h, float size, string colour,
+            bool right = false, bool singleLine = false, PanelFont font = PanelFont.System, int weight = 400)
+        { Elements.Add(new PanelElement { Id = id, Text = text, X = x, Y = y, Width = w, Height = h, PointSize = size,
+            Colour = colour, Right = right, SingleLine = singleLine, Font = font, Weight = weight }); }
         private static string Short(string value, int limit)
         {
             string clean = (value ?? "").Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ');

@@ -73,7 +73,7 @@ python3 tools/build_tv_package.py
 
 Outputs:
 
-- `dist-local/Overscan-1.0.2.tpk`
+- `dist-local/Overscan-1.2.0.tpk`
 - `dist-local/SHA256SUMS`
 - `dist-local/native-build.log` for local troubleshooting
 
@@ -105,11 +105,13 @@ Apps2Samsung a copy so its working-file cleanup cannot remove your original.
 
 ```sh
 dotnet run --project tv/ui.preview/Ui.Preview.csproj -- dist-local/ui-preview
-python3 tools/render_panel_preview.py dist-local/ui-preview
+python3 tools/render_panel_preview.py dist-local/ui-preview --fonts tv/ui/res/fonts
 ```
 
 Pass `--font /path/to/font.ttf` if the default desktop font is unavailable.
 After changing rounded shapes, add `--assets tv/ui/res/panel` and review the
 generated PNGs. The preview uses the same geometry as the native UI but cannot
-emulate Tizen font layout or remote behaviour. Check text layout and controls
+emulate Tizen font layout or remote behavior. Check text layout and controls
 on a TV using the [device checklist](TESTING.md).
+
+The installer bundles nine static Sora, Instrument Sans and JetBrains Mono fonts, their OFL licenses, and generated panel images. Package checks compare all font, license, image and launcher-icon bytes against the source. `PanelRenderer.MotionEnabled` is the single switch for a static-motion device comparison.

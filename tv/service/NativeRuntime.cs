@@ -16,6 +16,10 @@ namespace HueSyncProbe
         public NativeSyncService Sync { get; }
         public CancellationToken Token { get { return _stop.Token; } }
         public string CaptureTiming { get { return _captureTiming; } }
+#if CAPTURE_MEASUREMENT
+        private volatile string _captureReport = "";
+        public string CaptureReport { get { return _captureReport; } }
+#endif
 
         public NativeRuntime(SyncConfiguration config, Action<SyncConfiguration> save, Action<string> log)
         {
@@ -30,10 +34,11 @@ namespace HueSyncProbe
                 {
                     try
                     {
-                        Sampler.Run((h, v, rgb, palettes) =>
+                        Sampler.Run((h, v, rgb, palettes, raw, captureStarted, captureReturned) =>
                         {
-                            bool usable = _frames.Publish(h, v, rgb, MonotonicClock.Instance.Now,
-                                config.Input.RepairUnwrittenZones, palettes);
+                            bool usable = _frames.Publish(h, v, rgb, captureStarted,
+                                config.Input.RepairUnwrittenZones, palettes, raw,
+                                captureReturned, MonotonicClock.Instance.Now);
                             if (usable && first)
                             {
                                 first = false;
@@ -41,7 +46,17 @@ namespace HueSyncProbe
                                     .ToString("F1", CultureInfo.InvariantCulture) + "s";
                                 log("Startup " + _captureTiming);
                             }
+                            return usable;
+#if CAPTURE_MEASUREMENT
+                        }, (kind, message) =>
+                        {
+                            // The bundled panel reads this bounded text; nothing is sent elsewhere.
+                            if (kind == CaptureMeasurement.PanelKind) _captureReport = message;
+                            log(kind + ": " + message);
+                        }, _stop.Token,
+#else
                         }, (kind, message) => log(kind + ": " + message), _stop.Token,
+#endif
                             () => Sync.Control.Enabled && Sync.State != "error",
                             () => Sync.Control.ColourMode == ColourModes.Dominant);
                     }

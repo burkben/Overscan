@@ -20,6 +20,24 @@ namespace TizenHueSync.Core
         private CancellationTokenSource _session;
         private volatile string _state = "waiting";
         private volatile string _error = "";
+        private sealed class LightSnapshot
+        {
+            public readonly string AreaId, Colours;
+            public LightSnapshot(string areaId, string colours) { AreaId = areaId; Colours = colours; }
+        }
+        private volatile LightSnapshot _lightColours;
+        public string LightColours
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    var snapshot = _lightColours;
+                    return Control.Enabled && State == "streaming" && snapshot != null && snapshot.AreaId == _config.Area.Id
+                        ? snapshot.Colours : "";
+                }
+            }
+        }
         private volatile string _settingsWarning = "";
         private volatile string _startupReport = "";
         private volatile string _shutdownReport = "";
@@ -55,7 +73,21 @@ namespace TizenHueSync.Core
             _makeBridge = makeBridge ?? ((settings, trust) => new BridgeClient(settings, trust, _log));
             _connect = connect ?? ((settings, token) => DtlsClient.Connect(settings, token));
             _discover = discover ?? BridgeDiscovery.Find;
-            Control = new StreamControl(config.Output.Enabled, config.Tv.ColourMode);
+            Control = new StreamControl(config.Output.Enabled, config.Tv.ColourMode, config.Tv.ResponseMode);
+        }
+
+        public void SetResponseMode(string mode)
+        {
+            lock (_gate)
+            {
+                if (mode == Control.ResponseMode) return;
+                Control.SetResponseMode(mode);
+                _config.Tv.ResponseMode = mode;
+                _frames.Wake();
+                _log("Response mode: " + mode + " (output-clocked uses continuous 25 Hz)");
+                try { _save(_config); _settingsWarning = ""; }
+                catch (Exception) { _settingsWarning = "The response choice could not be saved; a restart may reset it."; }
+            }
         }
 
         public void SetColourMode(string mode)
@@ -68,7 +100,7 @@ namespace TizenHueSync.Core
                 _config.Tv.ColourMode = mode;
                 _frames.Wake();
                 try { _save(_config); _settingsWarning = ""; }
-                catch (Exception) { _settingsWarning = "The colour choice could not be saved; a restart may reset it."; }
+                catch (Exception) { _settingsWarning = "The color choice could not be saved; a restart may reset it."; }
             }
         }
 
@@ -79,7 +111,7 @@ namespace TizenHueSync.Core
             {
                 _config.Output.Enabled = enabled;
                 Control.SetEnabled(enabled);
-                if (!enabled) cancel = _session;
+                if (!enabled) { _lightColours = null; cancel = _session; }
             }
             // Cancellation can invoke HttpClient callbacks; do not run those
             // while holding the same gate a TLS pin persistence callback needs.
@@ -150,6 +182,7 @@ namespace TizenHueSync.Core
                     throw new ConfigurationException("Could not save the area choice. The previous area remains selected.");
                 }
                 if (!changed) return;
+                _lightColours = null;
                 _areaRevision++;
                 _error = "";
                 cancel = _session;
@@ -309,10 +342,11 @@ namespace TizenHueSync.Core
                                 {
                                     startup.Complete();
                                     SetState("streaming");
-                                });
+                                }, colours => _lightColours = new LightSnapshot(areaId, colours));
                         }
                         finally
                         {
+                            _lightColours = null;
                             SetState("restoring");
                             shutdown.Begin("DTLS close");
                         }
@@ -322,6 +356,7 @@ namespace TizenHueSync.Core
                 {
                     if (modified)
                     {
+                        _lightColours = null;
                         SetState("restoring");
                         // Stop/off cancels session work, not the cleanup that
                         // gives the lights back. Bound teardown independently.

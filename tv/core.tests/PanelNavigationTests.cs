@@ -22,6 +22,11 @@ namespace TizenHueSync.Core.Tests
             state.Areas.ReadStatus(Upstairs, "Upstairs", JsonConvert.SerializeObject(ids.Select(id =>
                 new EntertainmentArea(id, id == Upstairs ? "Upstairs" : "Downstairs"))));
         }
+        private static void Focus(PanelNavigation nav, PanelViewState state, int row)
+        {
+            for (int i = 0; nav.HomeFocus != row && i < 10; i++) nav.Handle(PanelKey.Down, state);
+            Assert.Equal(row, nav.HomeFocus);
+        }
         private static PanelNavigation Open(PanelViewState state, int row)
         {
             var nav = new PanelNavigation();
@@ -122,7 +127,7 @@ namespace TizenHueSync.Core.Tests
             var nav = Open(state, 1);
             for (int i = 0; i < 12; i++) Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Down, state).Kind);
             Assert.Equal(PanelActionKind.RefreshAreas, nav.Handle(PanelKey.Accept, state).Kind);
-            Assert.Contains(PanelScene.Create(nav, state).Elements, e => e.Text == "13 / 13  ·  Scroll for more");
+            Assert.Contains(PanelScene.Create(nav, state).Elements, e => e.Text == "13 / 13");
         }
 
         [Fact]
@@ -195,7 +200,7 @@ namespace TizenHueSync.Core.Tests
         {
             var state = new PanelViewState();
             var nav = new PanelNavigation();
-            for (int i = 0; i < 10; i++) nav.Handle(PanelKey.Down, state);
+            Focus(nav, state, PanelNavigation.Retry);
             Assert.Equal(PanelActionKind.Retry, nav.Handle(PanelKey.Accept, state).Kind);
             state.Reached = true;
             SetAreas(state, Upstairs);
@@ -249,9 +254,9 @@ namespace TizenHueSync.Core.Tests
             var state = new PanelViewState();
             var nav = new PanelNavigation();
             Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Accept, state).Kind);
-            for (int i = 0; i < 10; i++) nav.Handle(PanelKey.Down, state);
+            Focus(nav, state, PanelNavigation.Retry);
             Assert.Equal(PanelActionKind.Retry, nav.Handle(PanelKey.Accept, state).Kind);
-            nav.Handle(PanelKey.Up, state);
+            Focus(nav, state, PanelNavigation.Help);
             nav.Handle(PanelKey.Accept, state);
             Assert.Equal(PanelPage.Help, nav.Page);
             nav.Handle(PanelKey.Back, state);
@@ -268,7 +273,7 @@ namespace TizenHueSync.Core.Tests
             var nav = new PanelNavigation();
             var home = PanelScene.Create(nav, state);
             Assert.DoesNotContain(home.Elements, e => e.Text != null && (e.Text.Contains(state.Stats) || e.Text.Contains(state.Startup)));
-            Assert.Contains(home.Elements, e => e.Id == "footer" && e.Text.Contains("BACK"));
+            Assert.Contains(home.Elements, e => e.Id == "footer-key" && e.Text == "BACK");
             nav = Open(state, 3);
             nav.Handle(PanelKey.Accept, state);
             Assert.Contains(PanelScene.Create(nav, state).Elements, e => e.Text != null && e.Text.Contains(state.Error));
@@ -285,8 +290,8 @@ namespace TizenHueSync.Core.Tests
         [InlineData("restoring", false, "Returning your\nlights.")]
         [InlineData("restoring", true, "Returning your\nlights.")]
         [InlineData("off", false, "Ready when\nyou are.")]
-        [InlineData("streaming", true, "Back to your\nprogramme.")]
-        [InlineData("connecting", true, "Back to your\nprogramme.")]
+        [InlineData("streaming", true, "Back to your\nprogram.")]
+        [InlineData("connecting", true, "Back to your\nprogram.")]
         public void HomeDistinguishesRequestedPowerFromSessionProgress(string session, bool on, string title)
         {
             var state = Ready();

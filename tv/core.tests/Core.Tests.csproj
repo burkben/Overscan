@@ -30,9 +30,16 @@
     <Compile Include="..\shared\PanelSetupNavigation.cs" Link="PanelSetupNavigation.cs" />
     <Compile Include="..\shared\PanelSetupScene.cs" Link="PanelSetupScene.cs" />
     <Compile Include="..\shared\PanelScene.cs" Link="PanelScene.cs" />
+    <Compile Include="..\shared\PanelDesign.cs" Link="PanelDesign.cs" />
+    <Compile Include="..\shared\PanelLightColours.cs" Link="PanelLightColours.cs" />
+    <Compile Include="..\ui.preview\PanelSandbox.cs" Link="PanelSandbox.cs" />
+    <Compile Include="..\ui.preview\PanelPreviewJson.cs" Link="PanelPreviewJson.cs" />
     <!-- Capture P/Invoke is not invoked by these tests. Its pure frame analysis
          is compiled here to check the exact sampler shipped to the TV. -->
     <Compile Include="..\service\Sampler.cs" Link="Sampler.cs" />
+    <Compile Include="..\service\CaptureResultGate.cs" Link="CaptureResultGate.cs" />
+    <!-- Compile the real capture/publication binding without starting workers. -->
+    <Compile Include="..\service\NativeRuntime.cs" Link="NativeRuntime.cs" />
     <Compile Include="..\service\Config.cs" Link="CaptureConfig.cs" />
     <Compile Include="..\shared\StartupDiagnostics.cs" Link="StartupDiagnostics.cs" />
   </ItemGroup>

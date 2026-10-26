@@ -1,17 +1,27 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace TizenHueSync.Core
 {
-    /// <summary>Only public area identity/name crosses to the TV panel.</summary>
+    /// <summary>Public area identity and bounded, anonymous channel geometry for the panel.</summary>
     public sealed class EntertainmentArea
     {
         [JsonProperty("id")] public string Id { get; }
         [JsonProperty("name")] public string Name { get; }
+        [JsonProperty("lights", NullValueHandling = NullValueHandling.Ignore)] public int? Lights { get; }
+        [JsonProperty("layout", NullValueHandling = NullValueHandling.Ignore)] public double[][] Layout { get; }
         [JsonConstructor]
-        public EntertainmentArea(string id, string name) { Id = id; Name = name; }
+        public EntertainmentArea(string id, string name, int? lights = null, double[][] layout = null)
+        {
+            Id = id; Name = name;
+            if (lights >= 0 && lights <= HueStreamEncoder.MaxChannels) Lights = lights;
+            if (layout != null && layout.Length > 0 && layout.Length <= HueStreamEncoder.MaxChannels
+                && layout.All(p => p != null && p.Length == 2 && p.All(SyncConfiguration.Finite)))
+                Layout = layout.Select(p => p.Select(v => Math.Round(Math.Max(-1, Math.Min(1, v)), 2)).ToArray()).ToArray();
+        }
 
         internal static EntertainmentArea[] FromBridge(JArray resources)
         {
@@ -22,13 +32,15 @@ namespace TizenHueSync.Core
                 if (!(resource is JObject area)) continue;
                 string id = (string)area["id"];
                 if (!Guid.TryParseExact(id, "D", out _) || ids.Contains(id)) continue;
-                try { BridgeClient.ParseChannels(area); }
+                Channel[] channels;
+                try { channels = BridgeClient.ParseChannels(area); }
                 catch (BridgeException) { continue; }
                 string name = (string)area["metadata"]?["name"];
                 name = string.IsNullOrWhiteSpace(name) ? "Unnamed area" : name.Replace('\n', ' ').Replace('\r', ' ').Trim();
                 if (name.Length > 64) name = name.Substring(0, 64);
                 ids.Add(id);
-                result.Add(new EntertainmentArea(id, name));
+                result.Add(new EntertainmentArea(id, name, (area["light_services"] as JArray)?.Count,
+                    channels.OrderBy(c => c.ChannelId).Select(c => new[] { c.X, c.Y }).ToArray()));
             }
             result.Sort((a, b) =>
             {

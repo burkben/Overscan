@@ -6,7 +6,7 @@ namespace TizenHueSync.Panel
     // the wire contract can be checked without loading native libraries.
     internal static class PanelProtocol
     {
-        public const string Version = "1.0.2";
+        public const string Version = "1.2.0";
 
         public static void WriteSetup(Action<string, string> add, TizenHueSync.Core.PairingStatus status)
         {
@@ -23,7 +23,8 @@ namespace TizenHueSync.Panel
         public static void WriteStatus(Action<string, string> add, bool enabled,
             bool receiving, string state, string area, string stats, string warning, string error,
             string startup = null, string shutdown = null, string colourMode = null,
-            string areaId = null, string areas = null, string areasError = null, bool areasLoading = false)
+            string areaId = null, string areas = null, string areasError = null, bool areasLoading = false, string responseMode = null,
+            string capture = null, string lightColours = null)
         {
             add("version", Version);
             add("enabled", enabled ? "true" : "false");
@@ -36,10 +37,14 @@ namespace TizenHueSync.Panel
             Optional(add, "startup", startup);
             Optional(add, "shutdown", shutdown);
             Optional(add, "colour_mode", colourMode);
+            Optional(add, "response_mode", responseMode);
             Optional(add, "area_id", areaId);
             Optional(add, "areas", areas);
             Optional(add, "areas_error", areasError);
             if (areasLoading) add("areas_loading", "true");
+            // Present only in a capture-measurement diagnostic build.
+            Optional(add, "capture", capture);
+            Optional(add, "light_colours", lightColours);
         }
 
         private static void Optional(Action<string, string> add, string key, string value)

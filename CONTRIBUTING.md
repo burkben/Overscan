@@ -1,18 +1,18 @@
 # Contributing to Overscan
 
-TV compatibility reports, installation improvements, bug fixes and colour
-feedback are welcome. Please check existing issues and describe the behaviour
+TV compatibility reports, installation improvements, bug fixes and color
+feedback are welcome. Please check existing issues and describe the behavior
 you want to change before starting a large redesign.
 
 Follow the [build guide](docs/BUILDING.md) for dependencies, tests and packaging.
 Keep each pull request focused and explain what changed and how it was checked.
 If a change has been tested on a TV, include the model, firmware and specific
-behaviour tested; passing desktop tests is not a device result.
+behavior tested; passing desktop tests is not a device result.
 
 ## Development boundaries
 
 - Keep `tv/core` on `netstandard2.0` with no Tizen dependencies.
-- The unchanged Python code is the oracle for ported behaviour. Generate
+- The unchanged Python code is the oracle for ported behavior. Generate
   fixtures by executing it; do not hand-edit expected output to match a change.
 - Keep the private `TizenHueSync.Json` assembly identity. The TV's own
   Newtonsoft.Json can otherwise prevent startup.

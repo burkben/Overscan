@@ -54,6 +54,8 @@ namespace TizenHueSync.Core
                 throw new ConfigurationException("Hue configuration sections must be objects.");
             if (!ColourModes.IsValid(Tv.ColourMode))
                 throw new ConfigurationException("tv.colour_mode must be average or dominant.");
+            if (!ResponseModes.IsValid(Tv.ResponseMode))
+                throw new ConfigurationException("Choose Current, Direct or Output-clocked response.");
             bool hasBridge = requirePairing || Bridge.Id != null || Bridge.Ip != null;
             bool hasKeys = requirePairing || Bridge.Username != null || Bridge.ClientKey != null;
             if (hasBridge && !IPAddress.TryParse(Bridge.Ip, out _))
@@ -101,6 +103,7 @@ namespace TizenHueSync.Core
 
     public sealed class TvSettings
     {
+        [JsonProperty("response_mode")] public string ResponseMode { get; set; } = ResponseModes.Default;
         [JsonProperty("colour_mode")] public string ColourMode { get; set; } = ColourModes.Average;
         [JsonProperty("area_selected_on_tv")] public bool AreaSelectedOnTv { get; set; }
     }

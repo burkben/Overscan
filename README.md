@@ -2,7 +2,7 @@
 
 **Your Hue lights, in time with your TV. Free and open source.**
 
-Overscan captures colours on a Samsung Tizen TV and streams them directly to a
+Overscan captures colors on a Samsung Tizen TV and streams them directly to a
 Philips Hue Bridge. Once installed, everything runs on the TV: no sync box or
 computer left running during playback.
 
@@ -27,12 +27,14 @@ and I only tested this with downlights, so I would love feedback and more test r
 - Pairs with your Hue Bridge on first launch and remembers the room on each TV.
 - Starts or resumes syncing with one remote action.
 - Restores the lights' previous settings when you stop.
-- Offers Average colour blending and an experimental Dominant colour style.
+- Offers Average color blending and an experimental Dominant color style.
+- Includes a response setting for comparing how quickly and how smoothly the
+  lights follow the picture. Output-clocked is the default.
 - Lets you change bridges or rerun pairing from Help & details.
 
 ## Try it
 
-This is the **1.0.2 source preview**. Build an installer using the
+This is the **1.2.0 source preview**, a prerelease candidate. Build an installer using the
 [build guide](docs/BUILDING.md), then follow the [installation and pairing
 guide](docs/INSTALL.md). Downloadable installers will be listed under
 [Releases](https://github.com/burkben/Overscan/releases) when available.
@@ -44,16 +46,16 @@ syncing.
 
 **Working sync has been tested on two Samsung Frame TVs: a 2019 LS03R and a
 2022 LS03B.** On the 2019 Frame (Tizen 5.0), confirmed tests include
-built-in video and HDMI capture, Start/Resume, Stop, Room, Colour and BACK.
+built-in video and HDMI capture, Start/Resume, Stop, Room, Color and BACK.
 See the [tested-TV records and checklist](docs/TESTING.md) for model-specific
-results and the remaining 1.0.2 pairing/reset and rendering checks.
+results and the checks still needed for 1.2.0.
 
 Compatibility beyond those two TVs is unverified. The capture interface varies
 by device, so installing successfully does not establish working video capture.
 [Share a successful test or a problem on your TV](https://github.com/burkben/Overscan/issues/new?template=bug_report.yml)
 to help expand the baseline.
 
-[Remote controls](docs/tv-menu.md) · [Colour styles](docs/colour-comparison.md) ·
+[Remote controls](docs/tv-menu.md) · [Color styles](docs/colour-comparison.md) ·
 [How it works](docs/architecture-native-tv.md) · [Contributing](CONTRIBUTING.md)
 
 ## Standing on the shoulders of giants
@@ -65,7 +67,7 @@ recommended installation tool.
 
 Overscan also builds on [exzos's tizen-os-ambilight research and code](https://github.com/exzos28/tizen-os-ambilight),
 the Samsung/Tizen .NET ecosystem, Bouncy Castle, Json.NET and the wider open-source
-community. See [Acknowledgements](ACKNOWLEDGEMENTS.md) for the people and projects
+community. See [Acknowledgments](ACKNOWLEDGEMENTS.md) for the people and projects
 behind it.
 
 ## License

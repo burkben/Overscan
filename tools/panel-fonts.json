@@ -1,0 +1,62 @@
+[
+  {
+    "file": "Sora-Regular.ttf",
+    "url": "https://raw.githubusercontent.com/sora-xor/sora-font/7f9a9c5d0ccd1c099cfac420aa27133df1c5fdc4/fonts/ttf/v2.1beta/Sora-Regular.ttf",
+    "sha256": "a482dbc628113bfb4fa7af2fdd330f1f58ae968841e8683759971bad23f52f8e"
+  },
+  {
+    "file": "Sora-Medium.ttf",
+    "url": "https://raw.githubusercontent.com/sora-xor/sora-font/7f9a9c5d0ccd1c099cfac420aa27133df1c5fdc4/fonts/ttf/v2.1beta/Sora-Medium.ttf",
+    "sha256": "ec0901b96c516646e98d3a0e1d6f934b9700951a92f3757d1f606ce414576f68"
+  },
+  {
+    "file": "Sora-SemiBold.ttf",
+    "url": "https://raw.githubusercontent.com/sora-xor/sora-font/7f9a9c5d0ccd1c099cfac420aa27133df1c5fdc4/fonts/ttf/v2.1beta/Sora-SemiBold.ttf",
+    "sha256": "d040b9f9dd116e181aef5f77c7fbee5415232dabb295e61a0c719fb2d268a01b"
+  },
+  {
+    "file": "Sora-OFL.txt",
+    "url": "https://raw.githubusercontent.com/sora-xor/sora-font/7f9a9c5d0ccd1c099cfac420aa27133df1c5fdc4/OFL.txt",
+    "sha256": "ba0b9729c9428ba79a0459ab8ec575791b51509dbec213e383d0316d37fec299"
+  },
+  {
+    "file": "InstrumentSans-Regular.ttf",
+    "url": "https://raw.githubusercontent.com/Instrument/instrument-sans/7fa22308a3d0c94ee2b3cd537a1196b65db34a3e/fonts/ttf/InstrumentSans-Regular.ttf",
+    "sha256": "69fd3f7c467c70c1f73b232812407f688f3d87dd7a801ea7281aa97d29cf53d5"
+  },
+  {
+    "file": "InstrumentSans-Medium.ttf",
+    "url": "https://raw.githubusercontent.com/Instrument/instrument-sans/7fa22308a3d0c94ee2b3cd537a1196b65db34a3e/fonts/ttf/InstrumentSans-Medium.ttf",
+    "sha256": "56ba599d12b7cf2fff4eebf46d29253231b6f49bc5b6ce7733dfbf3d7940bfae"
+  },
+  {
+    "file": "InstrumentSans-SemiBold.ttf",
+    "url": "https://raw.githubusercontent.com/Instrument/instrument-sans/7fa22308a3d0c94ee2b3cd537a1196b65db34a3e/fonts/ttf/InstrumentSans-SemiBold.ttf",
+    "sha256": "7151cf505f897e17b4e9b956293b5a60046ec39da3923a8feba29ce86fd14e12"
+  },
+  {
+    "file": "InstrumentSans-OFL.txt",
+    "url": "https://raw.githubusercontent.com/Instrument/instrument-sans/7fa22308a3d0c94ee2b3cd537a1196b65db34a3e/OFL.txt",
+    "sha256": "9e27a72ed30eb49a08678f6a5d6ed98ec7ba5368f541637ee0683ec9134ef966"
+  },
+  {
+    "file": "JetBrainsMono-Regular.ttf",
+    "url": "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/19371302b95d218af43299bce79ddbddd0bc364d/fonts/ttf/JetBrainsMono-Regular.ttf",
+    "sha256": "e6fd0d7e91550b3ed2b735d4312474362c4716edc4fc0577a0f61ed782d5aed1"
+  },
+  {
+    "file": "JetBrainsMono-Medium.ttf",
+    "url": "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/19371302b95d218af43299bce79ddbddd0bc364d/fonts/ttf/JetBrainsMono-Medium.ttf",
+    "sha256": "d16e6dc99672734698d629705f617c79f6eb6040f5113efe3a145204dc988109"
+  },
+  {
+    "file": "JetBrainsMono-SemiBold.ttf",
+    "url": "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/19371302b95d218af43299bce79ddbddd0bc364d/fonts/ttf/JetBrainsMono-SemiBold.ttf",
+    "sha256": "12d4b18fe6e1af528e4bea69cb0997aeff22f9e52fccffcf66342dd88aa32ab8"
+  },
+  {
+    "file": "JetBrainsMono-OFL.txt",
+    "url": "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/19371302b95d218af43299bce79ddbddd0bc364d/OFL.txt",
+    "sha256": "a76abf002c49097d146e86740a3105a5d00450b1592e820a1109a8c5680cd697"
+  }
+]

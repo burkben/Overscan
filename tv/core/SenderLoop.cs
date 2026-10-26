@@ -11,13 +11,20 @@ namespace TizenHueSync.Core
         private bool _enabled;
         private double _holdUntil;
         private string _colourMode;
-        public StreamControl(bool enabled, string colourMode = ColourModes.Average)
-        { _enabled = enabled; SetColourMode(colourMode); }
+        private string _responseMode;
+        public StreamControl(bool enabled, string colourMode = ColourModes.Average, string responseMode = ResponseModes.Default)
+        { _enabled = enabled; SetColourMode(colourMode); SetResponseMode(responseMode); }
         public bool Enabled { get { lock (_gate) return _enabled; } }
         public string ColourMode { get { lock (_gate) return _colourMode; } }
+        public string ResponseMode { get { lock (_gate) return _responseMode; } }
+        public void SetResponseMode(string mode)
+        {
+            if (!ResponseModes.IsValid(mode)) throw new ConfigurationException("Unknown response mode.");
+            lock (_gate) _responseMode = mode;
+        }
         public void SetColourMode(string mode)
         {
-            if (!ColourModes.IsValid(mode)) throw new ConfigurationException("Choose Average or Dominant colour.");
+            if (!ColourModes.IsValid(mode)) throw new ConfigurationException("Choose Average or Dominant color.");
             lock (_gate) _colourMode = mode;
         }
         public double HoldUntil { get { lock (_gate) return _holdUntil; } }
@@ -40,15 +47,16 @@ namespace TizenHueSync.Core
         public double EndedAt { get; internal set; }
         public double TotalAgeSeconds { get; internal set; }
         public double MaxAgeSeconds { get; internal set; }
+        public double TotalPublicationAgeSeconds { get; internal set; }
         public double WorstSendMs { get; internal set; }
         public string Describe(double now)
         {
             double elapsed = Math.Max(1e-6, (EndedAt > 0 ? EndedAt : now) - StartedAt);
             long carried = Fresh + Repeated;
             return string.Format(CultureInfo.InvariantCulture,
-                "sent={0:F1}Hz fresh={1} repeated={2} idle={3} age_mean={4:F1}ms age_max={5:F1}ms late={6} worst_send={7:F1}ms",
+                "sent={0:F1}Hz new_frames={1} repeated={2} idle={3} call_age_mean={4:F1}ms call_age_max={5:F1}ms late={6} worst_send={7:F1}ms publication_age_mean={8:F1}ms",
                 Sent / elapsed, Fresh, Repeated, Idle, carried == 0 ? 0 : TotalAgeSeconds / carried * 1000,
-                MaxAgeSeconds * 1000, Late, WorstSendMs);
+                MaxAgeSeconds * 1000, Late, WorstSendMs, carried == 0 ? 0 : TotalPublicationAgeSeconds / carried * 1000);
         }
     }
 
@@ -56,7 +64,8 @@ namespace TizenHueSync.Core
     /// Runs on the streaming thread. Monotonic absolute deadlines enforce the
     /// send cap without adding sleeps after work. Python's current default is
     /// arrival-driven with 5 Hz keepalives; send_on_arrival=false sends every
-    /// 40 ms. A stall never produces catch-up bursts. No interpolation is added.
+    /// 40 ms. A stall never produces catch-up bursts. The experimental response
+    /// overrides arrival-driven sending with a continuous 25 Hz colour follower.
     /// </summary>
     public sealed class SenderLoop
     {
@@ -65,16 +74,20 @@ namespace TizenHueSync.Core
 
         public SenderStats Run(IDtlsSession transport, FrameMailbox frames, Channel[] channels,
                                string areaId, OutputSettings output, StreamControl control,
-                               CancellationToken token, Action<string> log = null, Action firstSent = null)
+                               CancellationToken token, Action<string> log = null, Action firstSent = null, Action<string> lightColours = null)
         {
             var stats = new SenderStats { StartedAt = _clock.Now };
             var encoder = new HueStreamEncoder(areaId, channels.Select(c => c.ChannelId).ToArray());
             ZoneMap map = null;
             DominantColourMap dominant = null;
             string lastMode = null;
+            string lastResponse = null;
+            var response = new OutputColourResponse();
+            double[][] targets = null;
             double period = 1.0 / output.RateHz, keepalive = 1.0 / output.KeepaliveHz;
             double lastSend = _clock.Now - period, lastPoll = _clock.Now;
             double nextStats = _clock.Now + output.StatsIntervalSeconds;
+            double nextColours = _clock.Now;
             long lastSequence = -1;
             byte[] lastMessage = null;
             byte[] black = null;
@@ -83,8 +96,10 @@ namespace TizenHueSync.Core
                 while (!token.IsCancellationRequested && control.Enabled)
                 {
                     EdgeFrame pending = frames.Latest;
-                    double due = lastSend + period;
-                    if (output.SendOnArrival && (pending == null || pending.Sequence == lastSequence))
+                    string responseMode = control.ResponseMode;
+                    double tickPeriod = ResponseModes.IsClocked(responseMode) ? .040 : period;
+                    double due = lastSend + tickPeriod;
+                    if (!ResponseModes.IsClocked(responseMode) && output.SendOnArrival && (pending == null || pending.Sequence == lastSequence))
                         _clock.WaitUntil(lastSend + keepalive, token, frames.Changed);
                     _clock.WaitUntil(due, token);
                     if (!control.Enabled) break;
@@ -95,6 +110,7 @@ namespace TizenHueSync.Core
                     bool release = false;
                     if (holding)
                     {
+                        response.Reset(); targets = null;
                         if (lastMessage == null)
                         {
                             if (black == null) black = (byte[])encoder.EncodeBlack().Clone();
@@ -104,6 +120,7 @@ namespace TizenHueSync.Core
                     }
                     else if (frame == null)
                     {
+                        response.Reset(); targets = null;
                         if (black == null) black = (byte[])encoder.EncodeBlack().Clone();
                         lastMessage = black;
                         stats.Idle++;
@@ -111,8 +128,10 @@ namespace TizenHueSync.Core
                     else
                     {
                         double age = Math.Max(0, now - frame.CapturedAt);
-                        if (frame.Sequence != lastSequence) stats.Fresh++; else stats.Repeated++;
+                        bool fresh = frame.Sequence != lastSequence;
+                        if (fresh) stats.Fresh++; else stats.Repeated++;
                         stats.TotalAgeSeconds += age;
+                        stats.TotalPublicationAgeSeconds += Math.Max(0, now - frame.PublishedAt);
                         stats.MaxAgeSeconds = Math.Max(stats.MaxAgeSeconds, age);
                         if (age > period) stats.Late++;
                         lastSequence = frame.Sequence;
@@ -121,21 +140,34 @@ namespace TizenHueSync.Core
                         {
                             map = new ZoneMap(channels, frame.HCount, frame.VCount, output.Sigma, output.BlendInLinear, output.Fit);
                             dominant = null;
+                            response.Reset(); targets = null;
                             log?.Invoke(map.Describe());
                         }
                         double gain = Gain(output, age);
                         string mode = control.ColourMode;
-                        if (mode != lastMode) { dominant = null; lastMode = mode; }
-                        if (mode == ColourModes.Dominant && frame.Palettes != null)
+                        responseMode = control.ResponseMode;
+                        if (mode != lastMode || responseMode != lastResponse)
                         {
-                            if (dominant == null) dominant = new DominantColourMap(map);
-                            lastMessage = encoder.Encode(dominant.Apply(frame, gain));
+                            dominant = null; lastMode = mode; lastResponse = responseMode;
+                            response = new OutputColourResponse(responseMode == ResponseModes.Fast); targets = null;
+                            log?.Invoke("Response: " + responseMode + "; colour=" + mode);
                         }
-                        else
+                        bool clocked = ResponseModes.IsClocked(responseMode);
+                        if (!clocked || fresh || targets == null)
                         {
-                            dominant = null;
-                            lastMessage = encoder.Encode(map.Apply(frame.Zones, gain));
+                            if (mode == ColourModes.Dominant && frame.Palettes != null)
+                            {
+                                if (dominant == null) dominant = new DominantColourMap(map);
+                                targets = dominant.Apply(frame, clocked ? 1 : gain, responseMode == ResponseModes.Current);
+                            }
+                            else
+                            {
+                                dominant = null;
+                                targets = map.Apply(responseMode == ResponseModes.Current ? frame.Zones : frame.RawZones ?? frame.Zones,
+                                    clocked ? 1 : gain);
+                            }
                         }
+                        lastMessage = encoder.Encode(clocked ? response.Apply(targets, fresh, now, gain) : targets);
                         release = output.ReleaseAfterIdleSeconds > 0 && age > output.ReleaseAfterIdleSeconds;
                     }
 
@@ -146,6 +178,20 @@ namespace TizenHueSync.Core
                     lastSend = _clock.Now;
                     transport.Send(lastMessage);
                     stats.Sent++;
+                    // Snapshot only packets that actually reached Send. Sort anonymous
+                    // records by channel ID to match the area layout; at most 4 Hz.
+                    if (lightColours != null && _clock.Now >= nextColours)
+                    {
+                        var colours = new string[channels.Length];
+                        int[] order = Enumerable.Range(0, channels.Length).OrderBy(i => channels[i].ChannelId).ToArray();
+                        for (int i = 0; i < order.Length; i++)
+                        {
+                            int at = HueStreamEncoder.HeaderSize + order[i] * HueStreamEncoder.ChannelRecordSize + 1;
+                            colours[i] = lastMessage[at].ToString("X2") + lastMessage[at + 2].ToString("X2") + lastMessage[at + 4].ToString("X2");
+                        }
+                        lightColours(string.Join(",", colours));
+                        nextColours = _clock.Now + .25;
+                    }
                     stats.WorstSendMs = Math.Max(stats.WorstSendMs, (_clock.Now - lastSend) * 1000);
                     if (stats.Sent == 1) firstSent?.Invoke();
                     if (release) break;

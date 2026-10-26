@@ -30,6 +30,16 @@ nav.Handle(PanelKey.Down, state);
 Save("colours-dominant-focus");
 Open(PanelNavigation.Help);
 Save("help");
+nav.Handle(PanelKey.Down, state);
+nav.Handle(PanelKey.Down, state);
+Save("help-response");
+nav.Handle(PanelKey.Accept, state);
+Save("response-clocked");
+nav.Handle(PanelKey.Up, state);
+Save("response-direct");
+nav.Handle(PanelKey.Up, state);
+Save("response-current");
+Open(PanelNavigation.Help);
 nav.Handle(PanelKey.Accept, state);
 state.Stats = "sent=225 rate=25.0 capture=14.1Hz";
 Save("details-connection");
@@ -60,7 +70,7 @@ nav = new PanelNavigation();
 state.Reached = false;
 state.ConnectionError = "An older Hue service is still running. Restart the TV to load " + PanelProtocol.Version + ".";
 Save("connection-error");
-for (int i = 0; i < 10; i++) nav.Handle(PanelKey.Down, state);
+for (int i = 0; nav.HomeFocus != PanelNavigation.Retry && i < 10; i++) nav.Handle(PanelKey.Down, state);
 Save("connection-retry-focus");
 state.Reached = true;
 Save("connection-recovered-focus");
@@ -76,7 +86,7 @@ Save("bridge-busy");
 state.Enabled = false;
 state.Error = state.ConnectionError = "";
 state.ServiceState = "off";
-state.Warning = "The colour choice could not be saved; a restart may reset it.";
+state.Warning = "The color choice could not be saved; a restart may reset it.";
 Save("save-warning");
 state.Warning = "";
 state.Areas.ReadStatus(area1, new string('W', 64), JsonSerializer.Serialize(Enumerable.Range(1, 10).Select(i => new
@@ -92,6 +102,25 @@ Save("areas-scrolled");
 state.Areas.ReadStatus(area1, "Living room", "[]");
 state.AreasError = "Example bridge connection failure.";
 Save("areas-error");
+
+// Optional 1.2.0 data, including worst-case channel count and diagnostics.
+state = new PanelViewState { Reached = true, Enabled = true, ServiceState = "streaming", Sending = true };
+state.Areas.ReadStatus(area1, "Living room", JsonSerializer.Serialize(new[] { new {
+    id = area1, name = "Living room", lights = 5,
+    layout = new[] { new[] { -.8, 1.0 }, new[] { .8, 1.0 }, new[] { 0.0, .8 }, new[] { -.8, -.8 }, new[] { .8, -.8 } }
+} }));
+state.LightColours = new[] { "FF4F9A", "FFB547", "8B6CFF", "33E0B8", "3FB8FF" };
+nav = new PanelNavigation(); Save("home-live-colors");
+Open(PanelNavigation.Room); Save("areas-light-map");
+nav.Handle(PanelKey.Back, state); Open(PanelNavigation.Help); nav.Handle(PanelKey.Accept, state);
+Save("details-colors-before-stats");
+state.Stats = "sent=25.0Hz new_frames=450 publication_age_mean=12.4ms";
+Save("details-live-colors");
+state.LightColours = Enumerable.Range(0,20).Select(i => i % 2 == 0 ? "FF4F9A" : "33E0B8").ToArray(); Save("details-20-channels");
+state.Capture = string.Join("\n", Enumerable.Range(0,12).Select(i => new string((char)('a'+i),92)));
+for (int i=0;i<3;i++) nav.Handle(PanelKey.Right,state); Save("details-capture-test");
+nav.Handle(PanelKey.Back,state); nav.Handle(PanelKey.Right,state); nav.Handle(PanelKey.Right,state); nav.Handle(PanelKey.Accept,state);
+nav.Handle(PanelKey.Right,state); Save("response-fast");
 
 // First-run and reset use the same shared navigation and geometry as the TV.
 state = new PanelViewState { Reached = true, ServiceState = "setup" };
@@ -130,6 +159,7 @@ nav.Handle(PanelKey.Right, state); Save("setup-reset-confirm");
 Setup("resetting", true); Save("setup-resetting");
 Setup("reset_failed", message: "Sync is still shutting down. Your pairing was kept. Wait a moment, then try again."); Save("setup-reset-failed");
 Setup("welcome"); Save("setup-after-reset");
+SaveScene("renderer-sandbox", PanelSandbox.Create());
 
 void Setup(string stage, bool busy = false, string message = "", int bridges = 0, int rooms = 0)
 {
@@ -153,12 +183,11 @@ void Open(int item)
 
 void Save(string name)
 {
-    var scene = PanelScene.Create(nav, state);
-    File.WriteAllText(Path.Combine(args[0], name + ".json"), JsonSerializer.Serialize(new
-    {
-        width = 1280, height = 720, background = PanelScene.Background,
-        note = "Layout preview using synthetic data; not a TV screenshot.",
-        elements = scene.Elements,
-    }, new JsonSerializerOptions { IncludeFields = true, WriteIndented = true }));
+    SaveScene(name, PanelScene.Create(nav, state));
+}
+
+void SaveScene(string name, PanelScene scene)
+{
+    File.WriteAllText(Path.Combine(args[0], name + ".json"), PanelPreviewJson.Serialize(scene));
     Console.WriteLine("Exported " + name);
 }

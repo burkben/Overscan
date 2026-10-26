@@ -13,6 +13,8 @@
     <Compile Include="..\shared\PanelSetupNavigation.cs" Link="PanelSetupNavigation.cs" />
     <Compile Include="..\shared\PanelSetupScene.cs" Link="PanelSetupScene.cs" />
     <Compile Include="..\shared\PanelScene.cs" Link="PanelScene.cs" />
+    <Compile Include="..\shared\PanelDesign.cs" Link="PanelDesign.cs" />
+    <Compile Include="..\shared\PanelLightColours.cs" Link="PanelLightColours.cs" />
   </ItemGroup>
   <Import Project="..\build\PrivateJsonReference.targets" />
 </Project>

@@ -7,19 +7,22 @@ namespace TizenHueSync.Panel
         // Start and hold release travel together; never enable the service and
         // depend on a later repaint/BACK to release the menu's colour hold.
         public static void WriteClose(Action<string, string> add, int power,
-            PanelAreaChoice area, PanelColourChoice colour)
+            PanelAreaChoice area, PanelColourChoice colour, PanelResponseChoice response = null)
         {
             add("hold_seconds", "0");
             if (power >= 0) add("enabled", power == 1 ? "true" : "false");
             area.WriteRequest(add);
             colour.WriteRequest(add);
+            response?.WriteRequest(add);
         }
 
         public static bool StartWasAccepted(string version, string enabled, string state, string warning,
-            string requestedArea, string reportedArea, string requestedColour, string reportedColour)
+            string requestedArea, string reportedArea, string requestedColour, string reportedColour,
+            string requestedResponse = null, string reportedResponse = null)
         {
             return version == PanelProtocol.Version && enabled == "true" && !string.IsNullOrEmpty(state) && state != "error"
-                && string.IsNullOrEmpty(warning) && requestedArea == reportedArea && requestedColour == reportedColour;
+                && string.IsNullOrEmpty(warning) && requestedArea == reportedArea && requestedColour == reportedColour
+                && requestedResponse == reportedResponse;
         }
 
     }

@@ -45,10 +45,11 @@ namespace TizenHueSync.Core.Tests
                     var rgb = new byte[(hc + vc) * 6];
                     var palettes = collect ? new ColourPalette[(hc + vc) * 2] : null;
                     sampler.GetMethod("ResetTemporalState", flags).Invoke(null, new object[] { (hc + vc) * 2 });
-                    sampler.GetMethod("BuildFrame", flags).Invoke(null, new object[] {
+                    var raw = (byte[])sampler.GetMethod("BuildFrame", flags).Invoke(null, new object[] {
                         Convert.FromBase64String((string)fixture["y"]), Convert.FromBase64String((string)fixture["uv"]),
                         (int)fixture["w"], (int)fixture["h"], (int)fixture["top"], (int)fixture["bottom"], hc, vc, rgb, palettes });
                     Assert.Equal((string)fixture["rgb"], Convert.ToHexString(rgb).ToLowerInvariant());
+                    Assert.Equal(rgb, raw); // first response is unsmoothed; both derive from the identical capture
                     if (collect) Assert.All(palettes, p => Assert.True(p.TotalWeight > 0));
                 }
         }

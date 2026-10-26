@@ -16,6 +16,13 @@
     <DebugType>None</DebugType>
   </PropertyGroup>
 
+  <!-- Opt-in diagnostic variant, off unless -p:CaptureMeasurement=true is
+       passed. Without it CaptureMeasurement.cs compiles to nothing and the
+       sampler contains no measurement code. Never for release. -->
+  <PropertyGroup Condition="'$(CaptureMeasurement)' == 'true'">
+    <DefineConstants>$(DefineConstants);CAPTURE_MEASUREMENT</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\core\Core.csproj" />
     <!-- The diagnostic probe is excluded from the production build. -->

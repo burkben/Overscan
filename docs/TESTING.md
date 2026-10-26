@@ -1,3 +1,19 @@
+# 1.2.0 qualification status
+
+The 1.2.0 native package, shared core, navigation and rendered previews are host-checked. **1.2.0 has had one smoke test on a TV and is not yet verified.** On October 26, 2026 the maintainer installed it on the 2019 Frame LS03R (Tizen 5.0): the app launched, the menus displayed and sync ran during Netflix playback. None of the checks below has been completed. The 2022 LS03B has not been tested with 1.2.0. Earlier model results below remain historical evidence, not a 1.2.0 pass.
+
+Before a release, verify on the 2019 Frame and newer Frame:
+
+- Text, focus rings, image tints and room maps; inspect the centered square icon in Smart Hub.
+- Start/Resume confirmation, Stop and restoration, BACK in every picker, every response mode, room switching and failure recovery.
+- Pairing, manual IP, timeout, cancellation, Change bridge and failed-reset preservation.
+- Menu motion on/off, repeated open/close, foreground/background transitions, source changes, standby and a long playback soak.
+- Existing saved settings and Output-clocked default; compare Fast on small changes, dark noise, fades and cuts.
+
+Any device fault blocks the release. Installer build success and desktop previews do not establish native rendering or optical response.
+
+---
+
 # Compatibility and release checks
 
 ## Tested TVs
@@ -22,15 +38,31 @@ Samsung lists QN65LS03BAFXZA in its
 
 On the **2019 Samsung Frame LS03R with Tizen 5.0**, capture worked with a built-in
 video app and an HDMI source. The tester confirmed
-Start/Resume, Stop, Room/Colour selection and BACK, and described turn-off as
+Start/Resume, Stop, Room/Color selection and BACK, and described turn-off as
 graceful. Average versus Dominant preference remains under evaluation.
 
-Setup has also been tried on the TV. The current 1.0.2 build still needs the
+Setup has also been tried on the TV. That 1.1.2 build still needed the
 full pairing/reset, persistence and rendering checks listed below.
+
+**Response experiment.** On the same 2019 Frame, the maintainer ran a prerelease
+with the same capture and response code as 1.1.2. With Average and Current, the
+lights followed the picture without persistent green output or unusual
+flicker; Stop sync worked, and streaming apps played normally afterwards. With
+Average and Output-clocked, the maintainer saw less visible stepping and found
+the response time acceptable.
+
+A later 1.1.2 candidate, identical to this release except that Current was
+still the default and some menu wording and spelling differed, was then installed in place on the same TV. Saved pairing
+and settings were kept, the menu looked as before, Stop sync worked, and
+Netflix and Jellyfin played normally afterwards. The maintainer again preferred
+Output-clocked, so 1.1.2 makes it the default for TVs without a saved choice.
+These are subjective observations from one TV, not latency measurements or a
+long soak. Dark scenes, slow fades, fast cuts and movement have not been
+compared separately.
 
 Compatibility beyond these two TVs is unverified. Successful
 installation, desktop tests or a layout preview do not establish capture or
-remote behaviour on a particular TV. Please report specific tests rather than
+remote behavior on a particular TV. Please report specific tests rather than
 describing a model as universally supported.
 
 ## Device checklist
@@ -43,8 +75,15 @@ before starting; the TVs must take turns.
 - [ ] Welcome, bridge-button, room and error-screen headings render in full.
 - [ ] First-run discovery and manual IP entry find the intended bridge.
 - [ ] Link-button timeout, retry and BACK cancellation work.
-- [ ] Pairing and room selection survive a full app/TV restart and an update.
-- [ ] Start/Resume returns to playback; reopening the menu holds colours.
+- [ ] Pairing, room, color and response survive a full app/TV restart and an
+      in-place update.
+- [ ] Start/Resume returns to playback; reopening the menu holds colors.
+- [ ] Response experiment saves Current, Direct, Output-clocked and Fast; the main
+      menu shows the selection after reopening.
+- [ ] A TV updated from 1.0.2 starts with Output-clocked; a TV that saved
+      Current keeps it.
+- [ ] With the same scene and settings, note visible stepping, delay and
+      dark-scene flicker for each response mode.
 - [ ] Stop restores both previously-off and previously-on lights appropriately.
 - [ ] Reset during playback finishes cleanup and returns to setup.
 - [ ] Pair again to the same bridge and, when available, another bridge.
@@ -53,7 +92,7 @@ before starting; the TVs must take turns.
       video inputs behave acceptably.
 
 Record TV model/year, firmware/Tizen version, app version and the exact tests
-performed. Include SDR/HDR, video source and light models for colour reports.
+performed. Include SDR/HDR, video source and light models for color reports.
 Keep serial numbers, DUIDs and credentials private.
 
 ## Share a TV test result
@@ -65,7 +104,7 @@ each built-in app or HDMI source tested and whether the lights followed it.
 Installing or opening the menu alone does not establish working capture.
 
 For Average/Dominant feedback, describe the scene, SDR/HDR if known, light
-models, colour accuracy, brightness and responsiveness. A preference for one
+models, color accuracy, brightness and responsiveness. A preference for one
 style is useful feedback even when both work. Screenshots are optional; remove
 network addresses and other private details before sharing them.
 

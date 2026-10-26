@@ -111,6 +111,40 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void DisplayColorsDisappearImmediatelyOnAreaChangeAndStop()
+        {
+            var clock = new VirtualClock();
+            using var stop = new CancellationTokenSource();
+            using var mailbox = new FrameMailbox();
+            Publish(mailbox, 0);
+            var areas = AreaOptions();
+            string oldId = (string)areas[0]["id"], newId = (string)areas[1]["id"];
+            var bridge = new FakeBridge { AvailableAreas = areas };
+            NativeSyncService sync = null;
+            int checkedSessions = 0;
+            sync = Make(clock, mailbox, bridge, (_, token) =>
+            {
+                Assert.Empty(sync.LightColours);
+                var transport = new RecordingDtls(clock);
+                transport.AfterSend = () =>
+                {
+                    if (transport.Sends.Count != 2) return;
+                    Assert.NotEmpty(sync.LightColours);
+                    if (sync.AreaId == oldId) sync.SelectArea(newId);
+                    else sync.SetEnabled(false);
+                    Assert.Empty(sync.LightColours);
+                    checkedSessions++;
+                };
+                return transport;
+            });
+            sync.RefreshAreas(CancellationToken.None);
+            clock.At(2, stop.Cancel);
+            sync.Run(stop.Token);
+            Assert.Equal(2, checkedSessions);
+            Assert.Empty(sync.LightColours);
+        }
+
+        [Fact]
         public void ConcurrentFirstUseReadersCannotOverwriteTheFirstPersistedPin()
         {
             var clock = new VirtualClock();
@@ -268,7 +302,7 @@ namespace TizenHueSync.Core.Tests
                 _ => throw new InvalidOperationException("synthetic failure"));
             sync.SetColourMode(ColourModes.Dominant);
             Assert.Equal(ColourModes.Dominant, sync.Control.ColourMode);
-            Assert.Contains("colour choice could not be saved", sync.SettingsWarning);
+            Assert.Contains("color choice could not be saved", sync.SettingsWarning);
         }
 
         [Fact]

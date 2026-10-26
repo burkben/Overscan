@@ -37,13 +37,13 @@ notice is preserved in [LICENSE.upstream](LICENSE.upstream) and in the installer
 - [Python](https://www.python.org), [cryptography](https://cryptography.io),
   [OpenSSL](https://www.openssl.org), [.NET](https://github.com/dotnet),
   [xUnit.net](https://github.com/xunit/xunit), and
-  [Pillow](https://python-pillow.github.io): reference behaviour, independent
+  [Pillow](https://python-pillow.github.io): reference behavior, independent
   protocol tests and layout previews.
 - [Philips Hue's developer documentation](https://developers.meethue.com/develop/get-started-2/)
   and the community's published protocol research.
 
 Thank you also to everyone who tests on real TVs and reports model, firmware,
-remote and colour behaviour. That evidence is what turns a promising build
+remote and color behavior. That evidence is what turns a promising build
 into something other people can use.
 
 Attribution does not imply that these projects endorse or support Overscan.

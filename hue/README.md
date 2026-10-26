@@ -17,7 +17,7 @@ All test credentials and responses are synthetic. OpenSSL provides an
 independent DTLS peer rather than reusing the client's implementation.
 
 Fixture generators in `tv/core.tests` execute the reference mapping, stream
-encoder, bridge parsing and sender behaviour. Preserve those values when
+encoder, bridge parsing and sender behavior. Preserve those values when
 checking parity. The capture sampler uses a separate
 [frozen C# reference](../tv/core.tests/oracle/7.0.5/README.md).
 

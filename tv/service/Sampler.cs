@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -48,7 +49,7 @@ namespace HueSyncProbe
 
         public static void Stop() => _running = false;
 
-        public static void Run(Action<int, int, byte[], ColourPalette[]> publish, Action<string, string> log,
+        public static void Run(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool> publish, Action<string, string> log,
                                CancellationToken token, Func<bool> shouldCapture, Func<bool> gatherPalette)
         {
             _running = true;
@@ -102,36 +103,46 @@ namespace HueSyncProbe
             int w = sweepW[0], h = sweepH[0];
             int ySize = maxW * maxH, uvSize = maxW * maxH / 2;
 
-            IntPtr yPtr = Marshal.AllocHGlobal(ySize);
-            IntPtr uvPtr = Marshal.AllocHGlobal(uvSize);
-            IntPtr info = Marshal.AllocHGlobal(23 * 4);
-            var y = new byte[ySize];
-            var uv = new byte[uvSize];
-
-            int hc = Config.HorizontalZones, vc = Config.VerticalZones;
-            var packet = new byte[(hc + vc) * 2 * 3];
-            ResetTemporalState((hc + vc) * 2);
-
-            long frames = 0, failures = 0;
-            var swStart = DateTime.UtcNow;
-            var lastReport = DateTime.UtcNow;
+            IntPtr yPtr = IntPtr.Zero, uvPtr = IntPtr.Zero, info = IntPtr.Zero;
+            var health = new CaptureResultGate();
+            long beginning = Stopwatch.GetTimestamp(), lastReport = beginning;
+            long busyTicks = 0, copyTicks = 0, analyseTicks = 0, publishTicks = 0;
+#if CAPTURE_MEASUREMENT
+            // Opt-in diagnostic build. Observes the loop below; never changes
+            // which call is made, its arguments, pacing or what is published.
+            var measure = new CaptureMeasurement(beginning);
+            ReportMeasurement(measure, log, beginning);
+#endif
 
             try
             {
-                var frameClock = new System.Diagnostics.Stopwatch();
-                var stageClock = new System.Diagnostics.Stopwatch();
-                long busyTotalMs = 0, capTotal = 0, copyTotal = 0, analyseTotal = 0;
+                // Each successful allocation is covered even if a later one fails.
+                yPtr = Marshal.AllocHGlobal(ySize);
+                uvPtr = Marshal.AllocHGlobal(uvSize);
+                info = Marshal.AllocHGlobal(23 * 4);
+                var y = new byte[ySize];
+                var uv = new byte[uvSize];
+                int hc = Config.HorizontalZones, vc = Config.VerticalZones;
+                var packet = new byte[(hc + vc) * 2 * 3];
+                ResetTemporalState((hc + vc) * 2);
+                var frameClock = new Stopwatch();
+                var stageClock = new Stopwatch();
 
                 while (_running && !token.IsCancellationRequested)
                 {
                     if (!shouldCapture())
                     {
+#if CAPTURE_MEASUREMENT
+                        // Paused time ends the active window instead of diluting it.
+                        if (measure.Active && measure.Pause(Stopwatch.GetTimestamp()))
+                            ReportMeasurement(measure, log, Stopwatch.GetTimestamp());
+#endif
                         token.WaitHandle.WaitOne(100);
                         continue;
                     }
                     frameClock.Restart();
-                    if (Config.ResolutionSweepFrames > 0 && frames > 0
-                        && frames % Config.ResolutionSweepFrames == 0)
+                    if (Config.ResolutionSweepFrames > 0 && health.Accepted > 0
+                        && health.Accepted % Config.ResolutionSweepFrames == 0)
                     {
                         sweepIdx = (sweepIdx + 1) % sweepW.Length;
                         w = sweepW[sweepIdx]; h = sweepH[sweepIdx];
@@ -144,93 +155,120 @@ namespace HueSyncProbe
                     Marshal.WriteInt32(info, 16, yPtr.ToInt32());
                     Marshal.WriteInt32(info, 20, uvPtr.ToInt32());
 
-                    long tCapture, tCopy, tAnalyse;
-                    stageClock.Restart();
                     bool useVo = captureVideoOnly != null && Config.CompareVideoOnly
-                                 && (frames / Math.Max(1, Config.ResolutionSweepFrames)) % 2 == 1;
+                                 && (health.Accepted / Math.Max(1, Config.ResolutionSweepFrames)) % 2 == 1;
                     int ret;
+                    long captureStarted = Stopwatch.GetTimestamp();
                     try { ret = useVo ? captureVideoOnly(w, h, info) : capture(w, h, info); }
                     catch (Exception ex) { log("Sampler", $"capture threw {ex.GetType().Name}"); break; }
+                    long captureReturned = Stopwatch.GetTimestamp();
                     if (useVo && ret != 0) voFail++;
+                    int returnedWidth = Marshal.ReadInt32(info, 8), returnedHeight = Marshal.ReadInt32(info, 12);
+                    int format = Marshal.ReadInt32(info, 24);
+                    int top = 0, bot = 0, rawTop = 0, rawBot = 0;
 
-                    if (ret != 0)
+                    bool accepted = health.Process(ret, returnedWidth, returnedHeight, format, w, h,
+                        captureStarted, captureReturned, () =>
+                        {
+                            if (token.IsCancellationRequested || !_running) return false;
+                            double captureMs = health.Milliseconds(captureReturned - captureStarted);
+                            sweepMs[sweepIdx] += captureMs; sweepN[sweepIdx]++;
+                            if (useVo) { voMs += captureMs; voN++; } else { scrMs += captureMs; scrN++; }
+
+                            // Invalid metadata never reaches these copies or the mailbox.
+                            stageClock.Restart();
+                            Marshal.Copy(yPtr, y, 0, w * h);
+                            Marshal.Copy(uvPtr, uv, 0, w * h / 2);
+                            copyTicks += stageClock.ElapsedTicks;
+
+                            stageClock.Restart();
+                            rawTop = FindContentTopRaw(y, w, h);
+                            rawBot = FindContentBottomRaw(y, w, h);
+                            top = FindContentTop(y, w, h);
+                            bot = FindContentBottom(y, w, h);
+                            if (bot - top < h / 8) { top = 0; bot = h; }
+                            ColourPalette[] palettes = gatherPalette() ? new ColourPalette[(hc + vc) * 2] : null;
+                            byte[] raw = BuildFrame(y, uv, w, h, top, bot, hc, vc, packet, palettes);
+                            analyseTicks += stageClock.ElapsedTicks;
+
+                            if (token.IsCancellationRequested || !_running) return false;
+                            // The consumer owns a copy before returning. Call start is
+                            // observable; the actual source presentation time is unknown.
+                            stageClock.Restart();
+                            bool published = publish(hc, vc, packet, palettes, raw,
+                                captureStarted / (double)Stopwatch.Frequency,
+                                captureReturned / (double)Stopwatch.Frequency);
+                            publishTicks += stageClock.ElapsedTicks;
+                            return published;
+                        });
+                    if (!accepted)
                     {
-                        failures++;
-                        if (failures % 50 == 1) log("Sampler", $"capture ret={ret} (failures={failures})");
-                        Thread.Sleep(Config.FrameBudgetMs);
-                        continue;
+                        long rejected = health.NativeErrors + health.InvalidMetadata;
+                        if (rejected % 50 == 1)
+                            log("Sampler", $"capture rejected ret={ret} output={returnedWidth}x{returnedHeight} format={format} (rejected={rejected})");
                     }
-
-                    tCapture = stageClock.ElapsedMilliseconds;
-                    sweepMs[sweepIdx] += tCapture; sweepN[sweepIdx]++;
-                    if (useVo) { voMs += tCapture; voN++; } else { scrMs += tCapture; scrN++; }
-
-                    // Two bulk copies beat ~25k individual Marshal.ReadByte calls.
-                    stageClock.Restart();
-                    Marshal.Copy(yPtr, y, 0, w * h);
-                    Marshal.Copy(uvPtr, uv, 0, w * h / 2);
-                    tCopy = stageClock.ElapsedMilliseconds;
-
-                    stageClock.Restart();
-                    int rawTop = FindContentTopRaw(y, w, h);
-                    int rawBot = FindContentBottomRaw(y, w, h);
-                    int top = FindContentTop(y, w, h);
-                    int bot = FindContentBottom(y, w, h);
-                    if (bot - top < h / 8) { top = 0; bot = h; }   // implausible, use full frame
-
-                    ColourPalette[] palettes = gatherPalette() ? new ColourPalette[(hc + vc) * 2] : null;
-                    BuildFrame(y, uv, w, h, top, bot, hc, vc, packet, palettes);
-                    tAnalyse = stageClock.ElapsedMilliseconds;
-                    capTotal += tCapture; copyTotal += tCopy; analyseTotal += tAnalyse;
-
-                    // Publish copies this reusable buffer before returning.
-                    if (!token.IsCancellationRequested) publish(hc, vc, packet, palettes);
-
-                    frames++;
-                    var now = DateTime.UtcNow;
-                    if ((now - lastReport).TotalSeconds >= Config.StatsIntervalSec)
+                    busyTicks += frameClock.ElapsedTicks;
+#if CAPTURE_MEASUREMENT
+                    long measureFrom = Stopwatch.GetTimestamp();
+                    measure.Attempt(captureStarted, captureReturned, ret, returnedWidth, returnedHeight, format, accepted,
+                        health.Published, copyTicks, analyseTicks, publishTicks, y, w, h);
+#endif
+                    long now = Stopwatch.GetTimestamp();
+#if CAPTURE_MEASUREMENT
+                    measure.Overhead(now - measureFrom);
+#endif
+                    // This report also runs during continuous invalid output.
+                    if ((now - lastReport) / (double)Stopwatch.Frequency >= Config.StatsIntervalSec)
                     {
-                        double fps = frames / Math.Max(0.001, (now - swStart).TotalSeconds);
-                        double busyMs = frames > 0 ? (double)busyTotalMs / frames : 0;
-                        double headroom = Config.FrameBudgetMs > 0
-                            ? 100.0 * busyMs / Config.FrameBudgetMs : 0;
-                        log("Stats", $"fps={fps:F1} target={1000.0 / Math.Max(1, Config.FrameBudgetMs):F0} " +
-                                     $"busy={busyMs:F1}ms/frame ({headroom:F0}% of budget) " +
-                                     $"[capture={(double)capTotal / frames:F1} copy={(double)copyTotal / frames:F1} " +
-                                     $"analyse={(double)analyseTotal / frames:F1}] res={w}x{h} " +
-                                     $"frames={frames} failures={failures} " +
-                                     $"letterbox=[{top},{bot}) raw=[{rawTop},{rawBot}) zones={hc}x{vc}");
-                        var sw = new StringBuilder();
+                        double samples = Math.Max(1, health.Accepted);
+                        log("Stats", health.Describe(now, beginning)
+                            + $" busy={health.Milliseconds(busyTicks) / Math.Max(1, health.Attempts):F3}ms/call"
+                            + $" [copy={health.Milliseconds(copyTicks) / samples:F3} analyse={health.Milliseconds(analyseTicks) / samples:F3}"
+                            + $" publish={health.Milliseconds(publishTicks) / samples:F3}]ms/accepted res={w}x{h}");
+                        var costs = new StringBuilder();
                         for (int i = 0; i < sweepW.Length; i++)
-                            if (sweepN[i] > 0)
-                                sw.Append($"{sweepW[i]}x{sweepH[i]}={sweepMs[i] / sweepN[i]:F1}ms ");
-                        if (sw.Length > 0) log("CaptureCost", sw.ToString().Trim());
+                            if (sweepN[i] > 0) costs.Append($"{sweepW[i]}x{sweepH[i]}={sweepMs[i] / sweepN[i]:F3}ms ");
+                        if (costs.Length > 0) log("CaptureCost", costs.ToString().Trim());
                         if (voN > 0 || scrN > 0)
-                            log("EntryPoint", $"capture_screen={(scrN > 0 ? scrMs / scrN : 0):F1}ms/n={scrN} " +
-                                              $"video_only={(voN > 0 ? voMs / voN : 0):F1}ms/n={voN} voFail={voFail}");
-                        if (rawBot != bot || rawTop != top)
-                            log("Letterbox", $"run-filter changed the result: raw=[{rawTop},{rawBot}) filtered=[{top},{bot}) " +
-                                             $"-> {RowProfile(y, w, h, Math.Min(rawBot, bot) - 4, Math.Max(rawBot, bot) + 4)}");
+                            log("EntryPoint", $"capture_screen={(scrN > 0 ? scrMs / scrN : 0):F3}ms/n={scrN} "
+                                + $"video_only={(voN > 0 ? voMs / voN : 0):F3}ms/n={voN} voFail={voFail}");
+                        if (accepted && (rawBot != bot || rawTop != top))
+                            log("Letterbox", $"run-filter changed the result: raw=[{rawTop},{rawBot}) filtered=[{top},{bot}) "
+                                + $"-> {RowProfile(y, w, h, Math.Min(rawBot, bot) - 4, Math.Max(rawBot, bot) + 4)}");
+#if CAPTURE_MEASUREMENT
+                        ReportMeasurement(measure, log, now);
+#endif
                         lastReport = now;
                     }
 
-                    // Pace to a target rate rather than padding a fixed sleep after
-                    // unknown work: sleep only the remainder of the frame budget, so the
-                    // configured fps is what you actually get (until the work exceeds the
-                    // budget, at which point Stats reports the real rate).
-                    busyTotalMs += frameClock.ElapsedMilliseconds;
-                    int remaining = Config.FrameBudgetMs - (int)frameClock.ElapsedMilliseconds;
-                    if (remaining > 0) Thread.Sleep(remaining);
+                    // Preserve normal pacing and the existing native-error backoff.
+                    // Invalid metadata uses that same backoff, avoiding a retry spin.
+                    int remaining = accepted ? Config.FrameBudgetMs - (int)frameClock.ElapsedMilliseconds : Config.FrameBudgetMs;
+                    if (remaining > 0 && token.WaitHandle.WaitOne(remaining)) break;
                 }
             }
             finally
             {
-                Marshal.FreeHGlobal(yPtr);
-                Marshal.FreeHGlobal(uvPtr);
-                Marshal.FreeHGlobal(info);
-                log("Sampler", $"stopped after {frames} frames");
+                if (yPtr != IntPtr.Zero) Marshal.FreeHGlobal(yPtr);
+                if (uvPtr != IntPtr.Zero) Marshal.FreeHGlobal(uvPtr);
+                if (info != IntPtr.Zero) Marshal.FreeHGlobal(info);
+                log("Sampler", "stopped " + health.Describe(Stopwatch.GetTimestamp(), beginning));
+#if CAPTURE_MEASUREMENT
+                long ended = Stopwatch.GetTimestamp();
+                measure.Pause(ended);
+                ReportMeasurement(measure, log, ended);
+#endif
             }
         }
+
+#if CAPTURE_MEASUREMENT
+        /// Runs at the statistics interval and when a window closes, never per frame.
+        static void ReportMeasurement(CaptureMeasurement measure, Action<string, string> log, long now)
+        {
+            log(CaptureMeasurement.PanelKind, measure.Panel(now));
+            measure.Detail(now, line => log(CaptureMeasurement.DetailKind, line));
+        }
+#endif
 
         /// First row from the top starting a run of lit rows. A single-row test is
         /// defeated by subtitles sitting inside the bottom bar, which is exactly what
@@ -301,7 +339,7 @@ namespace HueSyncProbe
             return n == 0 ? 0 : (int)(sum / n);
         }
 
-        static void BuildFrame(byte[] y, byte[] uv, int w, int h,
+        static byte[] BuildFrame(byte[] y, byte[] uv, int w, int h,
                                 int contentTop, int contentBottom,
                                 int hc, int vc, byte[] packet, ColourPalette[] palettes = null)
         {
@@ -340,6 +378,12 @@ namespace HueSyncProbe
             }
 
             ApplyTemporalSmoothing(targets, packet);
+            // Carry both responses from the same capture. Switching in the sender
+            // cannot accidentally consume a frame processed in the old mode.
+            var raw = new byte[targets.Length];
+            for (int i = 0; i < raw.Length; i++)
+                raw[i] = (byte)Clamp((int)Math.Round(LinearToSrgb(targets[i]) * 255.0), 0, 255);
+            return raw;
         }
 
         /// Convert every sampled pixel to sRGB and then linear light before averaging.
@@ -383,7 +427,7 @@ namespace HueSyncProbe
                                   + Config.SalienceBrightnessWeight * hi * hi
                                   + Config.SalienceSaturationWeight * saturation * saturation * hi;
 
-                    double lr = SrgbToLinear(sr), lg = SrgbToLinear(sg), lb = SrgbToLinear(sb);
+                    double lr = Colour.SrgbToLinear((byte)r8), lg = Colour.SrgbToLinear((byte)g8), lb = Colour.SrgbToLinear((byte)b8);
                     sumR += lr * weight;
                     sumG += lg * weight;
                     sumB += lb * weight;
