@@ -151,7 +151,7 @@ def generate():
     floats = [-1, 0, 1e-9] + around(0.04045) + [0.5, 1, 2]
     linear = [-1, 0, 1e-9] + around(0.0031308) + [0.5, 1, 2]
     return dict(
-        provenance={str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
+        provenance={p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                     for p in (ROOT / "hue/huesync/mapping.py", ROOT / "hue/huesync/huestream.py")},
         area=AREA,
         transfer=dict(bytes=[[i, mapping.srgb_to_linear(i)] for i in range(256)],

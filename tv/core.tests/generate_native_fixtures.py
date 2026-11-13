@@ -155,7 +155,7 @@ def generate():
         power.pause()
     # Use actual sender messages above for fade; these are the defaults imported
     # alongside them, rather than a second implementation of gain arithmetic.
-    return dict(provenance={str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
+    return dict(provenance={p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                            for p in (ROOT / "hue/huesync/bridge.py", ROOT / "hue/huesync/service.py", ROOT / "hue/huesync/edges.py")},
                 certificates=certificates(), parsed=parsed, lights=lights, states=states,
                 restore=restore, repairs=repairs, sender=outputs, defaults=config.DEFAULTS,
