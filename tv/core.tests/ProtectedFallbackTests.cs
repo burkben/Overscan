@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using HueSyncProbe;
+using Tizen.Applications;
+using Xunit;
+
+namespace TizenHueSync.Core.Tests
+{
+    /// <summary>
+    /// The sampler keeps its smoothing and fallback state in statics. Classes
+    /// that drive it share this collection so they never run side by side.
+    /// </summary>
+    [CollectionDefinition(Name)]
+    public class SamplerState { public const string Name = "Sampler statics"; }
+
+    /// <summary>
+    /// Copy-protected video: the shipped fallback driven by a stand-in for the
+    /// TV's color sampler. No vendor library is loaded.
+    /// </summary>
+    [Collection(SamplerState.Name)]
+    public class ProtectedFallbackTests
+    {
+        const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance;
+        const string Marker = "huesync.sampler.guard";
+        const int Hc = 16, Vc = 9, Zones = (Hc + Vc) * 2, FullWidth = 3840, FullHeight = 2160, Block = 16;
+        static readonly Type Fallback = typeof(Sampler);
+
+        /// <summary>A screen that is a grey ramp, dark on the left and bright on the right.</summary>
+        internal sealed class FakeTv
+        {
+            public readonly int[] X = new int[8], Y = new int[8];
+            public readonly List<int> PointsX = new List<int>(), PointsY = new List<int>();
+            public int Sets;
+            public bool Fail;
+            public int Position(int slot, int x, int y)
+            { X[slot] = x; Y[slot] = y; PointsX.Add(x); PointsY.Add(y); Sets++; return Fail ? -1 : 0; }
+            public int Pixel(int slot, IntPtr rgb)
+            {
+                if (Fail) return -1;
+                // The interface reports 10-bit means. Grey passes gamut mapping unchanged.
+                int value = X[slot] * 1023 / FullWidth;
+                for (int channel = 0; channel < 3; channel++) Marshal.WriteInt32(rgb, channel * 4, value);
+                return 0;
+            }
+        }
+
+        internal sealed class Run
+        {
+            public readonly List<byte[]> Frames = new List<byte[]>();
+            public readonly List<int> SetsAtFrame = new List<int>();
+            public readonly List<string> Log = new List<string>();
+            public bool Returned;
+            public double Seconds;
+        }
+
+        internal static void Field(string name, object value) { Fallback.GetField(name, Any).SetValue(null, value); }
+        static T Field<T>(string name) { return (T)Fallback.GetField(name, Any).GetValue(null); }
+
+        /// <summary>Puts every static the fallback reads back to a fresh service start.</summary>
+        internal static void Fresh(FakeTv tv, bool samplerPresent = true, int slots = 2)
+        {
+            object sampler = null;
+            if (samplerPresent)
+            {
+                Type type = typeof(ColourSampler);
+                Delegate position = Delegate.CreateDelegate(type.GetNestedType("PositionFunc", Any), tv, nameof(FakeTv.Position));
+                Delegate pixel = Delegate.CreateDelegate(type.GetNestedType("PixelFunc", Any), tv, nameof(FakeTv.Pixel));
+                sampler = type.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single().Invoke(new object[]
+                    { "cs_ve", position, pixel, slots, Block, Block, 20, FullWidth, FullHeight, "stand-in" });
+            }
+            Preference.Remove(Marker);
+            Field("_colourSampler", sampler);
+            Field("_colourSamplerTried", true);
+            Field("_colourSamplerStatus", samplerPresent ? "stand-in" : "none");
+            Field("_protectedActive", false);
+            Field("_nextRound", 0);
+            Field("_roundFailures", 0);
+            Field("_restUntil", 0L);
+            Field("_pointX", null);
+            Field("_running", true);
+            Fallback.GetMethod("ResetTemporalState", Any).Invoke(null, new object[] { Zones });
+        }
+
+        internal static Run Follow(FakeTv tv, CaptureHealth health = null, int stopAfterFrames = int.MaxValue)
+        {
+            var run = new Run();
+            Func<int, int, byte[], ColourPalette[], byte[], double, double, bool> publish =
+                (h, v, packet, palettes, raw, started, returned) =>
+                {
+                    Assert.Equal(Hc, h);
+                    Assert.Equal(Vc, v);
+                    Assert.Null(palettes);
+                    Assert.True(returned >= started);
+                    Assert.Equal(Zones * 3, packet.Length);
+                    run.Frames.Add((byte[])raw.Clone());
+                    run.SetsAtFrame.Add(tv.Sets);
+                    return true;
+                };
+            Action<string, string> log = (kind, message) => run.Log.Add(kind + ": " + message);
+            Func<bool> shouldCapture = () => run.Frames.Count < stopAfterFrames;
+            var clock = Stopwatch.StartNew();
+            run.Returned = (bool)Fallback.GetMethod("FollowProtectedPicture", Any).Invoke(null, new object[]
+                { publish, log, CancellationToken.None, shouldCapture, Hc, Vc, new byte[Zones * 3], health });
+            run.Seconds = clock.Elapsed.TotalSeconds;
+            return run;
+        }
+
+        static double Now() { return Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency; }
+
+        [Fact]
+        public void ARefusedPictureIsFollowedThroughTheSamplerRing()
+        {
+            var tv = new FakeTv();
+            Fresh(tv);
+            Run run = Follow(tv, stopAfterFrames: 3);
+
+            Assert.True(run.Returned);
+            Assert.Equal(3, run.Frames.Count);
+            // Every point is read before the first frame; later frames refresh half the ring.
+            Assert.Equal(new[] { 16, 24, 32 }, run.SetsAtFrame);
+            Assert.Equal(16, tv.PointsX.Zip(tv.PointsY, (x, y) => (x, y)).Take(16).Distinct().Count());
+
+            // Zones run top L-R, right T-B, bottom R-L, left B-T.
+            byte[] raw = run.Frames[0];
+            Func<int, int> zone = index => raw[index * 3];
+            Assert.All(Enumerable.Range(0, Zones), z => Assert.True(raw[z * 3] == raw[z * 3 + 1] && raw[z * 3] == raw[z * 3 + 2]));
+            Assert.All(Enumerable.Range(1, 13), z => Assert.True(zone(z + 1) >= zone(z)));
+            Assert.True(zone(14) - zone(1) > 150);
+            // The corner zones blend toward the neighbouring edge, so they are left out.
+            Assert.All(Enumerable.Range(Hc + 1, Vc - 2), z => Assert.True(zone(z) > 235));
+            Assert.All(Enumerable.Range(Hc + Vc + 1, 13), z => Assert.True(zone(z + 1) <= zone(z)));
+            Assert.All(Enumerable.Range(Hc * 2 + Vc + 1, Vc - 2), z => Assert.True(zone(z) < 15));
+            // A zone that holds a sample point carries that sample: x=352 of 3840 is 93/1023, 23/255.
+            Assert.InRange(zone(1), 22, 24);
+            Assert.All(Field<double[]>("_zoneWeight"), weight => Assert.InRange(weight, 0, 0.999999));
+            Assert.Equal("done", Preference.Get<string>(Marker));
+        }
+
+        [Fact]
+        public void SamplePointsStayInsideAWidescreenPictureAndTheSamplerSpace()
+        {
+            var tv = new FakeTv();
+            Fresh(tv);
+            Follow(tv, stopAfterFrames: 1);
+            Assert.Equal(16, tv.Sets);
+            Assert.All(tv.PointsX, x => Assert.InRange(x, 0, FullWidth - Block));
+            // A 2.39:1 film leaves bars over the top and bottom 12.8% of a 16:9 screen.
+            Assert.All(tv.PointsY, y => Assert.InRange(y, (int)(FullHeight * 0.128), (int)(FullHeight * 0.872) - Block));
+        }
+
+        [Fact]
+        public void ASampledFrameCountsAsAPictureForTheMenu()
+        {
+            var tv = new FakeTv();
+            Fresh(tv);
+            var health = new CaptureHealth();
+            double now = Now();
+            health.Attempt(false, false, now - CaptureHealth.ReportAfterSeconds - 1);
+            health.Attempt(false, false, now);
+            Assert.Equal(CaptureHealth.Rejected, health.Status);
+
+            Follow(tv, health, stopAfterFrames: 1);
+            Assert.Equal("", health.Status);
+            // The next refused full-frame retry starts a new wait; it does not report at once.
+            health.Attempt(false, false, Now());
+            Assert.Equal("", health.Status);
+        }
+
+        [Fact]
+        public void AFullFrameIsRequestedAgainAfterAboutTwoSeconds()
+        {
+            var tv = new FakeTv();
+            Fresh(tv);
+            Run run = Follow(tv);
+            Assert.True(run.Returned);
+            Assert.InRange(run.Seconds, 1.9, 10);
+            Assert.True(run.Frames.Count >= 4, "frames=" + run.Frames.Count);
+        }
+
+        [Fact]
+        public void AFailingSamplerPublishesNothingThenRests()
+        {
+            var tv = new FakeTv { Fail = true };
+            Fresh(tv);
+            var health = new CaptureHealth();
+            double now = Now();
+            health.Attempt(false, false, now - CaptureHealth.ReportAfterSeconds - 1);
+            health.Attempt(false, false, now);
+
+            Run first = Follow(tv, health);
+            Assert.False(first.Returned);
+            Assert.Empty(first.Frames);
+            Assert.Contains(first.Log, line => line.Contains("resting"));
+            Assert.Equal(CaptureHealth.Rejected, health.Status);
+
+            int sets = tv.Sets;
+            Run second = Follow(tv, health);
+            Assert.False(second.Returned);
+            Assert.Equal(sets, tv.Sets);
+        }
+
+        [Fact]
+        public void ATvWithoutTheSamplerKeepsTheNormalBackoff()
+        {
+            var tv = new FakeTv();
+            Fresh(tv, samplerPresent: false);
+            Run run = Follow(tv);
+            Assert.False(run.Returned);
+            Assert.Empty(run.Frames);
+            Assert.Equal(0, tv.Sets);
+        }
+
+        [Fact]
+        public void ASamplerThatEndedTheServiceIsNotTriedAgain()
+        {
+            Preference.Set(Marker, "cs_ve_get_rgb_measure_pixel");
+            try
+            {
+                Assert.Null(ColourSampler.Load(out string status));
+                Assert.Contains("not retried", status);
+                Assert.Equal("cs_ve_get_rgb_measure_pixel", Preference.Get<string>(Marker));
+            }
+            finally { Preference.Remove(Marker); }
+        }
+
+        [Fact]
+        public void AHostWithoutTheVendorLibraryHasNoSamplerAndLeavesNoCrashMarker()
+        {
+            Preference.Remove(Marker);
+            try
+            {
+                Assert.Null(ColourSampler.Load(out string status));
+                Assert.NotEqual("", status);
+                Assert.Equal("done", Preference.Get<string>(Marker));
+            }
+            finally { Preference.Remove(Marker); }
+        }
+    }
+}

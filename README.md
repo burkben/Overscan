@@ -34,7 +34,7 @@ and I only tested this with downlights, so I would love feedback and more test r
 
 ## Try it
 
-This is the **1.2.0 source preview**, a prerelease candidate. Build an installer using the
+This is the **1.2.2 prerelease**. Build an installer using the
 [build guide](docs/BUILDING.md), then follow the [installation and pairing
 guide](docs/INSTALL.md). Downloadable installers will be listed under
 [Releases](https://github.com/burkben/Overscan/releases) when available.
@@ -48,10 +48,12 @@ syncing.
 2022 LS03B.** On the 2019 Frame (Tizen 5.0), confirmed tests include
 built-in video and HDMI capture, Start/Resume, Stop, Room, Color and BACK.
 See the [tested-TV records and checklist](docs/TESTING.md) for model-specific
-results and the checks still needed for 1.2.0.
+results and the checks still needed for 1.2.x.
 
 Compatibility beyond those two TVs is unverified. The capture interface varies
 by device, so installing successfully does not establish working video capture.
+A [2024 Tizen 9 TV has been reported](https://github.com/burkben/Overscan/issues/1)
+without the capture interface; on such a TV the menu says capture is unavailable.
 [Share a successful test or a problem on your TV](https://github.com/burkben/Overscan/issues/new?template=bug_report.yml)
 to help expand the baseline.
 

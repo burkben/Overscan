@@ -21,7 +21,7 @@ namespace HueSyncProbe.Ui
         private readonly PanelLightColours _lightColours = new PanelLightColours();
         private bool _sending;
         private bool _reached, _enabled;
-        private string _area = "", _error = "", _serviceState = "waiting", _stats = "", _warning = "", _capture = "";
+        private string _area = "", _error = "", _serviceState = "waiting", _stats = "", _warning = "", _capture = "", _captureProblem = "";
         private int _pendingPower = -1, _lastPower = -1;
         private int _optimistic = -1;
         private DateTime _optimisticUntil, _nextRequest, _requestStarted;
@@ -71,7 +71,7 @@ namespace HueSyncProbe.Ui
                 ConnectionError = _connectionError, Error = _error, Warning = _warning,
                 Areas = _areaChoice, Colours = _colourChoice, AreasLoading = _areasLoading,
                 Response = _responseChoice,
-                AreasError = _areasError, Startup = _startup, Shutdown = _shutdown, Stats = _stats, Capture = _capture,
+                AreasError = _areasError, Startup = _startup, Shutdown = _shutdown, Stats = _stats, Capture = _capture, CaptureProblem = _captureProblem,
                 Setup = _setup, LightColours = _lightColours.Current(MonotonicSeconds()), Sending = _sending,
             };
         }
@@ -167,6 +167,7 @@ namespace HueSyncProbe.Ui
             _error = Read(reply, "error");
             _stats = Read(reply, "stats");
             _capture = Read(reply, "capture");
+            _captureProblem = Read(reply, "capture_problem");
             _sending = Read(reply, "sending") == "true" && _serviceState == "streaming";
             _lightColours.Read(Read(reply, "light_colours"), Read(reply, "area_id"), MonotonicSeconds());
             _warning = Read(reply, "warning");

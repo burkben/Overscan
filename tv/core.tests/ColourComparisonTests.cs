@@ -11,6 +11,7 @@ using Xunit;
 
 namespace TizenHueSync.Core.Tests
 {
+    [Collection(SamplerState.Name)]
     public class ColourComparisonTests
     {
         internal static ColourPalette Palette(params (byte r, byte g, byte b, int count)[] groups)

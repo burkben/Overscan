@@ -130,7 +130,7 @@ namespace HueSyncProbe
 #if CAPTURE_MEASUREMENT
                 , capture: runtime?.CaptureReport
 #endif
-                , lightColours: sync?.LightColours);
+                , lightColours: sync?.LightColours, captureProblem: runtime?.CaptureHealth.Status);
             if (setup != null)
                 PanelProtocol.WriteSetup((key, value) => reply.ExtraData.Add(key, value), setup);
             request.ReplyToLaunchRequest(reply, AppControlReplyResult.Succeeded);

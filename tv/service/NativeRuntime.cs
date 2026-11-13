@@ -16,6 +16,7 @@ namespace HueSyncProbe
         public NativeSyncService Sync { get; }
         public CancellationToken Token { get { return _stop.Token; } }
         public string CaptureTiming { get { return _captureTiming; } }
+        public CaptureHealth CaptureHealth { get; }
 #if CAPTURE_MEASUREMENT
         private volatile string _captureReport = "";
         public string CaptureReport { get { return _captureReport; } }
@@ -24,6 +25,7 @@ namespace HueSyncProbe
         public NativeRuntime(SyncConfiguration config, Action<SyncConfiguration> save, Action<string> log)
         {
             Sync = new NativeSyncService(config, _frames, save, log);
+            CaptureHealth = new CaptureHealth(() => Sync.Control.HoldUntil > MonotonicClock.Instance.Now);
             Sync.Hold(8);
             _sender = new Thread(() => Sync.Run(_stop.Token)) { IsBackground = true, Name = "huesync-stream" };
             _capture = new Thread(() =>
@@ -58,9 +60,14 @@ namespace HueSyncProbe
                         }, (kind, message) => log(kind + ": " + message), _stop.Token,
 #endif
                             () => Sync.Control.Enabled && Sync.State != "error",
-                            () => Sync.Control.ColourMode == ColourModes.Dominant);
+                            () => Sync.Control.ColourMode == ColourModes.Dominant, CaptureHealth);
                     }
-                    catch (Exception ex) { log("Capture failed (" + ex.GetType().Name + ")."); }
+                    catch (Exception ex)
+                    {
+                        // For example the loader itself is missing or refused.
+                        CaptureHealth.MarkUnavailable();
+                        log("Capture failed (" + ex.GetType().Name + ").");
+                    }
                     if (_stop.Token.WaitHandle.WaitOne(5000)) break;
                 }
             }) { IsBackground = true, Name = "huesync-capture" };

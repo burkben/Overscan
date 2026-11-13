@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.2.2 — Prerelease (smoke-tested; full device checklist pending)
+
+- Sync now continues during copy-protected video on TVs that refuse screen
+  capture for it. While the TV refuses the full picture, Overscan follows the
+  TV's own color sampler: a ring of up to 16 small sample points around the
+  picture edge, blended across the edge zones. Colors are coarser than normal
+  capture. Overscan asks for the full picture again every two seconds and
+  returns to it as soon as the TV allows. Previously the lights faded out, for
+  example during Netflix on a 2022 Frame.
+- **No picture** now appears only when neither source gives a picture, for
+  example on a TV without the color sampler. Such a TV behaves as in 1.2.1.
+- On November 13, 2026 the maintainer installed 1.2.2 on a 2022 Frame LS03B
+  (Tizen 6.5), which refuses screen capture during Netflix, and on a 2019 Frame
+  LS03R (Tizen 5.0). On both, the lights followed Netflix and Disney+ and the
+  menu did not report **No picture**. No other model has been tried, and the
+  full device checklist has not been run.
+- Normal capture, color analysis, pacing, response modes, pairing and saved
+  settings are unchanged from 1.2.1.
+
+## 1.2.1 — Prerelease (device verification pending)
+
+- The menu now says when a TV cannot be captured. If the TV's software does not
+  offer the capture interface Overscan uses, Home shows **Capture unavailable**,
+  Start is disabled and **Help & details → Technical details → Messages**
+  explains why. Previously sync appeared to start and the lights did nothing.
+- While sync is on, a program that the TV refuses to share or returns as an
+  empty picture for five seconds is reported as **No picture** when the menu is
+  opened, instead of the lights fading out without explanation. This can happen
+  with protected video on some TVs.
+- Capture, color analysis, pacing, response modes, pairing and saved settings
+  are unchanged from 1.2.0. 1.2.1 itself has not yet been installed on a TV.
+
 ## 1.2.0 — Source preview (device verification pending)
 
 - Lighting-themed native menu across Home, all pickers, Help, technical reports and pairing/reset. Warm focus rings, illustrated settings, remote-key hints, and motion that stops when the panel is hidden.

@@ -24,6 +24,9 @@ namespace TizenHueSync.Panel
         public string AreasError = "", Startup = "", Shutdown = "", Stats = "";
         // Empty except from a capture-measurement diagnostic service.
         public string Capture = "";
+        // "", or a TizenHueSync.Core.CaptureHealth status from the service.
+        public string CaptureProblem = "";
+        public bool CaptureUnavailable { get { return CaptureProblem == TizenHueSync.Core.CaptureHealth.Unavailable; } }
         public string[] LightColours = new string[0];
         public bool Sending = false;
         public int DetailTabs { get { return Capture.Length > 0 ? 4 : 3; } }
@@ -32,7 +35,7 @@ namespace TizenHueSync.Panel
         public PanelResponseChoice Response = new PanelResponseChoice();
         public PanelSetup Setup = new PanelSetup();
         public bool CanConfigure { get { return Reached && ServiceState != "error" && Setup.Ready; } }
-        public bool CanStart { get { return CanConfigure && !Starting && !PowerPending && !string.IsNullOrEmpty(Areas.Selected); } }
+        public bool CanStart { get { return CanConfigure && !Starting && !PowerPending && !CaptureUnavailable && !string.IsNullOrEmpty(Areas.Selected); } }
         public bool ShowStop { get { return Enabled || PowerPending || ServiceState == "restoring"; } }
     }
 
@@ -139,7 +142,7 @@ namespace TizenHueSync.Panel
                 else if (key == PanelKey.Accept)
                 {
                     Page = PanelPage.Details;
-                    DetailFocus = state.Error.Length + state.ConnectionError.Length + state.Warning.Length + state.AreasError.Length > 0 ? 2 : 0;
+                    DetailFocus = state.Error.Length + state.ConnectionError.Length + state.Warning.Length + state.AreasError.Length + state.CaptureProblem.Length > 0 ? 2 : 0;
                 }
             }
             else if (Page == PanelPage.Response)

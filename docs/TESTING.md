@@ -1,3 +1,11 @@
+# 1.2.2 qualification status
+
+1.2.2 adds a fallback for copy-protected video to 1.2.1 and changes nothing else in capture, color, response or pairing. When a TV refuses screen capture as protected, the lights follow the TV's own color sampler until capture is allowed again. **1.2.2 has had a smoke test on two TVs and is not yet fully verified.** On November 13, 2026 the maintainer installed it on the 2022 Frame LS03B (Tizen 6.5) and the 2019 Frame LS03R (Tizen 5.0). On both, the lights followed Netflix and Disney+, and the menu did not report **No picture** when opened afterwards. The 2022 Frame had been refusing screen capture during Netflix; earlier the same day a diagnostic build of the fallback, based on 1.2.0, followed Netflix and an HDR10+ title on Disney+ there, with a sampler pass every 81 ms (about 12 updates a second) and no failed calls. The 2019 Frame already synced Netflix through normal capture with 1.2.0, and which source it used with 1.2.2 was not recorded. Still to check: whether other models offer the sampler, such as the 2021 QE55Q80A in the [Netflix report](https://github.com/burkben/Overscan/issues/2), and the release checklist below, which has not been run for 1.2.2. The 1.2.1 and 1.2.0 status below still applies.
+
+# 1.2.1 qualification status
+
+1.2.1 adds capture-status messages to 1.2.0 and changes nothing else in capture, color, response or pairing. Its package, shared core, navigation and previews are host-checked. **1.2.1 has not yet been installed on a TV.** A community tester reported 1.2.0 working on a 2021 QE55Q80A over HDMI, with Netflix dropping out after a short time ([report](https://github.com/burkben/Overscan/issues/2)); a 2024 Tizen 9 Q60D has no usable capture interface ([report](https://github.com/burkben/Overscan/issues/1)). The 1.2.0 status below still applies.
+
 # 1.2.0 qualification status
 
 The 1.2.0 native package, shared core, navigation and rendered previews are host-checked. **1.2.0 has had one smoke test on a TV and is not yet verified.** On October 26, 2026 the maintainer installed it on the 2019 Frame LS03R (Tizen 5.0): the app launched, the menus displayed and sync ran during Netflix playback. None of the checks below has been completed. The 2022 LS03B has not been tested with 1.2.0. Earlier model results below remain historical evidence, not a 1.2.0 pass.

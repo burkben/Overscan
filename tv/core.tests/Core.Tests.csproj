@@ -37,6 +37,10 @@
     <!-- Capture P/Invoke is not invoked by these tests. Its pure frame analysis
          is compiled here to check the exact sampler shipped to the TV. -->
     <Compile Include="..\service\Sampler.cs" Link="Sampler.cs" />
+    <!-- The copy-protected fallback is driven here through a stand-in for
+         the TV's color sampler; see ProtectedFallbackTests. -->
+    <Compile Include="..\service\Sampler.Protected.cs" Link="Sampler.Protected.cs" />
+    <Compile Include="..\service\ColourSampler.cs" Link="ColourSampler.cs" />
     <Compile Include="..\service\CaptureResultGate.cs" Link="CaptureResultGate.cs" />
     <!-- Compile the real capture/publication binding without starting workers. -->
     <Compile Include="..\service\NativeRuntime.cs" Link="NativeRuntime.cs" />

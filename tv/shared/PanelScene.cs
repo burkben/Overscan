@@ -147,6 +147,8 @@ namespace TizenHueSync.Panel
             { eyebrow = state.Enabled ? "CHANGING ROOMS" : "STOPPING SYNC"; title = "Returning your\nlights."; body = state.Enabled ? "Restoring the previous room's lights." : "Restoring their previous settings."; titleY = 199; bodyY = 347; buttonY = 466; }
             else if (string.IsNullOrEmpty(state.Areas.Selected))
             { eyebrow = "CHOOSE A ROOM"; title = "Which lights\nshall we use?"; body = "Open Room to choose this TV's lights."; color = Accent; }
+            else if (state.CaptureUnavailable)
+            { eyebrow = "CAPTURE UNAVAILABLE"; title = "This TV can't\nbe captured."; body = "Its software doesn't let Overscan read the screen. See Help & details."; color = Amber; }
             else if (state.Enabled && state.ServiceState == "retrying")
             {
                 eyebrow = busy ? "BRIDGE BUSY" : "BRIDGE CONNECTION";
@@ -154,6 +156,8 @@ namespace TizenHueSync.Panel
                 body = busy ? "Stop sync on the other device first." : "Check the bridge and network. We'll keep trying.";
                 color = Amber; titleY = 155; bodyY = 303; buttonY = 430;
             }
+            else if (state.Enabled && state.CaptureProblem.Length > 0)
+            { eyebrow = "NO PICTURE"; title = "Can't read\nthis picture."; body = "This app or input isn't sharing its picture. Try another one."; color = Amber; }
             int orbY = titleY - 42;
             Dot("state-orb", 72, orbY, 38, Focus);
             if (state.Starting || restore)
@@ -411,7 +415,7 @@ namespace TizenHueSync.Panel
                 else
                 {
                     var messages = new List<string>();
-                    foreach (string message in new[] { state.ConnectionError, state.Error, state.AreasError, state.Warning })
+                    foreach (string message in new[] { state.ConnectionError, state.Error, state.AreasError, state.Warning, CaptureHealth.Describe(state.CaptureProblem) })
                         if (!string.IsNullOrWhiteSpace(message) && !messages.Contains(message)) messages.Add(message);
                     body = messages.Count > 0 ? string.Join("\n\n", messages) : "No problems reported.";
                 }

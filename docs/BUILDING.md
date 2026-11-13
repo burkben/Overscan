@@ -73,7 +73,7 @@ python3 tools/build_tv_package.py
 
 Outputs:
 
-- `dist-local/Overscan-1.2.0.tpk`
+- `dist-local/Overscan-1.2.2.tpk`
 - `dist-local/SHA256SUMS`
 - `dist-local/native-build.log` for local troubleshooting
 

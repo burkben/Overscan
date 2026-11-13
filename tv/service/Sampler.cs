@@ -26,7 +26,7 @@ namespace HueSyncProbe
     ///   - publishes sRGB triples directly to the local Hue sender's mailbox,
     ///     ordered top L-R, right T-B, bottom R-L, left B-T.
     /// </summary>
-    static class Sampler
+    static partial class Sampler
     {
         [DllImport("libdl.so.2")] static extern IntPtr dlopen(string filename, int flags);
         [DllImport("libdl.so.2")] static extern IntPtr dlsym(IntPtr handle, string symbol);
@@ -50,7 +50,8 @@ namespace HueSyncProbe
         public static void Stop() => _running = false;
 
         public static void Run(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool> publish, Action<string, string> log,
-                               CancellationToken token, Func<bool> shouldCapture, Func<bool> gatherPalette)
+                               CancellationToken token, Func<bool> shouldCapture, Func<bool> gatherPalette,
+                               CaptureHealth status = null)
         {
             _running = true;
 
@@ -61,10 +62,10 @@ namespace HueSyncProbe
                 lib = dlopen(p, RTLD_NOW);
                 if (lib != IntPtr.Zero) { usedPath = p; break; }
             }
-            if (lib == IntPtr.Zero) { log("Sampler", "FAIL: libsec-video-capture not loadable"); return; }
+            if (lib == IntPtr.Zero) { status?.MarkUnavailable(); log("Sampler", "FAIL: libsec-video-capture not loadable"); return; }
 
             IntPtr fn = dlsym(lib, "secvideo_api_capture_screen");
-            if (fn == IntPtr.Zero) { log("Sampler", "FAIL: secvideo_api_capture_screen not exported"); return; }
+            if (fn == IntPtr.Zero) { status?.MarkUnavailable(); log("Sampler", "FAIL: secvideo_api_capture_screen not exported"); return; }
             var capture = (CaptureScreenFunc)Marshal.GetDelegateForFunctionPointer(fn, typeof(CaptureScreenFunc));
 
             // The resolution sweep showed capture cost is fixed, not per-pixel, so the
@@ -113,6 +114,7 @@ namespace HueSyncProbe
             var measure = new CaptureMeasurement(beginning);
             ReportMeasurement(measure, log, beginning);
 #endif
+            int refusals = 0;
 
             try
             {
@@ -132,6 +134,7 @@ namespace HueSyncProbe
                 {
                     if (!shouldCapture())
                     {
+                        status?.Paused();
 #if CAPTURE_MEASUREMENT
                         // Paused time ends the active window instead of diluting it.
                         if (measure.Active && measure.Pause(Stopwatch.GetTimestamp()))
@@ -166,6 +169,7 @@ namespace HueSyncProbe
                     int returnedWidth = Marshal.ReadInt32(info, 8), returnedHeight = Marshal.ReadInt32(info, 12);
                     int format = Marshal.ReadInt32(info, 24);
                     int top = 0, bot = 0, rawTop = 0, rawBot = 0;
+                    long publishedBefore = health.Published;
 
                     bool accepted = health.Process(ret, returnedWidth, returnedHeight, format, w, h,
                         captureStarted, captureReturned, () =>
@@ -207,6 +211,9 @@ namespace HueSyncProbe
                         if (rejected % 50 == 1)
                             log("Sampler", $"capture rejected ret={ret} output={returnedWidth}x{returnedHeight} format={format} (rejected={rejected})");
                     }
+                    // A stop during the call is not a capture fault.
+                    if (_running && !token.IsCancellationRequested)
+                        status?.Attempt(accepted, health.Published != publishedBefore, captureReturned / (double)Stopwatch.Frequency);
                     busyTicks += frameClock.ElapsedTicks;
 #if CAPTURE_MEASUREMENT
                     long measureFrom = Stopwatch.GetTimestamp();
@@ -241,6 +248,14 @@ namespace HueSyncProbe
                         lastReport = now;
                     }
 
+                    // Copy-protected video: the full-frame call is refused, so follow the
+                    // picture through the TV's own colour sampler until it is allowed again.
+                    // Returning true means "ask for a full frame now", without the backoff.
+                    if (ret != CopyProtected) { refusals = 0; _protectedActive = false; }
+                    else if (++refusals >= RefusalsBeforeSampler
+                             && FollowProtectedPicture(publish, log, token, shouldCapture, hc, vc, packet, status))
+                        continue;
+
                     // Preserve normal pacing and the existing native-error backoff.
                     // Invalid metadata uses that same backoff, avoiding a retry spin.
                     int remaining = accepted ? Config.FrameBudgetMs - (int)frameClock.ElapsedMilliseconds : Config.FrameBudgetMs;
@@ -265,7 +280,7 @@ namespace HueSyncProbe
         /// Runs at the statistics interval and when a window closes, never per frame.
         static void ReportMeasurement(CaptureMeasurement measure, Action<string, string> log, long now)
         {
-            log(CaptureMeasurement.PanelKind, measure.Panel(now));
+            log(CaptureMeasurement.PanelKind, MergePanel(measure.Panel(now), ProtectedStatus()));
             measure.Detail(now, line => log(CaptureMeasurement.DetailKind, line));
         }
 #endif
