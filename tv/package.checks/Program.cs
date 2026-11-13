@@ -42,7 +42,7 @@ static class Program
             Console.Error.WriteLine("Package load check failed: " + ex.GetType().Name + ": " + ex.Message);
             return 1;
         }
-        finally { Directory.Delete(directory, true); }
+        finally {  TryDelete(directory); }
     }
 
     static void Check(string directory, bool preloadLegacy)
@@ -115,6 +115,21 @@ static class Program
 
     static void Require(bool condition, string message)
     { if (!condition) throw new InvalidOperationException(message); }
+
+    static void TryDelete(string directory)
+    {
+        // Windows keeps loaded DLLs locked until the collectible context is collected.
+        for (int attempt = 0; attempt < 10; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            try { Directory.Delete(directory, true); return; }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
+            System.Threading.Thread.Sleep(200);
+        }
+        Console.Error.WriteLine("Warning: could not remove " + directory);
+    }
 
     sealed class PackageContext : AssemblyLoadContext
     {
