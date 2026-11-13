@@ -8,7 +8,7 @@
 
 # 1.2.0 qualification status
 
-The 1.2.0 native package, shared core, navigation and rendered previews are host-checked. **1.2.0 has had one smoke test on a TV and is not yet verified.** On October 26, 2026 the maintainer installed it on the 2019 Frame LS03R (Tizen 5.0): the app launched, the menus displayed and sync ran during Netflix playback. None of the checks below has been completed. The 2022 LS03B has not been tested with 1.2.0. Earlier model results below remain historical evidence, not a 1.2.0 pass.
+The 1.2.0 native package, shared core, navigation and rendered previews are host-checked. **1.2.0 has had one smoke test on a TV and is not yet verified.** On October 26, 2026 the maintainer installed it on the 2019 Frame LS03R (Tizen 5.0): the app launched, the menus displayed and sync ran during Netflix playback. None of the checks below has been completed. On November 13, 2026 the maintainer ran 1.2.0 on the 2022 LS03B (Tizen 6.5) while investigating a Netflix dropout: the TV refused screen capture during Netflix and the lights faded out, which the 1.2.2 fallback above addresses. No other 1.2.0 check was recorded on that TV. Earlier model results below remain historical evidence, not a 1.2.0 pass.
 
 Before a release, verify on the 2019 Frame and newer Frame:
 
