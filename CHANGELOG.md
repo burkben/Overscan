@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.3 — Prerelease (not yet installed on the maintainer's TVs)
+## 1.2.3 — Prerelease (smoke-tested; full device checklist pending)
 
 - TVs without the screen-capture library can now sync. Where the library is
   missing, as on the 2024 Q60D with Tizen 9 that showed **Capture unavailable**
@@ -16,8 +16,11 @@
 - The contributor tested on a Q60D against a simulated Hue bridge: Start, Stop
   and reconnection worked and the colors followed Netflix and YouTube. It has
   not been tried with Hue lights. TVs that have the capture library, including
-  both Frames, run the same capture code as 1.2.2; 1.2.3 has not yet been
-  installed on them.
+  both Frames, run the same capture code as 1.2.2.
+- By November 15, 2026 the maintainer had installed 1.2.3 on the 2022 Frame
+  LS03B (Tizen 6.5): the lights followed both copy-protected and unprotected
+  video. It has not been installed on the 2019 Frame, and the full device
+  checklist has not been run.
 
 ## 1.2.2 — Prerelease (smoke-tested; full device checklist pending)
 
