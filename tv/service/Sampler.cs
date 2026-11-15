@@ -49,11 +49,17 @@ namespace HueSyncProbe
 
         public static void Stop() => _running = false;
 
-        public static void Run(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool> publish, Action<string, string> log,
+        /// <param name="publish">Takes the frame and whether its bottom edge was
+        /// measured. Screen capture always measures it.</param>
+        /// <param name="needsBottom">Whether the room has a light along the bottom
+        /// edge of an hCount x vCount capture. Only the colour sampler uses it, to
+        /// skip that edge when no light needs it. Null means always.</param>
+        public static void Run(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool, bool> publish, Action<string, string> log,
                                CancellationToken token, Func<bool> shouldCapture, Func<bool> gatherPalette,
-                               CaptureHealth status = null)
+                               CaptureHealth status = null, Func<int, int, bool> needsBottom = null)
         {
             _running = true;
+            _needsBottom = needsBottom ?? ((hCount, vCount) => true);
 
             IntPtr lib = IntPtr.Zero;
             string usedPath = null;
@@ -211,7 +217,7 @@ namespace HueSyncProbe
                             stageClock.Restart();
                             bool published = publish(hc, vc, packet, palettes, raw,
                                 captureStarted / (double)Stopwatch.Frequency,
-                                captureReturned / (double)Stopwatch.Frequency);
+                                captureReturned / (double)Stopwatch.Frequency, true);
                             publishTicks += stageClock.ElapsedTicks;
                             return published;
                         });

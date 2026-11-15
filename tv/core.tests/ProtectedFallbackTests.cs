@@ -56,6 +56,7 @@ namespace TizenHueSync.Core.Tests
         {
             public readonly List<byte[]> Frames = new List<byte[]>();
             public readonly List<int> SetsAtFrame = new List<int>();
+            public readonly List<bool> HasBottom = new List<bool>();
             public readonly List<string> Log = new List<string>();
             public bool Returned;
             public double Seconds;
@@ -65,7 +66,7 @@ namespace TizenHueSync.Core.Tests
         static T Field<T>(string name) { return (T)Fallback.GetField(name, Any).GetValue(null); }
 
         /// <summary>Puts every static the fallback reads back to a fresh service start.</summary>
-        internal static void Fresh(FakeTv tv, bool samplerPresent = true, int slots = 2)
+        internal static void Fresh(FakeTv tv, bool samplerPresent = true, int slots = 2, Func<int, int, bool> needsBottom = null)
         {
             object sampler = null;
             if (samplerPresent)
@@ -86,14 +87,16 @@ namespace TizenHueSync.Core.Tests
             Field("_restUntil", 0L);
             Field("_pointX", null);
             Field("_running", true);
+            Field("_needsBottom", needsBottom ?? ((h, v) => true));
+            Field("_layoutBottom", true);
             Fallback.GetMethod("ResetTemporalState", Any).Invoke(null, new object[] { Zones });
         }
 
         internal static Run Follow(FakeTv tv, CaptureHealth health = null, int stopAfterFrames = int.MaxValue)
         {
             var run = new Run();
-            Func<int, int, byte[], ColourPalette[], byte[], double, double, bool> publish =
-                (h, v, packet, palettes, raw, started, returned) =>
+            Func<int, int, byte[], ColourPalette[], byte[], double, double, bool, bool> publish =
+                (h, v, packet, palettes, raw, started, returned, hasBottom) =>
                 {
                     Assert.Equal(Hc, h);
                     Assert.Equal(Vc, v);
@@ -101,6 +104,7 @@ namespace TizenHueSync.Core.Tests
                     Assert.True(returned >= started);
                     Assert.Equal(Zones * 3, packet.Length);
                     run.Frames.Add((byte[])raw.Clone());
+                    run.HasBottom.Add(hasBottom);
                     run.SetsAtFrame.Add(tv.Sets);
                     return true;
                 };
@@ -126,12 +130,13 @@ namespace TizenHueSync.Core.Tests
             var run = new Run();
             using (var cancel = new CancellationTokenSource(milliseconds))
             {
-                Func<int, int, byte[], ColourPalette[], byte[], double, double, bool> publish =
-                    (h, v, packet, palettes, raw, started, returned) =>
+                Func<int, int, byte[], ColourPalette[], byte[], double, double, bool, bool> publish =
+                    (h, v, packet, palettes, raw, started, returned, hasBottom) =>
                     {
                         Assert.Equal(Hc, h);
                         Assert.Equal(Vc, v);
                         run.Frames.Add((byte[])raw.Clone());
+                        run.HasBottom.Add(hasBottom);
                         run.SetsAtFrame.Add(tv.Sets);
                         if (done != null && done(run))
                         {
@@ -188,6 +193,75 @@ namespace TizenHueSync.Core.Tests
             Assert.All(tv.PointsX, x => Assert.InRange(x, 0, FullWidth - Block));
             // A 2.39:1 film leaves bars over the top and bottom 12.8% of a 16:9 screen.
             Assert.All(tv.PointsY, y => Assert.InRange(y, (int)(FullHeight * 0.128), (int)(FullHeight * 0.872) - Block));
+        }
+
+        [Fact]
+        public void WithABottomLightTheWholeRingIsReadAndFramesHaveABottom()
+        {
+            var tv = new FakeTv();
+            Fresh(tv, needsBottom: (h, v) => true);
+            Run run = Follow(tv, stopAfterFrames: 2);
+            Assert.Equal(new[] { 16, 24 }, run.SetsAtFrame);
+            Assert.All(run.HasBottom, Assert.True);
+            Assert.Contains(tv.PointsY, y => y > FullHeight / 2);
+        }
+
+        [Fact]
+        public void WithoutABottomLightTheBottomPointsAreNotRead()
+        {
+            var tv = new FakeTv();
+            Fresh(tv, needsBottom: (h, v) => false);
+            Run run = Follow(tv, stopAfterFrames: 3);
+
+            // 5 of the 16 points fall on bottom zones; the other 11 keep their places.
+            Assert.Equal(11, Field<int[]>("_pointX").Length);
+            Assert.Equal(11, tv.PointsX.Zip(tv.PointsY, (x, y) => (x, y)).Take(11).Distinct().Count());
+            // 6 rounds before the first frame (the last reads one point), then 3
+            // rounds per frame.
+            Assert.Equal(new[] { 11, 17, 22 }, run.SetsAtFrame);
+            // Nothing is read below the side points' span.
+            Assert.All(tv.PointsY, y => Assert.True(y < (int)(FullHeight * 0.85) - Block, "y=" + y));
+            Assert.All(run.HasBottom, Assert.False);
+            Assert.Contains(run.Log, line => line.Contains("not measuring it"));
+        }
+
+        [Fact]
+        public void WithoutTheBottomTheSidesAreNotBlendedAcrossIt()
+        {
+            var tv = new FakeTv();
+            Fresh(tv, needsBottom: (h, v) => false);
+            byte[] raw = Follow(tv, stopAfterFrames: 1).Frames[0];
+            Func<int, int> zone = index => raw[index * 3];
+            // The ramp is bright on the right and dark on the left. The lowest
+            // right zone keeps the right side's colour, the lowest left zone the
+            // left side's, instead of a blend between them.
+            // Points sit on zones 23 (right) and 42 (left); 24 and 41 lie between them.
+            Assert.True(zone(23) > 235 && zone(42) < 15);
+            Assert.Equal(zone(23), zone(24));
+            Assert.Equal(zone(42), zone(41));
+            // Unmeasured bottom zones copy the top zone above them.
+            Assert.All(Enumerable.Range(0, Hc), i =>
+                Assert.Equal(zone(Hc - 1 - i), zone(Hc + Vc + i)));
+        }
+
+        [Fact]
+        public void OnceTheRoomIsReadTheRingDropsTheBottomWithoutWaiting()
+        {
+            var tv = new FakeTv();
+            bool needed = true;
+            Fresh(tv, needsBottom: (h, v) => needed);
+            Run run = SamplerOnly(tv, done: r =>
+            {
+                if (r.Frames.Count == 2) needed = false;
+                return r.HasBottom.Count(b => !b) >= 2;
+            }, milliseconds: 5000);
+
+            Assert.Equal(new[] { true, true, false, false }, run.HasBottom);
+            // The smaller ring is read whole before its first frame.
+            // The smaller ring is read whole (11 points) before its first frame,
+            // then half of it (3 rounds of 2) per frame.
+            Assert.Equal(new[] { 16, 24, 35, 41 }, run.SetsAtFrame);
+            Assert.Contains(run.Log, line => line.Contains("not measuring it"));
         }
 
         [Fact]

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The color sampler, used during protected video and on TVs without the
+  screen-capture library, skips the bottom edge when the room has no light
+  along it, as with a TV gradient strip. It then reads 11 of its 16 points, so
+  each frame takes fewer reads, and lights near the bottom corners follow the
+  lowest side zones. Screen capture always reads the bottom.
+
 ## 1.2.3 — Prerelease (smoke-tested; full device checklist pending)
 
 - TVs without the screen-capture library can now sync. Where the library is

@@ -36,11 +36,11 @@ namespace HueSyncProbe
                 {
                     try
                     {
-                        Sampler.Run((h, v, rgb, palettes, raw, captureStarted, captureReturned) =>
+                        Sampler.Run((h, v, rgb, palettes, raw, captureStarted, captureReturned, hasBottom) =>
                         {
                             bool usable = _frames.Publish(h, v, rgb, captureStarted,
                                 config.Input.RepairUnwrittenZones, palettes, raw,
-                                captureReturned, MonotonicClock.Instance.Now);
+                                captureReturned, MonotonicClock.Instance.Now, hasBottom);
                             if (usable && first)
                             {
                                 first = false;
@@ -60,7 +60,8 @@ namespace HueSyncProbe
                         }, (kind, message) => log(kind + ": " + message), _stop.Token,
 #endif
                             () => Sync.Control.Enabled && Sync.State != "error",
-                            () => Sync.Control.ColourMode == ColourModes.Dominant, CaptureHealth);
+                            () => Sync.Control.ColourMode == ColourModes.Dominant, CaptureHealth,
+                            Sync.NeedsBottomZones);
                     }
                     catch (Exception ex)
                     {

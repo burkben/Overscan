@@ -136,9 +136,10 @@ namespace TizenHueSync.Core
                         if (age > period) stats.Late++;
                         lastSequence = frame.Sequence;
                         frames.Acknowledge(lastSequence);
-                        if (map == null || map.HCount != frame.HCount || map.VCount != frame.VCount)
+                        if (map == null || map.HCount != frame.HCount || map.VCount != frame.VCount || map.HasBottom != frame.HasBottom)
                         {
-                            map = new ZoneMap(channels, frame.HCount, frame.VCount, output.Sigma, output.BlendInLinear, output.Fit);
+                            map = new ZoneMap(channels, frame.HCount, frame.VCount, output.Sigma, output.BlendInLinear, output.Fit,
+                                frame.HasBottom);
                             dominant = null;
                             response.Reset(); targets = null;
                             log?.Invoke(map.Describe());

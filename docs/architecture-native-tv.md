@@ -43,6 +43,19 @@ stretch mapping preset, sigma 0.45 and Average. See [color styles](colour-compar
 Captures that report an error or an unexpected size or format are skipped
 without analysis, so the previous frame ages and fades normally.
 
+The TV's color sampler, used during protected video and where the capture
+library is missing, reads a ring of 16 points and interpolates them onto the
+edge zones. It skips the bottom edge when the room has no light along it. Once a
+sync session has read the room, each light's nearest zone is found with the
+same distance the mapping uses (after the stretch fit). If none of them is a
+bottom zone other than the two corner zones, the 5 ring points on the bottom are
+not read, leaving 11, and the side zones are not blended across the gap. Those
+frames are marked as having no bottom edge and the mapping is rebuilt without
+it, so lights near the bottom corners follow the lowest side zones. A TV
+gradient strip (three segments along the top, two down each side) needs no
+bottom edge. Until the room is known, all 16 points are read. Screen capture
+reads the whole frame and always includes the bottom.
+
 The sender has a 25 Hz cap. The default Output-clocked response smooths each
 light's target and advances it at a steady 25 Hz; smoothing between captures
 does not create new captured frames. Current, the earlier default, sends fresh
