@@ -44,6 +44,8 @@ namespace HueSyncProbe
 
         static ColourSampler _colourSampler;
         static bool _colourSamplerTried, _protectedActive;
+        /// True once RunSamplerOnly has started: the sampler is the only source.
+        static bool _samplerOnly;
         static string _colourSamplerStatus = "";
         static int _nextRound, _roundFailures;
         static long _restUntil, _protectedFrames, _protectedEpisodes, _failedRounds;
@@ -168,6 +170,7 @@ namespace HueSyncProbe
         static void RunSamplerOnly(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool, bool> publish,
             Action<string, string> log, CancellationToken token, Func<bool> shouldCapture, CaptureHealth status)
         {
+            _samplerOnly = true;
             if (!_colourSamplerTried)
             {
                 _colourSamplerTried = true;
@@ -198,6 +201,24 @@ namespace HueSyncProbe
                 if (_running && !token.IsCancellationRequested)
                     status?.Attempt(false, false, Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
                 token.WaitHandle.WaitOne(1000);
+            }
+        }
+
+        /// <summary>
+        /// One line for Technical details → Timings: why the sampler is used,
+        /// what the TV reports for it (slots, block size, settle time) and the
+        /// ring in use. Empty until the sampler has been tried.
+        /// </summary>
+        internal static string SamplerReport
+        {
+            get
+            {
+                if (!_colourSamplerTried) return "";
+                if (_colourSampler == null) return "Color sampler not in use: " + _colourSamplerStatus;
+                string text = "Color sampler (" + (_samplerOnly ? "no full-frame capture" : "copy-protected picture") + "): "
+                    + _colourSamplerStatus;
+                if (_pointX != null) text += "; " + _layoutPoints + " points" + (_layoutBottom ? "" : ", bottom edge not read");
+                return text;
             }
         }
 

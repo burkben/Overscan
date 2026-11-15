@@ -7,6 +7,9 @@
   along it, as with a TV gradient strip. It then reads 11 of its 16 points, so
   each frame takes fewer reads, and lights near the bottom corners follow the
   lowest side zones. Screen capture always reads the bottom.
+- **Technical details → Timings** shows the color sampler's report once it has
+  been used: why it is used, the slots, block size and settle time the TV
+  reports, the number of points and whether the bottom edge is read.
 
 ## 1.2.3 — Prerelease (smoke-tested; full device checklist pending)
 

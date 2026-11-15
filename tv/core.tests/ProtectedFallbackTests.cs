@@ -89,6 +89,7 @@ namespace TizenHueSync.Core.Tests
             Field("_running", true);
             Field("_needsBottom", needsBottom ?? ((h, v) => true));
             Field("_layoutBottom", true);
+            Field("_samplerOnly", false);
             Fallback.GetMethod("ResetTemporalState", Any).Invoke(null, new object[] { Zones });
         }
 
@@ -262,6 +263,28 @@ namespace TizenHueSync.Core.Tests
             // then half of it (3 rounds of 2) per frame.
             Assert.Equal(new[] { 16, 24, 35, 41 }, run.SetsAtFrame);
             Assert.Contains(run.Log, line => line.Contains("not measuring it"));
+        }
+
+        [Fact]
+        public void TimingsReportsWhyTheSamplerIsUsedWhatTheTvReportsAndTheRing()
+        {
+            Func<string> report = () => (string)Fallback.GetProperty("SamplerReport", Any).GetValue(null);
+            var tv = new FakeTv();
+
+            Fresh(tv);
+            Field("_colourSamplerTried", false);
+            Assert.Equal("", report());
+
+            Fresh(tv);
+            Follow(tv, stopAfterFrames: 1);
+            Assert.Equal("Color sampler (copy-protected picture): stand-in; 16 points", report());
+
+            Fresh(tv, needsBottom: (h, v) => false);
+            SamplerOnly(tv, done: r => r.Frames.Count >= 1);
+            Assert.Equal("Color sampler (no full-frame capture): stand-in; 11 points, bottom edge not read", report());
+
+            Fresh(tv, samplerPresent: false);
+            Assert.Equal("Color sampler not in use: none", report());
         }
 
         [Fact]
