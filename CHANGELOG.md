@@ -12,9 +12,9 @@
   reports, the number of points and whether the bottom edge is read.
 - The stretch fit frames the screen on a gradient strip around the TV when the
   room has one, and places other lights relative to it. A lamp beside the TV,
-  such as a Hue Go at the top-left, no longer pulls the strip's segments away
-  from their edges, and the color sampler can skip the bottom edge again in
-  such a room.
+  such as a Hue Go on the floor to its left, no longer pulls the strip's
+  lower-left segment onto the bottom edge or shifts its top segments, and the
+  color sampler can skip the bottom edge in such a room.
 
 ## 1.2.3 — Prerelease (smoke-tested; full device checklist pending)
 

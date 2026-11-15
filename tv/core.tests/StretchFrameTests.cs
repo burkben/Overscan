@@ -15,8 +15,9 @@ namespace TizenHueSync.Core.Tests
         const int Hc = 16, Vc = 9;
 
         /// A reported room: a TV gradient strip (one light, 7 channels) and a
-        /// Hue Go at the top-left, ceiling height. Light ids are placeholders.
-        static JObject Area(double goX = -1.0, double goZ = 1.0)
+        /// Hue Go left of the TV, level with the strip's bottom. Light ids are
+        /// placeholders; positions are as the bridge reported them.
+        static JObject Area(double goX = -0.78249, double goZ = -0.40849)
         {
             var channels = new JArray(new JObject
             {
@@ -58,10 +59,10 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
-        public void TheStripFillsTheScreenAndTheGoSitsInTheTopLeftCorner()
+        public void TheStripFillsTheScreenAndTheGoSitsInTheBottomLeftCorner()
         {
             Channel[] placed = ZoneMap.StretchToScreen(BridgeClient.ParseChannels(Area()));
-            At(placed[0], -1, 1);                        // the Go, held at the corner
+            At(placed[0], -1, -1);                       // the Go, held at the corner
             At(placed[1], -1, -1); At(placed[2], -1, 0); // left side
             At(placed[3], -1, 1); At(placed[4], 0, 1); At(placed[5], 1, 1);   // top
             At(placed[6], 1, 0); At(placed[7], 1, -1);   // right side
@@ -83,20 +84,25 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
-        public void WithTheGoAtTheTopLeftTheBottomIsNotNeeded()
+        public void TheGoBesideTheTvLeavesTheBottomOutAndFollowsTheLowestLeftZone()
         {
-            Assert.False(ZoneMap.NeedsBottom(BridgeClient.ParseChannels(Area()), Hc, Vc, ZoneMap.FitStretch));
+            Channel[] channels = BridgeClient.ParseChannels(Area());
+            Assert.False(ZoneMap.NeedsBottom(channels, Hc, Vc, ZoneMap.FitStretch));
+            var map = new ZoneMap(channels, Hc, Vc, ZoneMap.DefaultSigma, true, ZoneMap.FitStretch, hasBottom: false);
+            Assert.Equal(2 * Hc + Vc, map.Weights[0].OrderByDescending(w => w.Weight).First().Index);
         }
 
         [Fact]
-        public void AGoOnTheFloorBesideTheTvStillLeavesTheBottomOut()
+        public void FramedOnAllLightsTheSameRoomPullsTheStripOntoTheBottomEdge()
         {
-            Channel[] channels = BridgeClient.ParseChannels(Area(goX: -1.0, goZ: -1.0));
-            At(ZoneMap.StretchToScreen(channels)[0], -1, -1);
-            Assert.False(ZoneMap.NeedsBottom(channels, Hc, Vc, ZoneMap.FitStretch));
-            // Without the bottom, it follows the lowest left zone.
-            var map = new ZoneMap(channels, Hc, Vc, ZoneMap.DefaultSigma, true, ZoneMap.FitStretch, hasBottom: false);
-            Assert.Equal(2 * Hc + Vc, map.Weights[0].OrderByDescending(w => w.Weight).First().Index);
+            // Without light ids every light is the frame, as in the Python
+            // reference: the Go widens the box, so the strip's lower-left
+            // segment moves inward and its nearest zone is on the bottom edge.
+            Channel[] anonymous = BridgeClient.ParseChannels(Area())
+                .Select(c => new Channel(c.ChannelId, c.X, c.Y, c.Z)).ToArray();
+            Channel lowLeft = ZoneMap.StretchToScreen(anonymous)[1];
+            Assert.InRange(lowLeft.X, -0.36, -0.35);
+            Assert.True(ZoneMap.NeedsBottom(anonymous, Hc, Vc, ZoneMap.FitStretch));
         }
 
         [Fact]
