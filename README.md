@@ -12,9 +12,9 @@ computer left running during playback.
 
 ## Why I built this
 
-I am a huge fan of Samsung The Frame series ov TVs.  I love the smart TV functionality
-but was frustrated by the requirement of using an HDMI Box.  I was overjoyed
-when I heard about the official app on the Tizen store.  Unfortunately the app is not
+I am a huge fan of Samsung The Frame series ov TVs.  I am also a big fan of Hue lights.  I love the smart TV functionality
+On Frame TVs but was frustrated by the requirement of using a an HDMI Box to connect with Hue Lights.  I was overjoyed
+when I heard about the official Hue app on the Tizen store.  Unfortunately the app is not
 available for 2019 Frame TVs.  Every avenue I explored indicated that there was just
 no service or API to call.  The thing is that the TV has [ACR](https://en.wikipedia.org/wiki/Automatic_content_recognition) so
 I knew that it had some sort of method to do screen capture.  After a lot of trial, error,
