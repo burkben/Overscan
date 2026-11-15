@@ -40,6 +40,14 @@ local hue distributions to choose a stronger color. Each Hue channel combines
 zones according to its configured light position. New setup uses the tested
 stretch mapping preset, sigma 0.45 and Average. See [color styles](colour-comparison.md).
 
+The stretch fit maps a box of light positions onto the screen. When the area has
+a light with several channels that spans both width and height, such as a
+gradient strip around the TV, that light's channels are the box: the strip fills
+the screen edge to edge, and every other light is placed relative to it and held
+at the screen edge when it sits outside. Otherwise, including when the only
+multi-channel light is a single row or column (a light tube, a gradient floor
+lamp), the box is all lights, as in the Python reference.
+
 Captures that report an error or an unexpected size or format are skipped
 without analysis, so the previous frame ages and fades normally.
 
