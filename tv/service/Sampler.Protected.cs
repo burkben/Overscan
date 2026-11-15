@@ -142,6 +142,47 @@ namespace HueSyncProbe
             }
         }
 
+        /// <summary>
+        /// For firmware without the full-frame capture library at all (e.g. Tizen 9,
+        /// where libsec-video-capture.so.0 is gone and the rest of the capture stack
+        /// is SMACK-restricted). Runs the colour sampler as the only source.
+        /// False when the sampler is not usable either; the caller then reports
+        /// capture as unavailable, exactly as before.
+        /// </summary>
+        static bool RunSamplerOnly(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool> publish,
+            Action<string, string> log, CancellationToken token, Func<bool> shouldCapture, CaptureHealth status)
+        {
+            if (!_colourSamplerTried)
+            {
+                _colourSamplerTried = true;
+                _colourSampler = ColourSampler.Load(out _colourSamplerStatus);
+            }
+            log("Sampler", "no full-frame capture; color sampler "
+                + (_colourSampler == null ? "unavailable: " : "in use: ") + _colourSamplerStatus);
+            if (_colourSampler == null) return false;
+
+            int hc = Config.HorizontalZones, vc = Config.VerticalZones;
+            var packet = new byte[(hc + vc) * 2 * 3];
+            ResetTemporalState((hc + vc) * 2);
+            while (_running && !token.IsCancellationRequested)
+            {
+                if (!shouldCapture())
+                {
+                    status?.Paused();
+                    _protectedActive = false;
+                    token.WaitHandle.WaitOne(100);
+                    continue;
+                }
+                // FollowProtectedPicture hands back control every RetryFullFrameMs;
+                // with no full-frame path there is nothing to retry, so just go again.
+                if (FollowProtectedPicture(publish, log, token, shouldCapture, hc, vc, packet, status)) continue;
+                if (_colourSampler == null) { status?.MarkUnavailable(); return true; }
+                // Resting after repeated failed rounds, or the sampler was not ready yet.
+                token.WaitHandle.WaitOne(1000);
+            }
+            return true;
+        }
+
         static bool AllPointsValid()
         {
             foreach (bool valid in _pointValid) if (!valid) return false;

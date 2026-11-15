@@ -62,10 +62,20 @@ namespace HueSyncProbe
                 lib = dlopen(p, RTLD_NOW);
                 if (lib != IntPtr.Zero) { usedPath = p; break; }
             }
-            if (lib == IntPtr.Zero) { status?.MarkUnavailable(); log("Sampler", "FAIL: libsec-video-capture not loadable"); return; }
+            if (lib == IntPtr.Zero)
+            {
+                log("Sampler", "FAIL: libsec-video-capture not loadable");
+                if (RunSamplerOnly(publish, log, token, shouldCapture, status)) return;
+                status?.MarkUnavailable(); return;
+            }
 
             IntPtr fn = dlsym(lib, "secvideo_api_capture_screen");
-            if (fn == IntPtr.Zero) { status?.MarkUnavailable(); log("Sampler", "FAIL: secvideo_api_capture_screen not exported"); return; }
+            if (fn == IntPtr.Zero)
+            {
+                log("Sampler", "FAIL: secvideo_api_capture_screen not exported");
+                if (RunSamplerOnly(publish, log, token, shouldCapture, status)) return;
+                status?.MarkUnavailable(); return;
+            }
             var capture = (CaptureScreenFunc)Marshal.GetDelegateForFunctionPointer(fn, typeof(CaptureScreenFunc));
 
             // The resolution sweep showed capture cost is fixed, not per-pixel, so the
