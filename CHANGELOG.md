@@ -18,9 +18,9 @@
   not been tried with Hue lights. TVs that have the capture library, including
   both Frames, run the same capture code as 1.2.2.
 - By November 15, 2026 the maintainer had installed 1.2.3 on the 2022 Frame
-  LS03B (Tizen 6.5): the lights followed both copy-protected and unprotected
-  video. It has not been installed on the 2019 Frame, and the full device
-  checklist has not been run.
+  LS03B (Tizen 6.5), where the lights followed both copy-protected and
+  unprotected video, and on the 2019 Frame LS03R (Tizen 5.0), where sync
+  worked. The full device checklist has not been run.
 
 ## 1.2.2 — Prerelease (smoke-tested; full device checklist pending)
 
