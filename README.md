@@ -34,7 +34,7 @@ and I only tested this with downlights, so I would love feedback and more test r
 
 ## Try it
 
-This is the **1.2.2 prerelease**. Build an installer using the
+This is the **1.2.3 prerelease**. Build an installer using the
 [build guide](docs/BUILDING.md), then follow the [installation and pairing
 guide](docs/INSTALL.md). Downloadable installers will be listed under
 [Releases](https://github.com/burkben/Overscan/releases) when available.
@@ -53,7 +53,9 @@ results and the checks still needed for 1.2.x.
 Compatibility beyond those two TVs is unverified. The capture interface varies
 by device, so installing successfully does not establish working video capture.
 A [2024 Tizen 9 TV has been reported](https://github.com/burkben/Overscan/issues/1)
-without the capture interface; on such a TV the menu says capture is unavailable.
+without the capture interface. From 1.2.3 Overscan follows that TV's color
+sampler instead, which its reporter tested against a simulated bridge and not
+yet with Hue lights. On a TV with neither, the menu says capture is unavailable.
 [Share a successful test or a problem on your TV](https://github.com/burkben/Overscan/issues/new?template=bug_report.yml)
 to help expand the baseline.
 

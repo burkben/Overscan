@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.2.3 — Prerelease (not yet installed on the maintainer's TVs)
+
+- TVs without the screen-capture library can now sync. Where the library is
+  missing, as on the 2024 Q60D with Tizen 9 that showed **Capture unavailable**
+  in 1.2.2, Overscan follows the TV's own color sampler as its only picture
+  source. Contributed by @mduygu in
+  [#3](https://github.com/burkben/Overscan/pull/3).
+- On such a TV colors come from up to 16 sample points around the picture edge
+  and refresh more slowly than screen capture: about 6 times a second on the
+  Q60D, by the contributor's estimate.
+- **Capture unavailable** now means the TV offers neither the capture library
+  nor a usable color sampler. If the sampler stops answering, Home shows **No
+  picture**.
+- The contributor tested on a Q60D against a simulated Hue bridge: Start, Stop
+  and reconnection worked and the colors followed Netflix and YouTube. It has
+  not been tried with Hue lights. TVs that have the capture library, including
+  both Frames, run the same capture code as 1.2.2; 1.2.3 has not yet been
+  installed on them.
+
 ## 1.2.2 — Prerelease (smoke-tested; full device checklist pending)
 
 - Sync now continues during copy-protected video on TVs that refuse screen

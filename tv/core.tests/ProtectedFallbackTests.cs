@@ -36,9 +36,12 @@ namespace TizenHueSync.Core.Tests
             public readonly int[] X = new int[8], Y = new int[8];
             public readonly List<int> PointsX = new List<int>(), PointsY = new List<int>();
             public int Sets;
-            public bool Fail;
+            public bool Fail, Throw;
             public int Position(int slot, int x, int y)
-            { X[slot] = x; Y[slot] = y; PointsX.Add(x); PointsY.Add(y); Sets++; return Fail ? -1 : 0; }
+            {
+                if (Throw) throw new InvalidOperationException("stand-in sampler call failed");
+                X[slot] = x; Y[slot] = y; PointsX.Add(x); PointsY.Add(y); Sets++; return Fail ? -1 : 0;
+            }
             public int Pixel(int slot, IntPtr rgb)
             {
                 if (Fail) return -1;
@@ -111,6 +114,40 @@ namespace TizenHueSync.Core.Tests
         }
 
         static double Now() { return Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency; }
+
+        /// <summary>
+        /// A TV without the full-frame capture library: the sampler is the only
+        /// source. Runs until <paramref name="done"/> says so after a frame, or
+        /// for <paramref name="milliseconds"/> when no frame is expected.
+        /// </summary>
+        internal static Run SamplerOnly(FakeTv tv, CaptureHealth health = null, Func<Run, bool> done = null,
+            Func<Run, bool> capturing = null, int milliseconds = 15000, bool stopInsteadOfCancel = false)
+        {
+            var run = new Run();
+            using (var cancel = new CancellationTokenSource(milliseconds))
+            {
+                Func<int, int, byte[], ColourPalette[], byte[], double, double, bool> publish =
+                    (h, v, packet, palettes, raw, started, returned) =>
+                    {
+                        Assert.Equal(Hc, h);
+                        Assert.Equal(Vc, v);
+                        run.Frames.Add((byte[])raw.Clone());
+                        run.SetsAtFrame.Add(tv.Sets);
+                        if (done != null && done(run))
+                        {
+                            if (stopInsteadOfCancel) Sampler.Stop(); else cancel.Cancel();
+                        }
+                        return true;
+                    };
+                Action<string, string> log = (kind, message) => run.Log.Add(kind + ": " + message);
+                Func<bool> shouldCapture = () => capturing == null || capturing(run);
+                var clock = Stopwatch.StartNew();
+                Fallback.GetMethod("RunSamplerOnly", Any).Invoke(null, new object[] { publish, log, cancel.Token, shouldCapture, health });
+                run.Seconds = clock.Elapsed.TotalSeconds;
+                run.Returned = true;
+            }
+            return run;
+        }
 
         [Fact]
         public void ARefusedPictureIsFollowedThroughTheSamplerRing()
@@ -213,6 +250,100 @@ namespace TizenHueSync.Core.Tests
             Assert.False(run.Returned);
             Assert.Empty(run.Frames);
             Assert.Equal(0, tv.Sets);
+        }
+
+        [Fact]
+        public void WithoutTheCaptureLibraryTheSamplerAloneKeepsFollowingThePicture()
+        {
+            var tv = new FakeTv();
+            Fresh(tv);
+            var health = new CaptureHealth();
+            // Long enough to pass the two-second point where a full frame would be retried.
+            Run run = SamplerOnly(tv, health, done: r => r.Frames.Count >= 30);
+
+            Assert.Equal(30, run.Frames.Count);
+            Assert.InRange(run.Seconds, 2.0, 14);
+            // One whole ring first, then half a ring per frame with no restart at the hand-back.
+            Assert.Equal(16, run.SetsAtFrame[0]);
+            Assert.All(Enumerable.Range(1, 29), i => Assert.Equal(8, run.SetsAtFrame[i] - run.SetsAtFrame[i - 1]));
+            Assert.Equal("", health.Status);
+            Assert.Contains(run.Log, line => line.Contains("no full-frame capture; color sampler in use"));
+            // The picture is the same grey ramp the protected fallback reads.
+            byte[] raw = run.Frames[0];
+            Assert.True(raw[14 * 3] - raw[1 * 3] > 150);
+        }
+
+        [Fact]
+        public void WithoutTheCaptureLibraryPausingStopsSamplingAndResumingReadsTheWholeRingAgain()
+        {
+            var tv = new FakeTv();
+            Fresh(tv);
+            long pausedAt = 0;
+            int setsWhenPaused = -1, setsWhenResumed = -1;
+            Func<Run, bool> capturing = r =>
+            {
+                if (r.Frames.Count < 3 || setsWhenResumed >= 0) return true;
+                if (pausedAt == 0) { pausedAt = Stopwatch.GetTimestamp(); setsWhenPaused = tv.Sets; }
+                if ((Stopwatch.GetTimestamp() - pausedAt) * 1000 / Stopwatch.Frequency < 400) return false;
+                setsWhenResumed = tv.Sets;
+                return true;
+            };
+            Run run = SamplerOnly(tv, done: r => r.Frames.Count >= 5, capturing: capturing);
+
+            Assert.Equal(setsWhenPaused, setsWhenResumed);
+            // Colours from before the pause are not reused: all 16 points are read again.
+            Assert.Equal(new[] { 16, 24, 32, 48, 56 }, run.SetsAtFrame);
+        }
+
+        [Fact]
+        public void WithoutTheCaptureLibraryStopEndsSamplingPromptly()
+        {
+            var tv = new FakeTv();
+            Fresh(tv);
+            Run run = SamplerOnly(tv, done: r => r.Frames.Count >= 2, stopInsteadOfCancel: true);
+            Assert.Equal(2, run.Frames.Count);
+            Assert.InRange(run.Seconds, 0, 2);
+        }
+
+        [Fact]
+        public void WithoutTheCaptureLibraryAFailingSamplerIsReportedToTheMenu()
+        {
+            var tv = new FakeTv { Fail = true };
+            Fresh(tv);
+            var health = new CaptureHealth();
+            // The sampler has already been failing for longer than the reporting wait.
+            health.Attempt(false, false, Now() - CaptureHealth.ReportAfterSeconds - 1);
+            Assert.Equal("", health.Status);
+
+            Run run = SamplerOnly(tv, health, milliseconds: 1500);
+            Assert.Empty(run.Frames);
+            Assert.Equal(CaptureHealth.Rejected, health.Status);
+        }
+
+        [Fact]
+        public void WithoutTheCaptureLibraryASamplerCallThatThrowsMakesCaptureUnavailable()
+        {
+            var tv = new FakeTv { Throw = true };
+            Fresh(tv);
+            var health = new CaptureHealth();
+            Run run = SamplerOnly(tv, health, milliseconds: 5000);
+            Assert.Empty(run.Frames);
+            Assert.InRange(run.Seconds, 0, 3);
+            Assert.Equal(CaptureHealth.Unavailable, health.Status);
+        }
+
+        [Fact]
+        public void WithNeitherCaptureLibraryNorSamplerCaptureIsUnavailable()
+        {
+            var tv = new FakeTv();
+            Fresh(tv, samplerPresent: false);
+            var health = new CaptureHealth();
+            Run run = SamplerOnly(tv, health, milliseconds: 5000);
+            Assert.Empty(run.Frames);
+            Assert.InRange(run.Seconds, 0, 1);
+            Assert.Equal(0, tv.Sets);
+            Assert.Contains(run.Log, line => line.Contains("color sampler unavailable"));
+            Assert.Equal(CaptureHealth.Unavailable, health.Status);
         }
 
         [Fact]

@@ -65,16 +65,16 @@ namespace HueSyncProbe
             if (lib == IntPtr.Zero)
             {
                 log("Sampler", "FAIL: libsec-video-capture not loadable");
-                if (RunSamplerOnly(publish, log, token, shouldCapture, status)) return;
-                status?.MarkUnavailable(); return;
+                RunSamplerOnly(publish, log, token, shouldCapture, status);
+                return;
             }
 
             IntPtr fn = dlsym(lib, "secvideo_api_capture_screen");
             if (fn == IntPtr.Zero)
             {
                 log("Sampler", "FAIL: secvideo_api_capture_screen not exported");
-                if (RunSamplerOnly(publish, log, token, shouldCapture, status)) return;
-                status?.MarkUnavailable(); return;
+                RunSamplerOnly(publish, log, token, shouldCapture, status);
+                return;
             }
             var capture = (CaptureScreenFunc)Marshal.GetDelegateForFunctionPointer(fn, typeof(CaptureScreenFunc));
 

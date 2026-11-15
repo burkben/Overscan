@@ -146,10 +146,11 @@ namespace HueSyncProbe
         /// For firmware without the full-frame capture library at all (e.g. Tizen 9,
         /// where libsec-video-capture.so.0 is gone and the rest of the capture stack
         /// is SMACK-restricted). Runs the colour sampler as the only source.
-        /// False when the sampler is not usable either; the caller then reports
-        /// capture as unavailable, exactly as before.
+        /// When the sampler is not usable either, capture is reported as
+        /// unavailable, exactly as before. While the sampler keeps failing the
+        /// menu is told there is no picture, as it is for a refused capture.
         /// </summary>
-        static bool RunSamplerOnly(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool> publish,
+        static void RunSamplerOnly(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool> publish,
             Action<string, string> log, CancellationToken token, Func<bool> shouldCapture, CaptureHealth status)
         {
             if (!_colourSamplerTried)
@@ -159,7 +160,7 @@ namespace HueSyncProbe
             }
             log("Sampler", "no full-frame capture; color sampler "
                 + (_colourSampler == null ? "unavailable: " : "in use: ") + _colourSamplerStatus);
-            if (_colourSampler == null) return false;
+            if (_colourSampler == null) { status?.MarkUnavailable(); return; }
 
             int hc = Config.HorizontalZones, vc = Config.VerticalZones;
             var packet = new byte[(hc + vc) * 2 * 3];
@@ -176,11 +177,13 @@ namespace HueSyncProbe
                 // FollowProtectedPicture hands back control every RetryFullFrameMs;
                 // with no full-frame path there is nothing to retry, so just go again.
                 if (FollowProtectedPicture(publish, log, token, shouldCapture, hc, vc, packet, status)) continue;
-                if (_colourSampler == null) { status?.MarkUnavailable(); return true; }
+                if (_colourSampler == null) { status?.MarkUnavailable(); return; }
                 // Resting after repeated failed rounds, or the sampler was not ready yet.
+                // A stop during the wait is not a capture fault.
+                if (_running && !token.IsCancellationRequested)
+                    status?.Attempt(false, false, Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
                 token.WaitHandle.WaitOne(1000);
             }
-            return true;
         }
 
         static bool AllPointsValid()
