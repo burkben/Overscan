@@ -19,16 +19,22 @@ namespace TizenHueSync.Core
         public double Y { get; }
         public double Z { get; }
         public string Name { get; }
+        /// <summary>
+        /// The light this channel belongs to (its entertainment service), or
+        /// empty when unknown. Several channels share one for a gradient strip.
+        /// </summary>
+        public string Light { get; }
         public double Frontness
         {
             get { return Clamp((Y - BackThreshold) / (1.0 - BackThreshold), 0.0, 1.0); }
         }
 
-        public Channel(int channelId, double x, double y, double z, string name = "")
+        public Channel(int channelId, double x, double y, double z, string name = "", string light = "")
         {
             ChannelId = channelId;
             X = Clamp(x); Y = Clamp(y); Z = Clamp(z);
             Name = name;
+            Light = light ?? "";
         }
 
         private static double Clamp(double value, double lo = -1.0, double hi = 1.0)
@@ -153,19 +159,43 @@ namespace TizenHueSync.Core
         private bool IsBottom(int zone) { return zone >= HCount + VCount && zone < 2 * HCount + VCount; }
 
         /// <summary>
-        /// Stretch x and z to the screen when their span is at least 0.25.
-        /// Depth is preserved, as are flat axes and single-light layouts.
+        /// Stretch the frame's x and z (see StretchFrame) to the screen when
+        /// their span is at least 0.25, and every light with it. Depth is
+        /// preserved, as are flat axes and single-light layouts.
         /// </summary>
         public static Channel[] StretchToScreen(IReadOnlyList<Channel> channels)
         {
             if (channels.Count < 2) return channels.ToArray();
-            double xMin = channels.Min(c => c.X), xSpan = channels.Max(c => c.X) - xMin;
-            double zMin = channels.Min(c => c.Z), zSpan = channels.Max(c => c.Z) - zMin;
+            IReadOnlyList<Channel> frame = StretchFrame(channels);
+            double xMin = frame.Min(c => c.X), xSpan = frame.Max(c => c.X) - xMin;
+            double zMin = frame.Min(c => c.Z), zSpan = frame.Max(c => c.Z) - zMin;
+            // Lights outside the frame land past the screen edge; Channel
+            // clamps them onto it.
             return channels.Select(c => new Channel(c.ChannelId,
                 xSpan >= MinStretchSpan ? -1.0 + 2.0 * (c.X - xMin) / xSpan : c.X,
                 c.Y,
                 zSpan >= MinStretchSpan ? -1.0 + 2.0 * (c.Z - zMin) / zSpan : c.Z,
-                c.Name)).ToArray();
+                c.Name, c.Light)).ToArray();
+        }
+
+        /// <summary>
+        /// The channels whose box is stretched onto the screen. A light with
+        /// several channels that spans both width and height, such as a
+        /// gradient strip around the TV, traces the screen itself, so its
+        /// channels are the frame and every other light is placed relative to
+        /// it. A single row or column of segments (a light tube under the TV, a
+        /// gradient floor lamp) does not trace a screen; then, and when there
+        /// are no such lights, all lights are the frame, as in
+        /// hue/huesync/mapping.py.
+        /// </summary>
+        public static IReadOnlyList<Channel> StretchFrame(IReadOnlyList<Channel> channels)
+        {
+            Channel[] segments = channels
+                .Where(c => c.Light.Length > 0 && channels.Count(o => o.Light == c.Light) > 1).ToArray();
+            if (segments.Length < 2) return channels;
+            bool wide = segments.Max(c => c.X) - segments.Min(c => c.X) >= MinStretchSpan;
+            bool tall = segments.Max(c => c.Z) - segments.Min(c => c.Z) >= MinStretchSpan;
+            return wide && tall ? segments : channels;
         }
 
         private ZoneWeight[] WeightsFor(Channel channel)

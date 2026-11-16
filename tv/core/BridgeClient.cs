@@ -216,10 +216,11 @@ namespace TizenHueSync.Core
                 int id = (int)entry["channel_id"];
                 if (id < 0 || id > 255 || channels.Any(c => c.ChannelId == id))
                     throw new BridgeException("Invalid or duplicate entertainment channel ID.");
-                string name = "";
+                string name = "", light = "";
                 foreach (var member in entry["members"] as JArray ?? new JArray())
                 {
                     string rid = (string)member["service"]?["rid"];
+                    if (light.Length == 0 && rid != null) light = rid;
                     if (rid != null && names.TryGetValue(rid, out name)) break;
                 }
                 double x = (double?)entry["position"]?["x"] ?? 0,
@@ -227,7 +228,7 @@ namespace TizenHueSync.Core
                        z = (double?)entry["position"]?["z"] ?? 0;
                 if (!SyncConfiguration.Finite(x) || !SyncConfiguration.Finite(y) || !SyncConfiguration.Finite(z))
                     throw new BridgeException("Invalid entertainment channel position.");
-                channels.Add(new Channel(id, x, y, z, name ?? ""));
+                channels.Add(new Channel(id, x, y, z, name ?? "", light));
             }
             if (channels.Count == 0 || channels.Count > HueStreamEncoder.MaxChannels)
                 throw new BridgeException("An entertainment area needs between 1 and 20 usable channels.");
