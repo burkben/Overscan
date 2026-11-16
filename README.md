@@ -50,12 +50,14 @@ built-in video and HDMI capture, Start/Resume, Stop, Room, Color and BACK.
 See the [tested-TV records and checklist](docs/TESTING.md) for model-specific
 results and the checks still needed for 1.2.x.
 
-Compatibility beyond those two TVs is unverified. The capture interface varies
+Compatibility beyond those two TVs has not been verified by the maintainer.
+The capture interface varies
 by device, so installing successfully does not establish working video capture.
 A [2024 Tizen 9 TV has been reported](https://github.com/burkben/Overscan/issues/1)
 without the capture interface. From 1.2.3 Overscan follows that TV's color
-sampler instead, which its reporter tested against a simulated bridge and not
-yet with Hue lights. On a TV with neither, the menu says capture is unavailable.
+sampler instead, and on November 15 its reporter confirmed that the 1.2.3
+release works there. Their earlier tests used a simulated bridge rather than
+Hue lights. On a TV with neither, the menu says capture is unavailable.
 [Share a successful test or a problem on your TV](https://github.com/burkben/Overscan/issues/new?template=bug_report.yml)
 to help expand the baseline.
 

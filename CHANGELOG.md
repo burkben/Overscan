@@ -44,6 +44,11 @@ and [#5](https://github.com/burkben/Overscan/pull/5).
   and reconnection worked and the colors followed Netflix and YouTube. It has
   not been tried with Hue lights. TVs that have the capture library, including
   both Frames, run the same capture code as 1.2.2.
+- On November 15, 2026 the reporter installed the released 1.2.3 on the Q60D
+  and reported that everything works
+  ([issue 1](https://github.com/burkben/Overscan/issues/1)). The report does not say whether
+  Hue lights were used; their earlier tests used a simulated bridge because
+  they have no Hue lights.
 - By November 15, 2026 the maintainer had installed 1.2.3 on the 2022 Frame
   LS03B (Tizen 6.5) and the 2019 Frame LS03R (Tizen 5.0). On both, the lights
   followed YouTube, an HDMI source (a PC or a Switch), Netflix and Disney+.
