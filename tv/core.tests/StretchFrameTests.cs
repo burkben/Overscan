@@ -149,5 +149,35 @@ namespace TizenHueSync.Core.Tests
             Channel[] room = BridgeClient.ParseChannels(Area());
             Assert.Equal(7, ZoneMap.StretchFrame(room).Count);
         }
+
+        [Fact]
+        public void GradientFloorLampsEitherSideAreNotTheScreenTogether()
+        {
+            // Two columns of segments span the width and height between them,
+            // but neither traces a screen, so all lights stay the frame.
+            var lamps = new[]
+            {
+                new Channel(0, -0.7, 0.9, -0.6, light: "left"), new Channel(1, -0.7, 0.9, 0.0, light: "left"),
+                new Channel(2, -0.7, 0.9, 0.6, light: "left"),
+                new Channel(3, 0.7, 0.9, -0.6, light: "right"), new Channel(4, 0.7, 0.9, 0.0, light: "right"),
+                new Channel(5, 0.7, 0.9, 0.6, light: "right"),
+                new Channel(6, 1.0, 0.9, 1.0, light: "go"),
+            };
+            Assert.Same(lamps, ZoneMap.StretchFrame(lamps));
+            At(ZoneMap.StretchToScreen(lamps)[2], -1, 0.5);   // the left lamp's top, not pulled to the corner
+        }
+
+        [Fact]
+        public void ALightTubeElsewhereDoesNotJoinTheStripsFrame()
+        {
+            // A gradient light tube on a low shelf to the left of the TV.
+            Channel[] room = BridgeClient.ParseChannels(Area())
+                .Concat(new[] { -0.95, -0.75, -0.55 }.Select((x, i) => new Channel(8 + i, x, 0.9, -0.8, light: "tube")))
+                .ToArray();
+            Assert.All(ZoneMap.StretchFrame(room), c => Assert.Equal("strip", c.Light));
+            Channel[] placed = ZoneMap.StretchToScreen(room);
+            At(placed[1], -1, -1); At(placed[5], 1, 1);   // the strip still fills the screen
+            Assert.All(placed.Skip(8), c => At(c, -1, -1));   // the tube is held at the corner
+        }
     }
 }

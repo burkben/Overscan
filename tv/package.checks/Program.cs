@@ -42,7 +42,7 @@ static class Program
             Console.Error.WriteLine("Package load check failed: " + ex.GetType().Name + ": " + ex.Message);
             return 1;
         }
-        finally {  TryDelete(directory); }
+        finally { TryDelete(directory); }
     }
 
     static void Check(string directory, bool preloadLegacy)

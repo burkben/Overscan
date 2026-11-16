@@ -184,18 +184,23 @@ namespace TizenHueSync.Core
         /// gradient strip around the TV, traces the screen itself, so its
         /// channels are the frame and every other light is placed relative to
         /// it. A single row or column of segments (a light tube under the TV, a
-        /// gradient floor lamp) does not trace a screen; then, and when there
-        /// are no such lights, all lights are the frame, as in
-        /// hue/huesync/mapping.py.
+        /// gradient floor lamp) does not trace a screen, and neither do several
+        /// of them together; when no light traces one, all lights are the
+        /// frame, as in hue/huesync/mapping.py.
         /// </summary>
         public static IReadOnlyList<Channel> StretchFrame(IReadOnlyList<Channel> channels)
         {
-            Channel[] segments = channels
-                .Where(c => c.Light.Length > 0 && channels.Count(o => o.Light == c.Light) > 1).ToArray();
-            if (segments.Length < 2) return channels;
-            bool wide = segments.Max(c => c.X) - segments.Min(c => c.X) >= MinStretchSpan;
-            bool tall = segments.Max(c => c.Z) - segments.Min(c => c.Z) >= MinStretchSpan;
-            return wide && tall ? segments : channels;
+            // Each light is judged on its own: gradient floor lamps either side
+            // of the TV, or a strip and a light tube elsewhere, do not together
+            // trace a screen.
+            var screens = new HashSet<string>(channels
+                .Where(c => c.Light.Length > 0)
+                .GroupBy(c => c.Light)
+                .Where(light => light.Count() > 1
+                    && light.Max(c => c.X) - light.Min(c => c.X) >= MinStretchSpan
+                    && light.Max(c => c.Z) - light.Min(c => c.Z) >= MinStretchSpan)
+                .Select(light => light.Key));
+            return screens.Count == 0 ? channels : channels.Where(c => screens.Contains(c.Light)).ToArray();
         }
 
         private ZoneWeight[] WeightsFor(Channel channel)
