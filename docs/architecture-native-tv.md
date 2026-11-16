@@ -48,6 +48,11 @@ at the screen edge when it sits outside. Otherwise, including when the only
 multi-channel light is a single row or column (a light tube, a gradient floor
 lamp), the box is all lights, as in the Python reference.
 
+Holding lights at the edge of the strip matches Samsung's own Hue Sync app. With
+a gradient strip around a 2023 S90C and a Hue Go beside the TV, the Hue app was
+checked against a full-screen test pattern: lights outside the strip took the
+color of the strip's nearest edge, not of a point further out.
+
 Captures that report an error or an unexpected size or format are skipped
 without analysis, so the previous frame ages and fades normally.
 
