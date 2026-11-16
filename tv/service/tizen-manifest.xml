@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Sub-manifest: merged into the UI project's manifest at packaging time.
      Root package id/version/api-version come from the UI (base) manifest. -->
-<manifest xmlns="http://tizen.org/ns/packages" package="org.tizenhuesync.tv" version="1.2.3" api-version="5">
+<manifest xmlns="http://tizen.org/ns/packages" package="org.tizenhuesync.tv" version="1.2.4" api-version="5">
   <profile name="tv" />
   <service-application appid="org.tizenhuesync.tv.service"
                        exec="HueSyncProbeService.dll"

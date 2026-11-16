@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.2.4 — Prerelease (not yet installed on the maintainer's TVs)
+
+Contributed by @NullScope in [#4](https://github.com/burkben/Overscan/pull/4)
+and [#5](https://github.com/burkben/Overscan/pull/5).
 
 - The color sampler, used during protected video and on TVs without the
   screen-capture library, skips the bottom edge when the room has no light
@@ -14,7 +17,15 @@
   room has one, and places other lights relative to it. A lamp beside the TV,
   such as a Hue Go on the floor to its left, no longer pulls the strip's
   lower-left segment onto the bottom edge or shifts its top segments, and the
-  color sampler can skip the bottom edge in such a room.
+  color sampler can skip the bottom edge in such a room. Only a light that
+  spans both width and height by itself counts as a strip around the TV, so
+  rooms with gradient floor lamps or a light tube keep the previous fit. This
+  applies to screen capture as well as the color sampler.
+- The contributor tested these changes on a 2023 S90C (Tizen 9), using the
+  TV's color sampler, and checked the strip framing against Samsung's Hue
+  Sync app. The maintainer's follow-up, which judges
+  each light on its own, has host tests only. 1.2.4 has not yet been installed
+  on the maintainer's Frames.
 
 ## 1.2.3 — Prerelease (smoke-tested; full device checklist pending)
 
