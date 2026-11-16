@@ -43,5 +43,8 @@ The confirmation defaults to keeping the current pairing. Reset is described in
 the [installation guide](INSTALL.md#reset-pairing-or-change-bridge).
 
 In **Technical details**, LEFT/RIGHT switches Connection, Timings and Messages.
+Once the TV's color sampler has been used, Timings also shows why (protected
+video or no full-frame capture), the slots, block size and settle time the TV
+reports for it, how many points it reads and whether the bottom edge is read.
 Remove private details before including a report in an issue. See the
 [device checklist](TESTING.md) for checks beyond basic remote navigation.

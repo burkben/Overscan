@@ -119,12 +119,14 @@ namespace HueSyncProbe
             var runtime = _runtime;
             var sync = runtime?.Sync;
             string effectiveError = error != "" ? error : _startupError != "" ? _startupError : sync?.Error;
+            string sampler = Sampler.SamplerReport;
             PanelProtocol.WriteStatus((key, value) => reply.ExtraData.Add(key, value),
                 sync != null && sync.Control.Enabled, sync != null && sync.Receiving,
                 error != "" || _startupError != "" ? "error" : sync?.State ?? "setup", sync?.AreaName,
                 _lastStats, sync?.SettingsWarning, effectiveError,
                 _loadTiming + (runtime == null ? "" : "; " + runtime.CaptureTiming)
-                    + (string.IsNullOrEmpty(sync?.StartupReport) ? "" : "\n" + sync.StartupReport), sync?.ShutdownReport,
+                    + (string.IsNullOrEmpty(sync?.StartupReport) ? "" : "\n" + sync.StartupReport)
+                    + (sampler.Length == 0 ? "" : "\n" + sampler), sync?.ShutdownReport,
                 sync?.Control.ColourMode, sync?.AreaId, sync?.AreasJson, sync?.AreasError,
                 Volatile.Read(ref _areaRefresh) != 0, sync?.Control.ResponseMode
 #if CAPTURE_MEASUREMENT

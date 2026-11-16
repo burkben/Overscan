@@ -66,6 +66,8 @@ namespace TizenHueSync.Core
 
         public int HCount { get; }
         public int VCount { get; }
+        /// <summary>False when the capture did not measure the bottom edge; no light draws on it then.</summary>
+        public bool HasBottom { get; }
         public int ZoneCount { get { return Zones.Count; } }
         public double Sigma { get; }
         public bool BlendInLinear { get; }
@@ -78,7 +80,7 @@ namespace TizenHueSync.Core
 
         public ZoneMap(IReadOnlyList<Channel> channels, int hCount, int vCount,
                        double sigma = DefaultSigma, bool blendInLinear = true,
-                       string fit = FitAbsolute)
+                       string fit = FitAbsolute, bool hasBottom = true)
         {
             if (channels == null || channels.Count == 0)
                 throw new ArgumentException("entertainment area has no channels to map onto");
@@ -89,7 +91,7 @@ namespace TizenHueSync.Core
             if (channels.Any(c => c == null))
                 throw new ArgumentException("channel must not be null");
 
-            HCount = hCount; VCount = vCount; Sigma = sigma;
+            HCount = hCount; VCount = vCount; Sigma = sigma; HasBottom = hasBottom;
             BlendInLinear = blendInLinear; Fit = fit;
             Placed = Array.AsReadOnly(channels.ToArray());
             Channels = Array.AsReadOnly(fit == FitStretch
@@ -119,6 +121,38 @@ namespace TizenHueSync.Core
         }
 
         /// <summary>
+        /// Whether any light sits along the bottom edge: its nearest zone, by the
+        /// distance the weights use, is a bottom zone other than the two corner
+        /// zones. Lights at the bottom corners are served by the lowest side zones,
+        /// and back lights, which ignore height, by the top zones, so neither needs
+        /// the bottom edge measured.
+        /// </summary>
+        public static bool NeedsBottom(IReadOnlyList<Channel> channels, int hCount, int vCount, string fit = FitAbsolute)
+        {
+            if (channels == null || channels.Count == 0) return true;
+            Channel[] placed = fit == FitStretch ? StretchToScreen(channels) : channels.ToArray();
+            ZonePosition[] zones = ZonePositions(hCount, vCount);
+            // Bottom runs right to left: its first and last zones are the corners.
+            int firstCorner = hCount + vCount, lastCorner = firstCorner + hCount - 1;
+            foreach (Channel channel in placed)
+            {
+                double front = channel.Frontness, best = double.MaxValue;
+                int nearest = -1;
+                for (int i = 0; i < zones.Length; i++)
+                {
+                    double dx = channel.X - zones[i].X, dz = channel.Z - zones[i].Z;
+                    double distanceSq = front * (dx * dx + dz * dz) + (1.0 - front) * (dx * dx);
+                    // Strictly nearer only: on a tie (a back light) the top zone wins.
+                    if (distanceSq < best) { best = distanceSq; nearest = i; }
+                }
+                if (nearest > firstCorner && nearest < lastCorner) return true;
+            }
+            return false;
+        }
+
+        private bool IsBottom(int zone) { return zone >= HCount + VCount && zone < 2 * HCount + VCount; }
+
+        /// <summary>
         /// Stretch x and z to the screen when their span is at least 0.25.
         /// Depth is preserved, as are flat axes and single-light layouts.
         /// </summary>
@@ -142,6 +176,7 @@ namespace TizenHueSync.Core
             double peak = 0.0;
             for (int i = 0; i < ZoneCount; i++)
             {
+                if (!HasBottom && IsBottom(i)) continue;   // not measured: never weighted
                 double dx = channel.X - Zones[i].X, dz = channel.Z - Zones[i].Z;
                 // Preserve Python's operation order, including the depth blend.
                 double distanceSq = front * (dx * dx + dz * dz) + (1.0 - front) * (dx * dx);
@@ -150,13 +185,15 @@ namespace TizenHueSync.Core
             }
 
             if (peak <= 0.0)
-                return Enumerable.Range(0, ZoneCount)
-                    .Select(i => new ZoneWeight(i, 1.0 / ZoneCount)).ToArray();
+            {
+                int[] usable = Enumerable.Range(0, ZoneCount).Where(i => HasBottom || !IsBottom(i)).ToArray();
+                return usable.Select(i => new ZoneWeight(i, 1.0 / usable.Length)).ToArray();
+            }
 
             var kept = new List<ZoneWeight>();
             double total = 0.0;
             for (int i = 0; i < ZoneCount; i++)
-                if (raw[i] >= peak * WeightPrune)
+                if ((HasBottom || !IsBottom(i)) && raw[i] >= peak * WeightPrune)
                 {
                     kept.Add(new ZoneWeight(i, raw[i]));
                     total += raw[i];

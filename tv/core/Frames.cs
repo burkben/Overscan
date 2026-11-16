@@ -46,10 +46,12 @@ namespace TizenHueSync.Core
         internal byte[][] Zones { get; }
         internal byte[][] RawZones { get; }
         internal ColourPalette[] Palettes { get; }
+        /// <summary>False when the bottom zones were not measured and hold no picture.</summary>
+        public bool HasBottom { get; }
         internal EdgeFrame(int h, int v, byte[][] zones, double at, long sequence, ColourPalette[] palettes = null, byte[][] rawZones = null,
-                           double? captureReturnedAt = null, double? publishedAt = null)
+                           double? captureReturnedAt = null, double? publishedAt = null, bool hasBottom = true)
         { HCount = h; VCount = v; Zones = zones; CapturedAt = at; Sequence = sequence; Palettes = palettes; RawZones = rawZones;
-          CaptureReturnedAt = captureReturnedAt ?? at; PublishedAt = publishedAt ?? CaptureReturnedAt; }
+          CaptureReturnedAt = captureReturnedAt ?? at; PublishedAt = publishedAt ?? CaptureReturnedAt; HasBottom = hasBottom; }
         public byte[][] CopyZones()
         {
             var copy = new byte[Zones.Length][];
@@ -107,7 +109,7 @@ namespace TizenHueSync.Core
         public long DroppedFrames { get; private set; }
 
         public bool Publish(int h, int v, byte[] rgb, double capturedAt, bool repair = true, ColourPalette[] palettes = null, byte[] rawRgb = null,
-                            double? captureReturnedAt = null, double? publishedAt = null)
+                            double? captureReturnedAt = null, double? publishedAt = null, bool hasBottom = true)
         {
             double returned = captureReturnedAt ?? capturedAt, published = publishedAt ?? returned;
             if (!SyncConfiguration.Finite(capturedAt) || !SyncConfiguration.Finite(returned) || !SyncConfiguration.Finite(published)
@@ -152,7 +154,7 @@ namespace TizenHueSync.Core
             {
                 RepairedZones += repaired;
                 if (zones == null) { DroppedFrames++; return false; }
-                _latest = new EdgeFrame(h, v, zones, capturedAt, ++_sequence, palettes, rawZones, returned, published);
+                _latest = new EdgeFrame(h, v, zones, capturedAt, ++_sequence, palettes, rawZones, returned, published, hasBottom);
                 _changed.Set();
             }
             return true;

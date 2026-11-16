@@ -43,6 +43,14 @@ namespace TizenHueSync.Core
         private volatile string _shutdownReport = "";
         private volatile string _areasJson = "[]", _areasError = "";
         private EntertainmentArea[] _areas = new EntertainmentArea[0];
+        // The streaming room's channels, null until a session has read them.
+        private volatile Channel[] _channels;
+        private sealed class BottomNeed
+        {
+            public readonly Channel[] Channels; public readonly int HCount, VCount; public readonly bool Needed;
+            public BottomNeed(Channel[] channels, int h, int v, bool needed) { Channels = channels; HCount = h; VCount = v; Needed = needed; }
+        }
+        private volatile BottomNeed _bottomNeed;
         private int _areaRevision;
 
         public StreamControl Control { get; }
@@ -74,6 +82,23 @@ namespace TizenHueSync.Core
             _connect = connect ?? ((settings, token) => DtlsClient.Connect(settings, token));
             _discover = discover ?? BridgeDiscovery.Find;
             Control = new StreamControl(config.Output.Enabled, config.Tv.ColourMode, config.Tv.ResponseMode);
+        }
+
+        /// <summary>
+        /// Whether the streaming room has a light along the bottom edge of an
+        /// hCount x vCount capture (see ZoneMap.NeedsBottom). True until a session
+        /// has read the room, so nothing is skipped before its lights are known.
+        /// </summary>
+        public bool NeedsBottomZones(int hCount, int vCount)
+        {
+            Channel[] channels = _channels;
+            if (channels == null || channels.Length == 0) return true;
+            BottomNeed cached = _bottomNeed;
+            if (cached != null && cached.Channels == channels && cached.HCount == hCount && cached.VCount == vCount)
+                return cached.Needed;
+            bool needed = ZoneMap.NeedsBottom(channels, hCount, vCount, _config.Output.Fit);
+            _bottomNeed = new BottomNeed(channels, hCount, vCount, needed);
+            return needed;
         }
 
         public void SetResponseMode(string mode)
@@ -290,6 +315,8 @@ namespace TizenHueSync.Core
                 Channel[] channels;
                 IReadOnlyList<string> ids;
                 IReadOnlyList<JObject> previous;
+                // Forget the previous room's lights until this session reads its own.
+                _channels = null;
                 while (true)
                 {
                     // Establish pinned HTTPS while the panel is open. Reading
@@ -305,6 +332,7 @@ namespace TizenHueSync.Core
                         if (other is JObject otherArea && (string)otherArea["status"] == "active")
                             throw new BridgeException("Another entertainment area is in use. Turn off sync on the other TV or device.");
                     channels = BridgeClient.ParseChannels(area);
+                    _channels = channels;
                     ids = bridge.LightIdsFor(area, token);
                     startup.Begin("snapshot");
                     previous = bridge.LightStates(ids, token);

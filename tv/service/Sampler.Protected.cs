@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -21,6 +22,11 @@ namespace HueSyncProbe
     /// retried every couple of seconds and takes over again as soon as it is
     /// allowed. A TV without the sampler behaves exactly as before.
     ///
+    /// When the room has no light along the bottom edge (see
+    /// ZoneMap.NeedsBottom), the ring's bottom points are not read at all, so
+    /// each frame takes fewer reads. Those frames are published without a
+    /// bottom edge, and the mapping leaves it out.
+    ///
     /// A sampled frame counts as a picture for the menu's capture status, so
     /// "No picture" is shown only when neither source is giving one.
     /// </summary>
@@ -38,12 +44,17 @@ namespace HueSyncProbe
 
         static ColourSampler _colourSampler;
         static bool _colourSamplerTried, _protectedActive;
+        /// True once RunSamplerOnly has started: the sampler is the only source.
+        static bool _samplerOnly;
         static string _colourSamplerStatus = "";
         static int _nextRound, _roundFailures;
         static long _restUntil, _protectedFrames, _protectedEpisodes, _failedRounds;
         static double _lastPassMs;
 
         static int _layoutZones, _layoutPoints;
+        static bool _layoutBottom = true;
+        /// Whether the room needs the bottom edge of an h x v capture; set by Run.
+        static Func<int, int, bool> _needsBottom = (h, v) => true;
         static int[] _pointX, _pointY, _zoneBefore, _zoneAfter;
         static double[] _zoneWeight, _pointLinear;
         static bool[] _pointValid;
@@ -53,7 +64,7 @@ namespace HueSyncProbe
         /// straight back to one full-frame attempt; false when this TV cannot
         /// follow a protected picture and the normal backoff applies.
         /// </summary>
-        static bool FollowProtectedPicture(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool> publish,
+        static bool FollowProtectedPicture(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool, bool> publish,
             Action<string, string> log, CancellationToken token, Func<bool> shouldCapture, int hc, int vc, byte[] packet,
             CaptureHealth status = null)
         {
@@ -69,7 +80,11 @@ namespace HueSyncProbe
             if (sampler == null || entered < _restUntil) return false;
             try
             {
-                Layout(sampler, hc, vc);
+                bool bottom = _needsBottom(hc, vc);
+                // Layout rebuilds the ring for the new value.
+                if (bottom != _layoutBottom)
+                    log("Sampler", bottom ? "measuring the bottom edge" : "no light along the bottom edge; not measuring it");
+                Layout(sampler, hc, vc, bottom);
                 if (!_protectedActive)
                 {
                     // Never carry colours over from an earlier protected stream.
@@ -82,6 +97,8 @@ namespace HueSyncProbe
                 int rounds = (_layoutPoints + slots - 1) / slots;
                 while (_running && !token.IsCancellationRequested && shouldCapture())
                 {
+                    // The room was read or changed: go round again with the new ring.
+                    if (_needsBottom(hc, vc) != _layoutBottom) break;
                     long started = Stopwatch.GetTimestamp();
                     // Read every point before the first frame; afterwards refresh half the ring per frame.
                     int pass = AllPointsValid() ? Math.Max(1, rounds / 2) : rounds;
@@ -123,7 +140,7 @@ namespace HueSyncProbe
                         byte[] raw = BuildSampledFrame(packet);
                         if (token.IsCancellationRequested || !_running) return true;
                         bool published = publish(hc, vc, packet, null, raw, started / (double)Stopwatch.Frequency,
-                            returned / (double)Stopwatch.Frequency);
+                            returned / (double)Stopwatch.Frequency, _layoutBottom);
                         if (published) _protectedFrames++;
                         // The refused full-frame call started the menu's "No picture"
                         // timer; a sampled frame is a picture and clears it.
@@ -150,9 +167,10 @@ namespace HueSyncProbe
         /// unavailable, exactly as before. While the sampler keeps failing the
         /// menu is told there is no picture, as it is for a refused capture.
         /// </summary>
-        static void RunSamplerOnly(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool> publish,
+        static void RunSamplerOnly(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool, bool> publish,
             Action<string, string> log, CancellationToken token, Func<bool> shouldCapture, CaptureHealth status)
         {
+            _samplerOnly = true;
             if (!_colourSamplerTried)
             {
                 _colourSamplerTried = true;
@@ -186,6 +204,24 @@ namespace HueSyncProbe
             }
         }
 
+        /// <summary>
+        /// One line for Technical details → Timings: why the sampler is used,
+        /// what the TV reports for it (slots, block size, settle time) and the
+        /// ring in use. Empty until the sampler has been tried.
+        /// </summary>
+        internal static string SamplerReport
+        {
+            get
+            {
+                if (!_colourSamplerTried) return "";
+                if (_colourSampler == null) return "Color sampler not in use: " + _colourSamplerStatus;
+                string text = "Color sampler (" + (_samplerOnly ? "no full-frame capture" : "copy-protected picture") + "): "
+                    + _colourSamplerStatus;
+                if (_pointX != null) text += "; " + _layoutPoints + " points" + (_layoutBottom ? "" : ", bottom edge not read");
+                return text;
+            }
+        }
+
         static bool AllPointsValid()
         {
             foreach (bool valid in _pointValid) if (!valid) return false;
@@ -194,12 +230,22 @@ namespace HueSyncProbe
 
         /// Zone centres in the published order (top L-R, right T-B, bottom R-L,
         /// left B-T), a ring of sample points on some of them, and for every
-        /// zone the two ring points it lies between.
-        static void Layout(ColourSampler sampler, int hc, int vc)
+        /// zone the two ring points it lies between. Without
+        /// <paramref name="bottom"/>, the points that fall on bottom zones are
+        /// left out of the ring; the others keep their places.
+        static void Layout(ColourSampler sampler, int hc, int vc, bool bottom = true)
         {
             int zones = (hc + vc) * 2;
-            if (_pointX != null && _layoutZones == zones) return;
-            int points = Math.Min(SamplePoints, zones);
+            if (_pointX != null && _layoutZones == zones && _layoutBottom == bottom) return;
+            int bottomFrom = hc + vc, bottomTo = 2 * hc + vc;
+            int ring = Math.Min(SamplePoints, zones);
+            var kept = new List<int>();
+            for (int p = 0; p < ring; p++)
+            {
+                int at = (int)((p + 0.5) * zones / ring);
+                if (bottom || at < bottomFrom || at >= bottomTo) kept.Add(at);
+            }
+            int points = kept.Count;
             var u = new double[zones];
             var v = new double[zones];
             double span = 1 - 2 * TopBottomInset;
@@ -214,7 +260,7 @@ namespace HueSyncProbe
             var pointY = new int[points];
             for (int p = 0; p < points; p++)
             {
-                int at = (int)((p + 0.5) * zones / points);
+                int at = kept[p];
                 pointZone[p] = at;
                 pointX[p] = Clamp((int)(u[at] * sampler.FullWidth) - sampler.BlockWidth / 2, 0,
                     Math.Max(0, sampler.FullWidth - sampler.BlockWidth));
@@ -235,13 +281,29 @@ namespace HueSyncProbe
                 before[zone] = a;
                 after[zone] = b;
                 weight[zone] = to == from ? 0 : (zone - from) / (double)(to - from);
+                // Never blend across the skipped bottom: the right side keeps its
+                // lowest point and the left side its own.
+                if (!bottom && pointZone[a] < bottomFrom && pointZone[b] >= bottomTo)
+                    weight[zone] = zone < bottomFrom ? 0 : 1;
             }
+            // Unmeasured bottom zones copy the top zone above them. No light reads
+            // them; this only keeps the shared smoothing's scene-cut statistics
+            // from seeing them frozen.
+            if (!bottom)
+                for (int i = 0; i < hc; i++)
+                {
+                    int below = bottomFrom + i, above = hc - 1 - i;   // bottom runs right to left
+                    before[below] = before[above]; after[below] = after[above]; weight[below] = weight[above];
+                }
 
             _pointX = pointX; _pointY = pointY; _zoneBefore = before; _zoneAfter = after; _zoneWeight = weight;
             _pointLinear = new double[points * 3];
             _pointValid = new bool[points];
             _layoutPoints = points;
             _layoutZones = zones;
+            _layoutBottom = bottom;
+            // The ring changed size: start its rounds again from the first.
+            _nextRound = 0;
         }
 
         /// Interpolates the ring in linear light, then the same gamut mapping,
