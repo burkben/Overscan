@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Sub-manifest: merged into the UI project's manifest at packaging time.
      Root package id/version/api-version come from the UI (base) manifest. -->
+<!-- on-boot starts the service after a full restart, before anyone opens the
+     menu; auto-restart relaunches it if it ends.
+     Samsung's store rejects these attributes; a sideloaded install accepts them.
+     The sampler waits until sync is on, and its crash marker is retried once
+     per boot, so neither can turn an early start into a crash loop. -->
 <manifest xmlns="http://tizen.org/ns/packages" package="org.tizenhuesync.tv" version="1.2.4" api-version="5">
   <profile name="tv" />
   <service-application appid="org.tizenhuesync.tv.service"
@@ -9,7 +14,9 @@
                        multiple="false"
                        taskmanage="false"
                        nodisplay="true"
-                       api-version="5">
+                       api-version="5"
+                       on-boot="true"
+                       auto-restart="true">
     <label>Overscan service</label>
     <icon>tizenhuesync.png</icon>
     <background-category value="background-network" />

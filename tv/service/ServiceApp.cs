@@ -23,10 +23,19 @@ namespace HueSyncProbe
         private static readonly Stopwatch StartupWatch = new Stopwatch();
         private volatile string _loadTiming = "";
         private int _areaRefresh;
+        private string _guardReset = "";
 
         protected override void OnCreate()
         {
             base.OnCreate();
+            // Before PairingController starts the runtime and its capture thread.
+            // The service starts at boot (on-boot in the manifest) or when the menu
+            // opens it, so this runs on both.
+            var outcome = SamplerGuard.Outcome.NothingToClear; string step = null; Exception failure = null;
+            try { outcome = SamplerGuard.ResetOncePerBoot(out step); }
+            catch (Exception ex) { failure = ex; }
+            _guardReset = SamplerGuard.Describe(outcome, step, failure);
+            Log(_guardReset + ".");
             Log("Native Hue service " + PanelProtocol.Version + ": loading settings.");
 #if CAPTURE_MEASUREMENT
             Log(CaptureMeasurement.Label + ": diagnostic capture accounting is compiled in. Not a release build.");
@@ -120,6 +129,7 @@ namespace HueSyncProbe
             var sync = runtime?.Sync;
             string effectiveError = error != "" ? error : _startupError != "" ? _startupError : sync?.Error;
             string sampler = Sampler.SamplerReport;
+            sampler = _guardReset + (sampler.Length == 0 ? "" : "\n" + sampler);
             PanelProtocol.WriteStatus((key, value) => reply.ExtraData.Add(key, value),
                 sync != null && sync.Control.Enabled, sync != null && sync.Receiving,
                 error != "" || _startupError != "" ? "error" : sync?.State ?? "setup", sync?.AreaName,
