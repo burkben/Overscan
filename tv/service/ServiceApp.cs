@@ -23,10 +23,26 @@ namespace HueSyncProbe
         private static readonly Stopwatch StartupWatch = new Stopwatch();
         private volatile string _loadTiming = "";
         private int _areaRefresh;
+        private const string ApiClientsKey = "huesync.api.clients.v2";
+        private LocalApi _api;
+        private ApiAccess _apiAccess;
+        private string _apiAddress, _apiForgotten;
+        private LaunchRecord _launches;
+        private string _guardReset = "";
 
         protected override void OnCreate()
         {
             base.OnCreate();
+            // Before PairingController starts the runtime and its capture thread.
+            // The service starts at boot (on-boot in the manifest) or when the menu
+            // opens it, so this runs on both.
+            var outcome = SamplerGuard.Outcome.NothingToClear; string step = null; Exception failure = null;
+            try { outcome = SamplerGuard.ResetOncePerBoot(out step); }
+            catch (Exception ex) { failure = ex; }
+            _guardReset = SamplerGuard.Describe(outcome, step, failure);
+            Log(_guardReset + ".");
+            double? uptime = LaunchRecord.ReadSystemUptime();
+            _launches = new LaunchRecord(UiAppId, uptime - StartupWatch.Elapsed.TotalSeconds);
             Log("Native Hue service " + PanelProtocol.Version + ": loading settings.");
 #if CAPTURE_MEASUREMENT
             Log(CaptureMeasurement.Label + ": diagnostic capture accounting is compiled in. Not a release build.");
@@ -47,6 +63,47 @@ namespace HueSyncProbe
                     AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName()).ToArray());
                 Log(_startupError);
             }
+            // The local API: unauthenticated GET /status; /start and /stop need a
+            // key that a device gets from /register with the code the menu shows.
+            _apiAccess = new ApiAccess(() => Preference.Contains(ApiClientsKey) ? Preference.Get<string>(ApiClientsKey) : null,
+                value => Preference.Set(ApiClientsKey, value));
+            _api = new LocalApi(LocalApi.DefaultPort, _apiAccess, StatusJson, SetSyncFromApi, Log);
+        }
+
+        private string StatusJson()
+        {
+            var sync = _runtime?.Sync;
+            string state = _startupError != "" ? "error" : sync?.State ?? "setup";
+            return "{\"app\":\"Overscan\",\"version\":" + LocalApi.Json(PanelProtocol.Version)
+                + ",\"state\":" + LocalApi.Json(state)
+                + ",\"enabled\":" + LocalApi.Json(sync != null && sync.Control.Enabled)
+                + ",\"receiving\":" + LocalApi.Json(sync != null && sync.Receiving)
+                + ",\"area\":" + LocalApi.Json(sync?.AreaName)
+                + ",\"screen\":" + LocalApi.Json(ScreenState.Current())
+                + ",\"service_uptime_seconds\":" + ((long)StartupWatch.Elapsed.TotalSeconds).ToString(CultureInfo.InvariantCulture)
+                + ",\"started_seconds_after_boot\":" + LocalApi.Json(_launches?.StartedAfterBoot)
+                + ",\"first_launched_by\":" + LocalApi.Json(_launches?.First)
+                + "}";
+        }
+
+        /// <summary>
+        /// /start and /stop, after the API key was checked. Same conditions as the
+        /// menu's Start: setup finished, a room chosen and capture available.
+        /// /start also needs the screen on; stopping is always allowed.
+        /// Returns null, or why sync was not changed. Runs on the API thread.
+        /// </summary>
+        private string SetSyncFromApi(bool enabled)
+        {
+            var pairing = _pairing;
+            var runtime = _runtime;
+            var sync = runtime?.Sync;
+            if (pairing == null || sync == null || !pairing.AllowsControls(pairing.Status.Context))
+                return "Overscan is not set up on this TV yet; open it on the TV";
+            if (enabled && string.IsNullOrEmpty(sync.AreaId)) return "choose a room in Overscan on the TV first";
+            if (enabled && runtime.CaptureHealth.Status == CaptureHealth.Unavailable) return "this TV doesn't let Overscan read the screen";
+            if (enabled && ScreenState.Current() == ScreenState.Off) return "the TV screen is off";
+            sync.SetEnabled(enabled);
+            return null;
         }
 
         private void Log(string message)
@@ -59,8 +116,10 @@ namespace HueSyncProbe
         {
             base.OnAppControlReceived(e);
             ReceivedAppControl request = e.ReceivedAppControl;
-            // Only the bundled panel controls the stream. No LAN control
-            // endpoint and no credential-bearing AppControl messages exist.
+            try { _launches?.Record(request.Operation, request.Uri, request.CallerApplicationId); }
+            catch (Exception ex) { Log("API: could not record the launch (" + ex.GetType().Name + ")."); }
+            // Only the bundled panel and API keys it let a device register control
+            // the stream. No credential-bearing AppControl messages exist.
             string error = "";
             try
             {
@@ -68,6 +127,21 @@ namespace HueSyncProbe
                     error = "The Hue service did not recognize its control panel. Restart the TV and reopen Overscan.";
                 else
                 {
+                    // The pairing code exists only while the menu shows it.
+                    if (request.ExtraData.TryGet("api_pairing", out string pairing))
+                    {
+                        if (pairing == "open") { _apiAccess?.OpenPairing(); _apiAddress = LocalApi.LocalAddress(); }
+                        else _apiAccess?.ClosePairing();
+                    }
+                    // Forget devices. The menu repeats the request until a reply arrives;
+                    // its ID keeps a repeat from removing a device that registered since.
+                    if (request.ExtraData.TryGet("api_forget", out string forget) && forget.Length > 0
+                        && forget != _apiForgotten && _apiAccess != null)
+                    {
+                        if (!_apiAccess.ForgetAll()) throw new ConfigurationException("The registered devices could not be forgotten. Try again.");
+                        _apiForgotten = forget;
+                        Log("API: forgot all registered devices.");
+                    }
                     request.ExtraData.TryGet("setup_context", out string context);
                     if (_pairing != null && context == _pairing.Status.Context)
                     {
@@ -120,6 +194,10 @@ namespace HueSyncProbe
             var sync = runtime?.Sync;
             string effectiveError = error != "" ? error : _startupError != "" ? _startupError : sync?.Error;
             string sampler = Sampler.SamplerReport;
+            sampler = _guardReset + (sampler.Length == 0 ? "" : "\n" + sampler);
+            if (_api != null)
+                sampler = _api.Report + (_launches == null ? "" : "\nLaunch: " + _launches.Summary)
+                    + (sampler.Length == 0 ? "" : "\n" + sampler);
             PanelProtocol.WriteStatus((key, value) => reply.ExtraData.Add(key, value),
                 sync != null && sync.Control.Enabled, sync != null && sync.Receiving,
                 error != "" || _startupError != "" ? "error" : sync?.State ?? "setup", sync?.AreaName,
@@ -135,6 +213,9 @@ namespace HueSyncProbe
                 , lightColours: sync?.LightColours, captureProblem: runtime?.CaptureHealth.Status);
             if (setup != null)
                 PanelProtocol.WriteSetup((key, value) => reply.ExtraData.Add(key, value), setup);
+            if (_apiAccess != null)
+                PanelProtocol.WriteApi((key, value) => reply.ExtraData.Add(key, value), _apiAccess.Code,
+                    _apiAddress, LocalApi.DefaultPort, _apiAccess.LastRegistered, _apiAccess.ClientCount);
             request.ReplyToLaunchRequest(reply, AppControlReplyResult.Succeeded);
         }
 
@@ -174,6 +255,7 @@ namespace HueSyncProbe
         protected override void OnTerminate()
         {
             _stop.Cancel(); _pairing?.Cancel();
+            _api?.Dispose();
             lock (_runtimeGate) _runtime?.Stop(false);
             base.OnTerminate();
         }

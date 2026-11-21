@@ -101,6 +101,31 @@ for the old workers to finish before forgetting pairing; failure retains the
 old data. Cleanup is best-effort if the bridge is unreachable, and power loss
 cannot run it. Only one TV should sync through a shared bridge at a time.
 
+## Start at boot
+
+The service manifest sets `on-boot` and `auto-restart`, so the service runs after
+a full restart before anyone opens the menu. Samsung's store rejects these
+attributes; a sideloaded install accepts them. Tizen's launch-on-event cannot
+start an app at boot.
+
+On TVs where the color sampler is the picture source, the service waits until
+sync is on before calling the sampler. One test start, made while the TV was
+still starting, ended the service inside the sampler's first call. That left
+the sampler's crash marker set, which disables the sampler for every later
+start and survives updates. The marker is therefore cleared when the service
+starts, at most once per boot. If the retried call ends the service again in
+the same boot, the marker stays until the next boot, so auto-restart cannot
+loop. Help & details shows the result as `Sampler guard reset: …`.
+
+## Local API
+
+The service answers HTTP on port 8765 of the local network. `GET /status` is
+unauthenticated and read-only. A device registers with a six-character code that
+Help & details → Home automation shows only while that page is open, and gets
+its own API key. `POST /start` and `POST /stop` need HTTP Digest (SHA-256) with
+the name as the username and the key as the password, so the key never crosses
+the network. The TV stores the Digest hash, not the key. See [Local API](api.md).
+
 ## Runtime compatibility
 
 The UI/service target API 5. Core remains free of Tizen references. Json.NET is
