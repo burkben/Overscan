@@ -22,7 +22,7 @@ curl http://<tv-address>:8765/status
 ```
 
 ```json
-{"app":"Overscan","version":"1.2.4","state":"off","enabled":false,"receiving":false,"area":"Living room","service_uptime_seconds":24,"started_seconds_after_boot":72,"first_launched_by":"system"}
+{"app":"Overscan","version":"1.2.4","state":"off","enabled":false,"receiving":false,"area":"Living room","screen":"on","service_uptime_seconds":24,"started_seconds_after_boot":72,"first_launched_by":"system"}
 ```
 
 | Field | Meaning |
@@ -31,6 +31,7 @@ curl http://<tv-address>:8765/status
 | `enabled` | Whether sync is switched on |
 | `receiving` | Whether recent picture colors are arriving |
 | `area` | The Entertainment area's name |
+| `screen` | `on`, `dim` or `off` from Tizen's display state, or `unknown` where the TV doesn't report it |
 | `service_uptime_seconds` | How long the service has been running |
 | `started_seconds_after_boot` | How long the TV had been up when the service started |
 | `first_launched_by` | `system` for a start at boot, `org.tizenhuesync.tv.ui` for the menu |
@@ -108,7 +109,11 @@ curl --digest -u 'Home Assistant:<api_key>' -X POST http://<tv-address>:8765/sto
 | --- | --- |
 | 200 | Done. Sync then connects as it does from the menu; `/status` shows its progress |
 | 401 | Not signed, or a wrong username or key. `stale=true` in the challenge means the nonce expired or was already used: sign again with the new one |
-| 409 | Not possible now: setup isn't finished, no room is chosen, or the TV can't be captured |
+| 409 | Not possible now: setup isn't finished, no room is chosen, the TV can't be captured, or (for `/start`) the screen is off |
+
+`/start` is refused while the TV's screen is off, so an automation can't light
+the room for a TV in standby. `/stop` always works. Where the TV doesn't report
+its screen state (`"screen":"unknown"`), `/start` isn't refused for it.
 
 The TV offers one challenge: `realm="Overscan"`, `qop="auth"`,
 `algorithm=SHA-256`. Each nonce lasts five minutes and accepts each request

@@ -79,6 +79,7 @@ namespace HueSyncProbe
                 + ",\"enabled\":" + LocalApi.Json(sync != null && sync.Control.Enabled)
                 + ",\"receiving\":" + LocalApi.Json(sync != null && sync.Receiving)
                 + ",\"area\":" + LocalApi.Json(sync?.AreaName)
+                + ",\"screen\":" + LocalApi.Json(ScreenState.Current())
                 + ",\"service_uptime_seconds\":" + ((long)StartupWatch.Elapsed.TotalSeconds).ToString(CultureInfo.InvariantCulture)
                 + ",\"started_seconds_after_boot\":" + LocalApi.Json(_launches?.StartedAfterBoot)
                 + ",\"first_launched_by\":" + LocalApi.Json(_launches?.First)
@@ -88,6 +89,7 @@ namespace HueSyncProbe
         /// <summary>
         /// /start and /stop, after the API key was checked. Same conditions as the
         /// menu's Start: setup finished, a room chosen and capture available.
+        /// /start also needs the screen on; stopping is always allowed.
         /// Returns null, or why sync was not changed. Runs on the API thread.
         /// </summary>
         private string SetSyncFromApi(bool enabled)
@@ -99,6 +101,7 @@ namespace HueSyncProbe
                 return "Overscan is not set up on this TV yet; open it on the TV";
             if (enabled && string.IsNullOrEmpty(sync.AreaId)) return "choose a room in Overscan on the TV first";
             if (enabled && runtime.CaptureHealth.Status == CaptureHealth.Unavailable) return "this TV doesn't let Overscan read the screen";
+            if (enabled && ScreenState.Current() == ScreenState.Off) return "the TV screen is off";
             sync.SetEnabled(enabled);
             return null;
         }

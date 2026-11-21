@@ -23,5 +23,7 @@
   </service-application>
   <privileges>
     <privilege>http://tizen.org/privilege/internet</privilege>
+    <!-- Reads the display state, so the local API won't start sync with the screen off. -->
+    <privilege>http://tizen.org/privilege/display</privilege>
   </privileges>
 </manifest>
