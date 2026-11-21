@@ -5,17 +5,20 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using Newtonsoft.Json.Linq;
+using TizenHueSync.Core;
 
 namespace HueSyncProbe
 {
     /// <summary>
     /// The TV's local HTTP API on port 8765, for home automation.
     ///
-    /// <c>GET /status</c> reads the sync state; <c>POST /start</c> and
-    /// <c>POST /stop</c> turn sync on and off. There is no authentication: any
-    /// device on the local network can use it, like many local-only smart-home
-    /// devices. Tested on a TV: other devices reach it on an HDMI input, in
-    /// other apps and in standby.
+    /// <c>GET /status</c> is unauthenticated and read-only. <c>POST /register</c>
+    /// exchanges the code shown in Help &amp; details → Home automation for an API
+    /// key. <c>POST /start</c> and <c>POST /stop</c> need HTTP Digest
+    /// authentication (SHA-256) with the device's name as the username and that
+    /// key as the password, so the key never crosses the network. Tested on a
+    /// TV: other devices reach it on an HDMI input, in other apps and in standby.
     /// </summary>
     sealed class LocalApi : IDisposable
     {
@@ -24,6 +27,7 @@ namespace HueSyncProbe
         private const int ReadTimeoutMs = 2000;
         private static readonly byte[] HeadEnd = { 13, 10, 13, 10 };
         private readonly TcpListener _listener;
+        private readonly ApiAccess _access;
         private readonly Func<string> _status;
         private readonly Func<bool, string> _setSync;
         private readonly Action<string> _log;
@@ -39,8 +43,9 @@ namespace HueSyncProbe
         /// <paramref name="setSync"/> turns sync on or off and returns null, or
         /// a reason it could not.
         /// </summary>
-        public LocalApi(int port, Func<string> status, Func<bool, string> setSync, Action<string> log)
+        public LocalApi(int port, ApiAccess access, Func<string> status, Func<bool, string> setSync, Action<string> log)
         {
+            _access = access;
             _status = status;
             _setSync = setSync;
             _log = log ?? (_ => { });
@@ -68,7 +73,9 @@ namespace HueSyncProbe
         {
             get
             {
-                return Listening ? "API: port " + Port : "API: could not listen on port " + Port + " (" + _bindError + ")";
+                if (!Listening) return "API: could not listen on port " + Port + " (" + _bindError + ")";
+                int devices = _access.ClientCount;
+                return "API: port " + Port + ", " + devices + " device" + (devices == 1 ? "" : "s") + " registered";
             }
         }
 
@@ -92,7 +99,8 @@ namespace HueSyncProbe
 
         private sealed class Request
         {
-            public string Method = "", Path = "", Version = "";
+            // Target is the request URI as sent, which a Digest response signs; Path drops the query.
+            public string Method = "", Target = "", Path = "", Version = "";
             public readonly Dictionary<string, string> Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             public string Body = "";
         }
@@ -116,10 +124,14 @@ namespace HueSyncProbe
                     catch (Exception ex) { body = "{\"error\":" + Json(ex.GetType().Name) + "}"; }
                     Write(stream, "200 OK", body);
                     return;
+                case "/register":
+                    if (request.Method != "POST") { NotAllowed(stream, "POST"); return; }
+                    Register(stream, request);
+                    return;
                 case "/start":
                 case "/stop":
                     if (request.Method != "POST") { NotAllowed(stream, "POST"); return; }
-                    SetSync(stream, request.Path == "/start");
+                    SetSync(stream, request, request.Path == "/start");
                     return;
                 default:
                     Error(stream, "404 Not Found", "not found");
@@ -127,8 +139,59 @@ namespace HueSyncProbe
             }
         }
 
-        private void SetSync(NetworkStream stream, bool enabled)
+        private void Register(NetworkStream stream, Request request)
         {
+            string code, name;
+            try
+            {
+                var body = JObject.Parse(request.Body);
+                code = (string)body["code"];
+                name = (string)body["name"];
+            }
+            catch (Exception)
+            {
+                Error(stream, "400 Bad Request", "send JSON with \"code\" and \"name\"");
+                return;
+            }
+            string key, username;
+            switch (_access.Register(code, name, out key, out username))
+            {
+                case ApiRegistration.Registered:
+                    _log("API: registered \"" + username + "\".");
+                    Write(stream, "200 OK", "{\"username\":" + Json(username) + ",\"api_key\":" + Json(key) + "}");
+                    return;
+                case ApiRegistration.InvalidName:
+                    Error(stream, "400 Bad Request", "name must be 1 to " + ApiAccess.MaxNameLength
+                        + " printable ASCII characters, without \", \\ or :");
+                    return;
+                case ApiRegistration.NameTaken:
+                    Error(stream, "400 Bad Request", "a device with this name is already registered; choose another name, "
+                        + "or use Forget devices on the TV first");
+                    return;
+                case ApiRegistration.NotSaved:
+                    Error(stream, "500 Internal Server Error", "the TV could not save the key; try again");
+                    return;
+                default:
+                    Error(stream, "403 Forbidden", "wrong or expired code; open Help & details → Home automation on the TV");
+                    return;
+            }
+        }
+
+        private void SetSync(NetworkStream stream, Request request, bool enabled)
+        {
+            string header;
+            request.Headers.TryGetValue("Authorization", out header);
+            bool stale;
+            string client = _access.Authorize(request.Method, request.Target, header, out stale);
+            if (client == null)
+            {
+                // The usual first request carries no credentials: answer with a
+                // challenge, and the client retries with a Digest response.
+                Error(stream, "401 Unauthorized", header == null ? "authentication required"
+                    : stale ? "nonce expired or already used; retry" : "wrong username or API key",
+                    "WWW-Authenticate: " + _access.Challenge(stale) + "\r\n");
+                return;
+            }
             string refused;
             try { refused = _setSync(enabled); }
             catch (Exception ex) { refused = "the TV service could not change sync (" + ex.GetType().Name + ")"; }
@@ -137,7 +200,7 @@ namespace HueSyncProbe
                 Error(stream, "409 Conflict", refused);
                 return;
             }
-            _log("API: " + (enabled ? "started" : "stopped") + " sync.");
+            _log("API: \"" + client + "\" " + (enabled ? "started" : "stopped") + " sync.");
             Write(stream, "200 OK", "{\"enabled\":" + Json(enabled) + "}");
         }
 
@@ -163,7 +226,7 @@ namespace HueSyncProbe
             string[] lines = Encoding.ASCII.GetString(buffer, 0, end).Split(new[] { "\r\n" }, StringSplitOptions.None);
             string[] parts = lines[0].Split(' ');
             if (parts.Length != 3 || !parts[2].StartsWith("HTTP/1.", StringComparison.Ordinal)) { problem = "bad request"; return null; }
-            var request = new Request { Method = parts[0], Path = parts[1], Version = parts[2] };
+            var request = new Request { Method = parts[0], Target = parts[1], Path = parts[1], Version = parts[2] };
             int query = request.Path.IndexOf('?');
             if (query >= 0) request.Path = request.Path.Substring(0, query);
             for (int i = 1; i < lines.Length; i++)
@@ -259,6 +322,24 @@ namespace HueSyncProbe
         public static string Json(double? value)
         {
             return value.HasValue ? Math.Round(value.Value).ToString("0", CultureInfo.InvariantCulture) : "null";
+        }
+
+        /// <summary>This TV's IPv4 address on the local network, for the menu; null when unknown.</summary>
+        public static string LocalAddress()
+        {
+            try
+            {
+                foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (nic.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up
+                        || nic.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
+                    foreach (var address in nic.GetIPProperties().UnicastAddresses)
+                        if (address.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(address.Address))
+                            return address.Address.ToString();
+                }
+            }
+            catch (Exception) { }
+            return null;
         }
 
         public void Dispose()

@@ -17,7 +17,7 @@ choice does not change it until you confirm.
 | Stop sync | Stop syncing and restore the lights' previous settings; keep the menu open. |
 | Room | Choose and confirm an Entertainment area from the paired bridge. |
 | Color | Choose and confirm Average or experimental Dominant. |
-| Help & details | Setup help, installed version, Response experiment, Change bridge and Technical details. |
+| Help & details | Setup help, installed version, Technical details, Change bridge, Response experiment and Home automation. |
 | Retry connection | Retry the TV service connection when it cannot be reached. |
 
 **BACK** cancels an unconfirmed picker. From Technical details it returns to Help;
@@ -37,6 +37,12 @@ bridge session.
 Room, color and response preferences are saved separately on each TV. Changing rooms
 stops and restores the old room before starting the new one. TVs sharing a
 bridge must take turns syncing.
+
+**Home automation** shows a six-character code, the TV's address and how to
+register a device such as Home Assistant. The code works only while this page is
+open. BACK returns to Help and ends the code. **Forget devices** removes every
+registered device after a confirmation that defaults to keeping them. See the
+[local API](api.md).
 
 Use **Help & details → Change bridge → Stop & reset pairing** to run setup again.
 The confirmation defaults to keeping the current pairing. Reset is described in

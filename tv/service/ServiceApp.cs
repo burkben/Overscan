@@ -23,7 +23,10 @@ namespace HueSyncProbe
         private static readonly Stopwatch StartupWatch = new Stopwatch();
         private volatile string _loadTiming = "";
         private int _areaRefresh;
+        private const string ApiClientsKey = "huesync.api.clients.v2";
         private LocalApi _api;
+        private ApiAccess _apiAccess;
+        private string _apiAddress, _apiForgotten;
         private LaunchRecord _launches;
         private string _guardReset = "";
 
@@ -60,9 +63,11 @@ namespace HueSyncProbe
                     AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName()).ToArray());
                 Log(_startupError);
             }
-            // The local API: GET /status, POST /start and POST /stop, without
-            // authentication, for home automation on the local network.
-            _api = new LocalApi(LocalApi.DefaultPort, StatusJson, SetSyncFromApi, Log);
+            // The local API: unauthenticated GET /status; /start and /stop need a
+            // key that a device gets from /register with the code the menu shows.
+            _apiAccess = new ApiAccess(() => Preference.Contains(ApiClientsKey) ? Preference.Get<string>(ApiClientsKey) : null,
+                value => Preference.Set(ApiClientsKey, value));
+            _api = new LocalApi(LocalApi.DefaultPort, _apiAccess, StatusJson, SetSyncFromApi, Log);
         }
 
         private string StatusJson()
@@ -81,8 +86,8 @@ namespace HueSyncProbe
         }
 
         /// <summary>
-        /// The local API's /start and /stop. Same conditions as the menu's Start:
-        /// setup finished, a room chosen and capture available.
+        /// /start and /stop, after the API key was checked. Same conditions as the
+        /// menu's Start: setup finished, a room chosen and capture available.
         /// Returns null, or why sync was not changed. Runs on the API thread.
         /// </summary>
         private string SetSyncFromApi(bool enabled)
@@ -110,7 +115,7 @@ namespace HueSyncProbe
             ReceivedAppControl request = e.ReceivedAppControl;
             try { _launches?.Record(request.Operation, request.Uri, request.CallerApplicationId); }
             catch (Exception ex) { Log("API: could not record the launch (" + ex.GetType().Name + ")."); }
-            // Only the bundled panel and the local API's /start and /stop control
+            // Only the bundled panel and API keys it let a device register control
             // the stream. No credential-bearing AppControl messages exist.
             string error = "";
             try
@@ -119,6 +124,21 @@ namespace HueSyncProbe
                     error = "The Hue service did not recognize its control panel. Restart the TV and reopen Overscan.";
                 else
                 {
+                    // The pairing code exists only while the menu shows it.
+                    if (request.ExtraData.TryGet("api_pairing", out string pairing))
+                    {
+                        if (pairing == "open") { _apiAccess?.OpenPairing(); _apiAddress = LocalApi.LocalAddress(); }
+                        else _apiAccess?.ClosePairing();
+                    }
+                    // Forget devices. The menu repeats the request until a reply arrives;
+                    // its ID keeps a repeat from removing a device that registered since.
+                    if (request.ExtraData.TryGet("api_forget", out string forget) && forget.Length > 0
+                        && forget != _apiForgotten && _apiAccess != null)
+                    {
+                        if (!_apiAccess.ForgetAll()) throw new ConfigurationException("The registered devices could not be forgotten. Try again.");
+                        _apiForgotten = forget;
+                        Log("API: forgot all registered devices.");
+                    }
                     request.ExtraData.TryGet("setup_context", out string context);
                     if (_pairing != null && context == _pairing.Status.Context)
                     {
@@ -190,6 +210,9 @@ namespace HueSyncProbe
                 , lightColours: sync?.LightColours, captureProblem: runtime?.CaptureHealth.Status);
             if (setup != null)
                 PanelProtocol.WriteSetup((key, value) => reply.ExtraData.Add(key, value), setup);
+            if (_apiAccess != null)
+                PanelProtocol.WriteApi((key, value) => reply.ExtraData.Add(key, value), _apiAccess.Code,
+                    _apiAddress, LocalApi.DefaultPort, _apiAccess.LastRegistered, _apiAccess.ClientCount);
             request.ReplyToLaunchRequest(reply, AppControlReplyResult.Succeeded);
         }
 
