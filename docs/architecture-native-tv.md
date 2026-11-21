@@ -117,6 +117,13 @@ starts, at most once per boot. If the retried call ends the service again in
 the same boot, the marker stays until the next boot, so auto-restart cannot
 loop. Help & details shows the result as `Sampler guard reset: …`.
 
+## Local API
+
+The service answers HTTP on port 8765 of the local network, without
+authentication. `GET /status` is read-only; `POST /start` and `POST /stop` turn
+sync on and off under the same conditions as the menu's Start. See
+[Local API](api.md).
+
 ## Runtime compatibility
 
 The UI/service target API 5. Core remains free of Tizen references. Json.NET is

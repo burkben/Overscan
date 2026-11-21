@@ -15,6 +15,12 @@ network. The app uses Hue's discovery service as a fallback and contacts the
 bridge directly for pairing, room selection and streaming. It does not send
 video frames to an external service or include analytics.
 
+The TV service answers HTTP on port 8765 of the local network, without
+authentication. Any device on that network can read the sync state and the
+Entertainment area name with `GET /status`, and start or stop sync with
+`POST /start` and `POST /stop`. The API exposes no credentials or addresses and
+cannot change the bridge pairing or settings. See [Local API](docs/api.md).
+
 Use Help & details → Change bridge to forget the local pairing. That reset does
 not remove the old authorization entry from the bridge. If a key was exposed,
 also revoke the associated bridge authorization through the bridge's supported

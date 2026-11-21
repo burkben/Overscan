@@ -42,6 +42,8 @@
     <Compile Include="..\service\Sampler.Protected.cs" Link="Sampler.Protected.cs" />
     <Compile Include="..\service\ColourSampler.cs" Link="ColourSampler.cs" />
     <Compile Include="..\service\CaptureResultGate.cs" Link="CaptureResultGate.cs" />
+    <Compile Include="..\service\LocalApi.cs" Link="LocalApi.cs" />
+    <Compile Include="..\service\LaunchRecord.cs" Link="LaunchRecord.cs" />
     <Compile Include="..\service\SamplerGuard.cs" Link="SamplerGuard.cs" />
     <!-- Compile the real capture/publication binding without starting workers. -->
     <Compile Include="..\service\NativeRuntime.cs" Link="NativeRuntime.cs" />
