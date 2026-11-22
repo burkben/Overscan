@@ -87,7 +87,6 @@ namespace TizenHueSync.Panel
                 Page = Page == PanelPage.Details || Page == PanelPage.Response || api ? PanelPage.Help : PanelPage.Home;
                 if (api) return new PanelAction(PanelActionKind.ApiPairing, "close");
                 if (previewing) return new PanelAction(PanelActionKind.Preview);
-              
                 return new PanelAction(PanelActionKind.None);
             }
             int direction = key == PanelKey.Up || key == PanelKey.Left ? -1 : 1;

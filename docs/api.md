@@ -33,7 +33,7 @@ curl http://<tv-address>:8765/status
 ```
 
 ```json
-{"app":"Overscan","version":"1.2.4","state":"off","enabled":false,"receiving":false,"area":"Living room","screen":"on","service_uptime_seconds":24}
+{"app":"Overscan","version":"x.y.z","state":"off","enabled":false,"receiving":false,"area":"Living room","screen":"on","service_uptime_seconds":24}
 ```
 
 | Field | Meaning |
