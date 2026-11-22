@@ -70,9 +70,12 @@ namespace HueSyncProbe
             }
             // The local API: unauthenticated GET /status; /start and /stop need a
             // key that a device gets from /register with the code the menu shows.
+            // The port opens only once a device is registered, or while the menu
+            // shows a code.
             _apiAccess = new ApiAccess(() => Preference.Contains(ApiClientsKey) ? Preference.Get<string>(ApiClientsKey) : null,
                 value => Preference.Set(ApiClientsKey, value));
             _api = new LocalApi(LocalApi.DefaultPort, _apiAccess, StatusJson, SetSyncFromApi, Log);
+            _api.Refresh();
         }
 
         private string StatusJson()
@@ -147,6 +150,8 @@ namespace HueSyncProbe
                         _apiForgotten = forget;
                         Log("API: forgot all registered devices.");
                     }
+                    // Open or close the port to match.
+                    _api?.Refresh();
                     // The menu is open: look for a newer release, at most once a day, in the background.
                     _updates.CheckIfDue(_stop.Token);
                     request.ExtraData.TryGet("setup_context", out string context);

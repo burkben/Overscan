@@ -6,6 +6,12 @@ stop sync while another input or app is on screen. The service starts at boot,
 so the API answers before anyone opens the menu (see
 [Start at boot](architecture-native-tv.md#start-at-boot)).
 
+The port is open only while it is in use: while at least one device is
+registered, or while **Help & details → Home automation** is open. On a TV that
+has never registered a device, nothing listens on port 8765 until that page is
+opened, and the port closes again when the page closes. Forgetting all devices
+closes it once the page is left.
+
 | Request | Authentication | Does |
 | --- | --- | --- |
 | `GET /status` | No | Reads the sync state |

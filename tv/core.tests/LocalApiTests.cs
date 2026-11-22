@@ -24,6 +24,10 @@ namespace TizenHueSync.Core.Tests
         {
             _access = new ApiAccess(() => _stored, value => _stored = value, () => _now);
             _api = new LocalApi(0, _access, () => "{\"state\":\"off\"}", enabled => { lock (_syncCalls) _syncCalls.Add(enabled); return _refuse; }, null);
+            Assert.False(_api.Listening);
+            // As when Home automation is open on the TV.
+            _access.OpenPairing();
+            _api.Refresh();
             Assert.True(_api.Listening);
         }
 
@@ -145,9 +149,99 @@ namespace TizenHueSync.Core.Tests
         [Fact]
         public void NoCodeIsAcceptedWhileThePageIsClosed()
         {
+            RegisterKey("Home Assistant", out _);
             string code = _access.OpenPairing();
             _access.ClosePairing();
+            _api.Refresh();
             Assert.StartsWith("HTTP/1.1 403 Forbidden\r\n", Post("/register", "{\"code\":\"" + code + "\",\"name\":\"x\"}"));
+        }
+
+        [Fact]
+        public void NothingListensWithoutADeviceOrACode()
+        {
+            int port = _api.Port;
+            _access.ClosePairing();
+            _api.Refresh();
+            Assert.False(_api.Listening);
+            Assert.Equal("API: off; no device registered", _api.Report);
+            Assert.ThrowsAny<SocketException>(() => new TcpClient("127.0.0.1", port).Dispose());
+            // Opening Home automation again opens the same port.
+            _access.OpenPairing();
+            _api.Refresh();
+            Assert.True(_api.Listening);
+            Assert.Equal(port, _api.Port);
+            Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /status HTTP/1.1\r\n\r\n"));
+        }
+
+        [Fact]
+        public void ARegisteredDeviceKeepsThePortOpenUntilItIsForgotten()
+        {
+            RegisterKey("Home Assistant", out _);
+            _access.ClosePairing();
+            _api.Refresh();
+            Assert.True(_api.Listening);
+            Assert.True(_access.ForgetAll());
+            _api.Refresh();
+            Assert.False(_api.Listening);
+        }
+
+        [Fact]
+        public void ACodeThatRunsOutClosesThePortOnItsOwn()
+        {
+            // The menu ended without closing the page; nothing calls Refresh.
+            _now += ApiAccess.DefaultLeaseSeconds + 1;
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (_api.Listening && waited.Elapsed < TimeSpan.FromSeconds(10)) System.Threading.Thread.Sleep(50);
+            Assert.False(_api.Listening);
+        }
+
+        private void ClosePort()
+        {
+            _access.ClosePairing();
+            _api.Refresh();
+            Assert.False(_api.Listening);
+        }
+
+        [Fact]
+        public void TheAcceptThreadEndsWhenThePortCloses()
+        {
+            var thread = _api.AcceptThread;
+            Assert.True(thread.IsAlive);
+            ClosePort();
+            Assert.True(thread.Join(2000));
+        }
+
+        [Fact]
+        public void TheAcceptThreadEndsWhenTheApiIsDisposed()
+        {
+            var thread = _api.AcceptThread;
+            _api.Dispose();
+            Assert.True(thread.Join(2000));
+        }
+
+        [Fact]
+        public void ReopeningThePortLeavesOnlyTheNewThread()
+        {
+            var first = _api.AcceptThread;
+            ClosePort();
+            _access.OpenPairing();
+            _api.Refresh();
+            var second = _api.AcceptThread;
+            Assert.NotSame(first, second);
+            Assert.True(first.Join(2000));
+            Assert.True(second.IsAlive);
+        }
+
+        [Fact]
+        public void TheAcceptThreadEndsAfterTheRequestItIsServing()
+        {
+            var thread = _api.AcceptThread;
+            // A client that connects and says nothing keeps the thread in Serve.
+            using var silent = new TcpClient("127.0.0.1", _api.Port);
+            System.Threading.Thread.Sleep(200);
+            ClosePort();
+            // Serve gives up after the read timeout; the thread then ends instead of accepting again.
+            Assert.True(thread.Join(5000));
         }
 
         [Fact]
@@ -316,6 +410,7 @@ namespace TizenHueSync.Core.Tests
             {
                 int port = ((System.Net.IPEndPoint)blocker.LocalEndpoint).Port;
                 using var api = new LocalApi(port, _access, () => "{}", _ => null, log.Add);
+                api.Refresh();
                 if (api.Listening) return; // Some hosts allow the shared bind; the TV report is what matters.
                 Assert.StartsWith("API: could not listen on port " + port + " (", api.Report);
                 Assert.Contains(log, line => line.StartsWith("API: could not listen", StringComparison.Ordinal));

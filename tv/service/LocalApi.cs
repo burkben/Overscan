@@ -19,53 +19,106 @@ namespace HueSyncProbe
     /// authentication (SHA-256) with the device's name as the username and that
     /// key as the password, so the key never crosses the network. Tested on a
     /// TV: other devices reach it on an HDMI input, in other apps and in standby.
+    ///
+    /// The port is open only while it is in use: while a device is registered,
+    /// or while Home automation shows a code. On a TV that never pairs a device,
+    /// nothing listens.
     /// </summary>
     sealed class LocalApi : IDisposable
     {
         public const int DefaultPort = 8765;
         private const int MaxHeadBytes = 8192, MaxBodyBytes = 4096;
         private const int ReadTimeoutMs = 2000;
+        // While only a code keeps the port open, how often to check that it is
+        // still shown: a menu that ends without closing the page leaves a lease
+        // that runs out on its own.
+        private const int PairingCheckMs = 2000;
         private static readonly byte[] HeadEnd = { 13, 10, 13, 10 };
-        private readonly TcpListener _listener;
+        private readonly object _gate = new object();
         private readonly ApiAccess _access;
         private readonly Func<string> _status;
         private readonly Func<bool, string> _setSync;
         private readonly Action<string> _log;
-        private readonly Thread _thread;
-        private readonly string _bindError;
-        private volatile bool _stopped;
+        private readonly Timer _pairingCheck;
+        private TcpListener _listener;
+        private Thread _acceptThread;
+        private string _bindError;
+        private int _port;
+        private bool _disposed;
 
-        public int Port { get; }
-        public bool Listening { get { return _bindError == null; } }
+        public int Port { get { lock (_gate) return _port; } }
+        public bool Listening { get { lock (_gate) return _listener != null; } }
+
+        /// <summary>The thread serving the most recently opened port, so tests can check it ends.</summary>
+        internal Thread AcceptThread { get { lock (_gate) return _acceptThread; } }
 
         /// <summary>
-        /// Binds immediately; a bind failure is reported, not thrown.
+        /// Listens once <see cref="Refresh"/> finds a use for the port.
         /// <paramref name="setSync"/> turns sync on or off and returns null, or
         /// a reason it could not.
         /// </summary>
         public LocalApi(int port, ApiAccess access, Func<string> status, Func<bool, string> setSync, Action<string> log)
         {
+            _port = port;
             _access = access;
             _status = status;
             _setSync = setSync;
             _log = log ?? (_ => { });
+            _pairingCheck = new Timer(_ => Refresh(), null, Timeout.Infinite, Timeout.Infinite);
+        }
+
+        /// <summary>
+        /// Opens the port while a device is registered or a code is shown, and
+        /// closes it otherwise. Call it after the code or the devices change. A
+        /// bind failure is reported, not thrown, and retried on the next call.
+        /// </summary>
+        public void Refresh()
+        {
+            lock (_gate)
+            {
+                if (_disposed) return;
+                bool devices = _access.ClientCount > 0;
+                bool wanted = devices || _access.Code != null;
+                if (wanted && _listener == null) Listen();
+                else if (!wanted && _listener != null)
+                {
+                    StopListening();
+                    _log("API: stopped listening; no device is registered.");
+                }
+                _pairingCheck.Change(wanted && !devices ? PairingCheckMs : Timeout.Infinite, Timeout.Infinite);
+            }
+        }
+
+        private void Listen()
+        {
+            TcpListener listener = null;
             try
             {
-                _listener = new TcpListener(IPAddress.Any, port);
-                _listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-                _listener.Start();
-                Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-                _thread = new Thread(AcceptLoop) { IsBackground = true, Name = "huesync-api" };
-                _thread.Start();
-                _log("API: listening on port " + Port + ".");
+                listener = new TcpListener(IPAddress.Any, _port);
+                listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                listener.Start();
+                // Port 0 (tests) picks a free port once; later opens reuse it.
+                _port = ((IPEndPoint)listener.LocalEndpoint).Port;
+                _listener = listener;
+                _bindError = null;
+                _acceptThread = new Thread(() => AcceptLoop(listener)) { IsBackground = true, Name = "huesync-api" };
+                _acceptThread.Start();
+                _log("API: listening on port " + _port + ".");
             }
             catch (Exception ex)
             {
-                Port = port;
-                _bindError = ex is SocketException socket ? socket.SocketErrorCode.ToString() : ex.GetType().Name;
-                try { _listener?.Stop(); } catch (Exception) { }
-                _log("API: could not listen on port " + port + " (" + _bindError + ").");
+                string error = ex is SocketException socket ? socket.SocketErrorCode.ToString() : ex.GetType().Name;
+                try { listener?.Stop(); } catch (Exception) { }
+                if (error != _bindError) _log("API: could not listen on port " + _port + " (" + error + ").");
+                _bindError = error;
             }
+        }
+
+        private void StopListening()
+        {
+            TcpListener listener = _listener;
+            _listener = null;
+            try { listener?.Stop(); } catch (Exception) { }
         }
 
         /// <summary>One line for Help &amp; details. No addresses, so it is safe to photograph.</summary>
@@ -73,21 +126,33 @@ namespace HueSyncProbe
         {
             get
             {
-                if (!Listening) return "API: could not listen on port " + Port + " (" + _bindError + ")";
-                int devices = _access.ClientCount;
-                return "API: port " + Port + ", " + devices + " device" + (devices == 1 ? "" : "s") + " registered";
+                lock (_gate)
+                {
+                    int devices = _access.ClientCount;
+                    if (_listener == null && _bindError != null) return "API: could not listen on port " + _port + " (" + _bindError + ")";
+                    if (_listener == null) return "API: off; no device registered";
+                    return "API: port " + _port + ", " + devices + " device" + (devices == 1 ? "" : "s") + " registered";
+                }
             }
         }
 
-        private void AcceptLoop()
+        private void AcceptLoop(TcpListener listener)
         {
-            while (!_stopped)
+            while (true)
             {
                 TcpClient client;
-                try { client = _listener.AcceptTcpClient(); }
+                try { client = listener.AcceptTcpClient(); }
                 catch (Exception ex)
                 {
-                    if (!_stopped) _log("API: accept failed (" + ex.GetType().Name + "); stopped listening.");
+                    lock (_gate)
+                    {
+                        // Closed by Refresh or Dispose: nothing to report.
+                        if (_listener != listener) return;
+                        // The next Refresh opens the port again.
+                        _listener = null;
+                    }
+                    _log("API: accept failed (" + ex.GetType().Name + "); stopped listening.");
+                    try { listener.Stop(); } catch (Exception) { }
                     return;
                 }
                 // One request at a time is enough for a TV; the read timeout
@@ -344,8 +409,12 @@ namespace HueSyncProbe
 
         public void Dispose()
         {
-            _stopped = true;
-            try { _listener?.Stop(); } catch (Exception) { }
+            lock (_gate)
+            {
+                _disposed = true;
+                StopListening();
+            }
+            _pairingCheck.Dispose();
         }
     }
 }

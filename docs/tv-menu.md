@@ -60,9 +60,10 @@ bridge must take turns syncing.
 
 **Home automation** shows a six-character code, the TV's address and how to
 register a device such as Home Assistant. The code works only while this page is
-open. BACK returns to Help and ends the code. **Forget devices** removes every
-registered device after a confirmation that defaults to keeping them. See the
-[local API](api.md).
+open. BACK returns to Help and ends the code. The TV listens for these requests
+only while this page is open or a device is registered. **Forget devices**
+removes every registered device after a confirmation that defaults to keeping
+them. See the [local API](api.md).
 
 Use **Help & details → Change bridge → Stop & reset pairing** to run setup again.
 The confirmation defaults to keeping the current pairing. Reset is described in
