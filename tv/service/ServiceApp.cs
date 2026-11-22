@@ -58,9 +58,10 @@ namespace HueSyncProbe
             try
             {
                 stage = "starting on-TV setup";
-                // Sync left on in an earlier boot starts off, so a TV doesn't light
-                // the room on its own at power-on. Sync turned on in this boot stays
-                // on when the service starts again (auto-restart after a crash).
+                // Sync left on in an earlier boot is held off, so a TV doesn't light
+                // the room on its own at power-on; the first launch request decides
+                // whether it resumes. Sync turned on in this boot stays on when the
+                // service starts again (auto-restart after a crash).
                 _pairing = new PairingController(new PreferenceConfiguration().Store,
                     new HuePairingNetwork(), StartRuntime, StopRuntime,
                     startOff: !LaunchRecord.SyncWasActiveIn(_boot));
@@ -135,6 +136,14 @@ namespace HueSyncProbe
             string error = "";
             try
             {
+                // Sync held off at service start resumes only when the menu started
+                // the service. A start by the system (at boot) leaves it off.
+                if (_pairing != null && _pairing.TakeHeldOff())
+                {
+                    bool menu = request.CallerApplicationId == UiAppId;
+                    if (menu) Sync?.SetEnabled(true);
+                    Log("Sync was left on in an earlier boot; " + (menu ? "resumed: the menu started the service." : "kept off: the service was not started by the menu."));
+                }
                 if (request.CallerApplicationId != UiAppId)
                     error = "The Hue service did not recognize its control panel. Restart the TV and reopen Overscan.";
                 else

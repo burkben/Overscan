@@ -24,8 +24,8 @@ choice does not change it until you confirm.
 **BACK** cancels an unconfirmed picker. From Technical details it returns to Help;
 from Help it returns to the main menu. From the main menu it closes Overscan and
 releases the color hold, retaining whether sync was enabled or disabled.
-After the TV is turned off and on again, sync is off even if it was on before;
-choose Start again to sync.
+When the TV starts the Overscan service at power-on, sync is off even if it was
+on before; choose Start again to sync.
 
 Reopening Overscan pauses color changes while you choose. Start/Resume closes
 only after the service confirms; a failed confirmation leaves the menu open

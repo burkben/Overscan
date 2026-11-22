@@ -117,7 +117,7 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
-        public async Task SyncLeftOnCanStartOff()
+        public async Task SyncLeftOnCanBeHeldOff()
         {
             var h = new Harness(); await h.Ready();
             h.Running.Output.Enabled = true; h.Running.Tv.ColourMode = ColourModes.Dominant;
@@ -125,11 +125,23 @@ namespace TizenHueSync.Core.Tests
             h.Restart(startOff: true);
             Assert.Equal(2, h.Starts);
             Assert.False(h.Running.Output.Enabled);
-            // Not saved until the next Start or Stop.
+            // Not saved: the caller may turn it back on.
             Assert.True(h.Store.Load().Configuration.Output.Enabled);
+            Assert.True(h.Controller.TakeHeldOff());
+            Assert.False(h.Controller.TakeHeldOff());
             // Other settings are kept.
             Assert.Equal(ColourModes.Dominant, h.Running.Tv.ColourMode);
             Assert.True(h.Controller.AllowsControls(h.Controller.Status.Context));
+        }
+
+        [Fact]
+        public async Task SyncLeftOffIsNotHeld()
+        {
+            var h = new Harness(); await h.Ready();
+            Assert.False(h.Store.Load().Configuration.Output.Enabled);
+            h.Restart(startOff: true);
+            Assert.False(h.Running.Output.Enabled);
+            Assert.False(h.Controller.TakeHeldOff());
         }
 
         [Fact]
