@@ -1,5 +1,59 @@
 # Changelog
 
+## 1.2.5 — Prerelease (smoke-tested; full device checklist pending)
+
+- New **Brightness** setting on the main menu, with five levels: Dim,
+  Standard, Bright, Brighter and Brightest. Standard is the default and leaves
+  the colors alone, so the setting changes nothing until another level is
+  chosen. Requested in [issue 6](https://github.com/burkben/Overscan/issues/6),
+  where the lights looked much dimmer than with Samsung's Hue Sync app.
+- Dim sends half the light. Bright, Brighter and Brightest lift darker scenes
+  by up to 4, 10 and 25 times in linear light and ease that lift off as the
+  picture gets brighter, so bright scenes barely change and nothing clips. Hue
+  and saturation are kept, black stays black, and the lights still fade out
+  when the picture stops. A stronger lift also amplifies dark-scene noise.
+- The picker shows all five levels at once. RIGHT or UP is brighter, OK saves,
+  and BACK cancels. While sync is on, the lights show the highlighted level on
+  the scene the menu is holding, so levels can be compared before saving. The
+  level is saved on each TV, takes effect without restarting the bridge
+  session, and survives updates and Change bridge. **Technical details →
+  Connection** reports it.
+- Screen capture now leaves the bottom edge out of the mapping when the room
+  has no light along it, as the color sampler has done since 1.2.4. A TV
+  gradient strip's lower ends then follow the lowest side zones instead of
+  mixing in the bottom of the picture, so subtitles no longer light them white
+  in dark scenes, as reported in
+  [issue 8](https://github.com/burkben/Overscan/issues/8). In a host estimate
+  using the positions a bridge reported for such a strip, a subtitle line
+  lifted those ends from sRGB 10 to between 42 and 78; with the change they
+  stay at 10.
+- That changes the look of any room without a light along the bottom edge on a
+  TV that uses screen capture. Lights at the bottom corners no longer pick up
+  the bottom edge's colors, and lights behind the viewer follow the top of
+  their column instead of its top and bottom. A room with a light along the
+  bottom edge is mapped as before. Both picture sources now map the same
+  zones, so the mapping is no longer rebuilt when a TV changes from one to the
+  other as copy-protected video starts or ends.
+- **Technical details → Timings** says whether captured frames use the bottom
+  edge.
+- The menu says when a newer release is ready to install. **Update available**
+  appears beside Help & details, and Help & details names the version and says
+  to reinstall Overscan for Hue with Apps2Samsung, which keeps pairing and
+  settings. While the menu is open, the TV reads this repository's release list
+  from GitHub at most once a day; nothing else is sent (see
+  [Security and privacy](SECURITY.md)). It announces the release Apps2Samsung
+  would install, once that release is three hours old. **Technical details →
+  Timings** shows what the last check found. Overscan cannot install updates
+  itself, and only versions from 1.2.5 on can show the notice.
+- On November 21, 2026 the maintainer installed a 1.2.5 candidate on both
+  Frames, the 2019 LS03R (Tizen 5.0) and the 2022 LS03B (Tizen 6.5): the
+  brightness levels worked, and the bottom-edge change appeared to.
+  Choosing a level in the menu changed nothing until the menu closed, which led
+  to the preview described above. The preview and the update notice came after
+  that test and have host tests only. The lift factors were chosen without
+  lamps to look at and may still be tuned. The full device checklist has not
+  been run.
+
 ## 1.2.4 — Prerelease (not yet installed on the maintainer's TVs)
 
 Contributed by @NullScope in [#4](https://github.com/burkben/Overscan/pull/4)
@@ -26,6 +80,11 @@ and [#5](https://github.com/burkben/Overscan/pull/5).
   Sync app. The maintainer's follow-up, which judges
   each light on its own, has host tests only. 1.2.4 has not yet been installed
   on the maintainer's Frames.
+- On November 18, 2026 a reporter found the released 1.2.4 working on a 2020
+  Q60T (Tizen 5.5), which uses screen capture: the lights followed every HDMI
+  input, including 4K HDR sources, and satellite TV, with a Play gradient strip
+  around the TV ([issue 8](https://github.com/burkben/Overscan/issues/8)).
+  Subtitles in dark scenes lit the strip's lower ends; 1.2.5 changes that.
 
 ## 1.2.3 — Prerelease (smoke-tested; full device checklist pending)
 

@@ -119,7 +119,8 @@ namespace TizenHueSync.Core.Tests
         public void ResetIsAvailableFromHelpWithKeepPairingFocusedByDefault()
         {
             var state = State("ready"); var nav = new PanelNavigation();
-            for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Down, state);
+            // Reach Help by identity: the number of rows above it may grow.
+            for (int i = 0; nav.HomeFocus != PanelNavigation.Help && i < 10; i++) nav.Handle(PanelKey.Down, state);
             nav.Handle(PanelKey.Accept, state); Assert.Equal(PanelPage.Help, nav.Page);
             nav.Handle(PanelKey.Down, state); nav.Handle(PanelKey.Accept, state);
             Assert.Equal(PanelPage.Reset, nav.Page); Assert.Equal(0, nav.ResetFocus);

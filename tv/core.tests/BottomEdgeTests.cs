@@ -4,8 +4,10 @@ using Xunit;
 namespace TizenHueSync.Core.Tests
 {
     /// <summary>
-    /// The colour sampler skips the bottom edge when no light sits along it:
-    /// deciding that from the room, and mapping frames that have no bottom.
+    /// The bottom edge is left out when no light sits along it: deciding that
+    /// from the room, and mapping frames that have no bottom. The colour sampler
+    /// then does not read that edge; screen capture reads it but, from 1.2.5,
+    /// publishes its frames the same way.
     /// </summary>
     public class BottomEdgeTests
     {
@@ -72,6 +74,49 @@ namespace TizenHueSync.Core.Tests
             // With the bottom, the same corner light does read it.
             var full = new ZoneMap(TvStrip(), Hc, Vc, ZoneMap.DefaultSigma, true, ZoneMap.FitStretch);
             Assert.Contains(full.Weights[0], w => w.Index >= BottomFrom && w.Index < BottomTo);
+        }
+
+        // A TV gradient strip with the positions a bridge reported for one (the
+        // strip in StretchFrameTests): seven channels of one light, running up
+        // the left side, across the top and down the right. A room with only
+        // such a strip, on a TV that uses screen capture, is where subtitles
+        // were reported lighting the lower ends white (public issue 8).
+        private static Channel[] ReportedStrip() => new[]
+        {
+            new[] { -0.4, -0.4 }, new[] { -0.4, 0.0 }, new[] { -0.4, 0.4 }, new[] { 0.0, 0.4 },
+            new[] { 0.4, 0.4 }, new[] { 0.4, 0.0 }, new[] { 0.4, -0.4 },
+        }.Select((at, i) => new Channel(i + 1, at[0], 0.8, at[1], light: "strip")).ToArray();
+
+        [Fact]
+        public void ASubtitleOnTheBottomEdgeReachesAStripsLowerEndsOnlyWhileThatEdgeIsUsed()
+        {
+            // A near-black scene. With subtitles, the middle half of the bottom edge
+            // reads as light gray: white text over dark, favored by the sampler's weights.
+            byte[][] Scene(bool subtitles) => Enumerable.Range(0, (Hc + Vc) * 2).Select(i =>
+                subtitles && i >= BottomFrom + Hc / 4 && i < BottomTo - Hc / 4 ? new byte[] { 150, 150, 150 } : new byte[] { 10, 10, 10 }).ToArray();
+            Assert.False(ZoneMap.NeedsBottom(ReportedStrip(), Hc, Vc, ZoneMap.FitStretch)); // no segment runs along the bottom
+            var used = new ZoneMap(ReportedStrip(), Hc, Vc, ZoneMap.DefaultSigma, true, ZoneMap.FitStretch);
+            var leftOut = new ZoneMap(ReportedStrip(), Hc, Vc, ZoneMap.DefaultSigma, true, ZoneMap.FitStretch, hasBottom: false);
+            const int LowerLeft = 0, Left = 1, TopCentre = 3, Right = 5, LowerRight = 6;
+            foreach (int lowerEnd in new[] { LowerLeft, LowerRight })
+            {
+                // 1.2.4 with screen capture: the strip's lower ends turn visibly gray,
+                // from sRGB 10 to about 64 here.
+                double dark = used.Apply(Scene(false))[lowerEnd][0], lit = used.Apply(Scene(true))[lowerEnd][0];
+                Assert.Equal(10 / 255.0, dark, 9);
+                Assert.InRange(lit * 255, 55, 75);
+                // With the bottom edge left out they do not change at all.
+                Assert.Equal(leftOut.Apply(Scene(false))[lowerEnd], leftOut.Apply(Scene(true))[lowerEnd]);
+                Assert.Equal(10 / 255.0, leftOut.Apply(Scene(true))[lowerEnd][0], 9);
+            }
+            foreach (int side in new[] { Left, Right })
+            {
+                // The segments halfway up each side caught a little of it as well.
+                Assert.InRange(used.Apply(Scene(true))[side][0] * 255, 20, 35);
+                Assert.Equal(10 / 255.0, leftOut.Apply(Scene(true))[side][0], 9);
+            }
+            // Lights along the top never drew on the bottom edge enough to matter.
+            Assert.Equal(used.Apply(Scene(false))[TopCentre][0], used.Apply(Scene(true))[TopCentre][0], 3);
         }
 
         [Fact]

@@ -187,7 +187,8 @@ namespace TizenHueSync.Core.Tests
             string oldContext = h.Controller.Status.Context;
             Action<SyncConfiguration> oldSave = h.SaveRunning;
             var oldConfiguration = h.Running;
-            h.Running.Output.Enabled = true; h.Running.Tv.ColourMode = ColourModes.Dominant; h.SaveRunning(h.Running);
+            h.Running.Output.Enabled = true; h.Running.Tv.ColourMode = ColourModes.Dominant;
+            h.Running.Tv.Brightness = BrightnessLevels.Brighter; h.SaveRunning(h.Running);
             h.Events.Clear();
             h.StopAction = () => Assert.True(h.Store.Load().HasCredentials);
             await h.Send("reset");
@@ -196,6 +197,7 @@ namespace TizenHueSync.Core.Tests
             Assert.False(h.Store.Load().HasCredentials); Assert.Null(h.Store.Load().Configuration.Bridge.CertificateSha256);
             Assert.Null(h.Store.Load().Configuration.Area.Id); Assert.False(h.Store.Load().Configuration.Output.Enabled);
             Assert.Equal(ColourModes.Dominant, h.Store.Load().Configuration.Tv.ColourMode);
+            Assert.Equal(BrightnessLevels.Brighter, h.Store.Load().Configuration.Tv.Brightness); // this TV's choices outlive its bridge
             Assert.DoesNotContain(User, h.Saved); Assert.DoesNotContain(Key, h.Saved);
             Assert.False(h.Controller.AllowsControls(oldContext));
             Assert.False(h.Controller.Request("old-reset", oldContext, "reset"));

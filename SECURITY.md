@@ -15,6 +15,12 @@ network. The app uses Hue's discovery service as a fallback and contacts the
 bridge directly for pairing, room selection and streaming. It does not send
 video frames to an external service or include analytics.
 
+While the menu is open, Overscan also reads this repository's list of releases
+from GitHub, at most once a day, so it can say when a newer version is
+available. That request carries nothing about you, your TV or your lights;
+GitHub sees the TV's internet address, as any website would. Overscan cannot
+install updates itself: reinstall it with Apps2Samsung.
+
 Use Help & details → Change bridge to forget the local pairing. That reset does
 not remove the old authorization entry from the bridge. If a key was exposed,
 also revoke the associated bridge authorization through the bridge's supported

@@ -23,6 +23,11 @@ namespace HueSyncProbe
         private static readonly Stopwatch StartupWatch = new Stopwatch();
         private volatile string _loadTiming = "";
         private int _areaRefresh;
+        private const string UpdateKey = "huesync.update.v1";
+        // Whether a newer release is out; see UpdateCheck. Asked only while the menu is open.
+        private readonly UpdateCheck _updates = new UpdateCheck(
+            () => Preference.Contains(UpdateKey) ? Preference.Get<string>(UpdateKey) : null,
+            value => Preference.Set(UpdateKey, value));
 
         protected override void OnCreate()
         {
@@ -68,6 +73,8 @@ namespace HueSyncProbe
                     error = "The Hue service did not recognize its control panel. Restart the TV and reopen Overscan.";
                 else
                 {
+                    // The menu is open: look for a newer release, at most once a day, in the background.
+                    _updates.CheckIfDue(_stop.Token);
                     request.ExtraData.TryGet("setup_context", out string context);
                     if (_pairing != null && context == _pairing.Status.Context)
                     {
@@ -93,6 +100,11 @@ namespace HueSyncProbe
                             }
                             if (request.ExtraData.TryGet("colour_mode", out string mode)) sync?.SetColourMode(mode);
                             if (request.ExtraData.TryGet("response_mode", out string response)) sync?.SetResponseMode(response);
+                            if (request.ExtraData.TryGet("brightness", out string brightness)) sync?.SetBrightness(brightness);
+                            // Sent only while the menu's brightness picker is open. A request
+                            // without it, including the close request, ends the preview.
+                            request.ExtraData.TryGet("brightness_preview", out string preview);
+                            sync?.PreviewBrightness(string.IsNullOrEmpty(preview) ? null : preview);
                             if (request.ExtraData.TryGet("areas_refresh", out string refresh) && refresh == "true") RefreshAreas();
                             if (request.ExtraData.TryGet("area_id", out string area)) sync?.SelectArea(area);
                         }
@@ -119,20 +131,23 @@ namespace HueSyncProbe
             var runtime = _runtime;
             var sync = runtime?.Sync;
             string effectiveError = error != "" ? error : _startupError != "" ? _startupError : sync?.Error;
-            string sampler = Sampler.SamplerReport;
+            string sampler = Sampler.SamplerReport, edge = Sampler.CaptureEdgeReport;
             PanelProtocol.WriteStatus((key, value) => reply.ExtraData.Add(key, value),
                 sync != null && sync.Control.Enabled, sync != null && sync.Receiving,
                 error != "" || _startupError != "" ? "error" : sync?.State ?? "setup", sync?.AreaName,
                 _lastStats, sync?.SettingsWarning, effectiveError,
                 _loadTiming + (runtime == null ? "" : "; " + runtime.CaptureTiming)
                     + (string.IsNullOrEmpty(sync?.StartupReport) ? "" : "\n" + sync.StartupReport)
-                    + (sampler.Length == 0 ? "" : "\n" + sampler), sync?.ShutdownReport,
+                    + (edge.Length == 0 ? "" : "\n" + edge)
+                    + (sampler.Length == 0 ? "" : "\n" + sampler)
+                    + "\n" + _updates.Report(PanelProtocol.Version), sync?.ShutdownReport,
                 sync?.Control.ColourMode, sync?.AreaId, sync?.AreasJson, sync?.AreasError,
                 Volatile.Read(ref _areaRefresh) != 0, sync?.Control.ResponseMode
 #if CAPTURE_MEASUREMENT
                 , capture: runtime?.CaptureReport
 #endif
-                , lightColours: sync?.LightColours, captureProblem: runtime?.CaptureHealth.Status);
+                , lightColours: sync?.LightColours, captureProblem: runtime?.CaptureHealth.Status,
+                brightness: sync?.Control.Brightness, updateVersion: _updates.NewerThan(PanelProtocol.Version));
             if (setup != null)
                 PanelProtocol.WriteSetup((key, value) => reply.ExtraData.Add(key, value), setup);
             request.ReplyToLaunchRequest(reply, AppControlReplyResult.Succeeded);

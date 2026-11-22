@@ -32,6 +32,7 @@ namespace TizenHueSync.Core
                             var previous = SyncConfiguration.Parse(stored["configuration"]?.ToString());
                             imported.Output.Enabled = previous.Output.Enabled;
                             imported.Tv.ColourMode = previous.Tv.ColourMode;
+                            imported.Tv.Brightness = previous.Tv.Brightness;
                             // A new private build must not reset the downstairs TV
                             // to the area selected in the laptop's pairing file.
                             if (previous.Tv.AreaSelectedOnTv

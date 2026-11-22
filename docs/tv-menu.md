@@ -2,7 +2,7 @@
 
 The 1.2.0 menu uses warm focus lighting, room maps when channel positions are available, held-color swatches, illustrated color/response choices and bundled fonts. Its installer is host-verified; device rendering and animation checks are pending. Layout previews use synthetic data.
 
-Home focus follows **Start → Stop (when shown) → Retry (when shown) → Room → Color → Help**. BACK while sync is enabled says **TV · keeps syncing**. Browsing a picker does not save until OK.
+Home focus follows **Start → Stop (when shown) → Retry (when shown) → Room → Color → Brightness → Help**. BACK while sync is enabled says **TV · keeps syncing**. Browsing a picker does not save until OK.
 
 Under **Help & details → Response experiment**, choose Current, Direct, Output-clocked or **Fast (experimental)**. Output-clocked remains the default for TVs without a saved choice. Fast follows small changes sooner and may show more dark-scene noise; it does not increase source capture FPS. Three cards are visible; moving right reveals the fourth. Existing saved choices survive updates.
 
@@ -17,7 +17,8 @@ choice does not change it until you confirm.
 | Stop sync | Stop syncing and restore the lights' previous settings; keep the menu open. |
 | Room | Choose and confirm an Entertainment area from the paired bridge. |
 | Color | Choose and confirm Average or experimental Dominant. |
-| Help & details | Setup help, installed version, Response experiment, Change bridge and Technical details. |
+| Brightness | Choose and confirm how bright the lights follow the picture: Dim, Standard, Bright, Brighter or Brightest. |
+| Help & details | Setup help, installed version and any newer release, Response experiment, Change bridge and Technical details. |
 | Retry connection | Retry the TV service connection when it cannot be reached. |
 
 **BACK** cancels an unconfirmed picker. From Technical details it returns to Help;
@@ -28,13 +29,32 @@ Reopening Overscan pauses color changes while you choose. Start/Resume closes
 only after the service confirms; a failed confirmation leaves the menu open
 with a diagnostic. Stop may leave lamps on if that was their state before sync.
 
+**Brightness** (new in 1.2.5) shows all five levels side by side. RIGHT or UP
+moves to a brighter level and LEFT or DOWN to a dimmer one; OK saves and
+returns to the main menu, and BACK cancels. Standard is the default and sends
+the colors Overscan measures, as earlier versions did. Dim sends half the
+light. Bright, Brighter and Brightest lift darker scenes by up to 4, 10 and 25
+times and ease off as the picture gets brighter, so bright scenes barely
+change and colors keep their hue. The bars on each card compare the picture
+with the light for a dark, a medium and a bright scene. The strongest levels
+can make flicker in dark scenes more visible. While sync is on, your lights
+show the highlighted level on the scene the menu is holding, so you can compare
+levels before saving; BACK returns them to the saved level. Changing the level
+does not restart the bridge session.
+
 **Response experiment** offers Current (the earlier default), Direct and
 Output-clocked (the default for TVs without a saved choice).
 UP/DOWN highlights a mode, OK saves it and returns to the main menu, and BACK
 cancels. The main menu shows the active mode. Changing it does not restart the
 bridge session.
 
-Room, color and response preferences are saved separately on each TV. Changing rooms
+When a newer release is ready, **Update available** appears beside Help &
+details, and Help & details names the version. To update, reinstall Overscan
+for Hue with Apps2Samsung; your pairing and settings are kept. Overscan cannot
+install updates itself. While the menu is open it reads the release list on
+GitHub at most once a day, and Technical details → Timings shows what it found.
+
+Room, color, brightness and response preferences are saved separately on each TV. Changing rooms
 stops and restores the old room before starting the new one. TVs sharing a
 bridge must take turns syncing.
 
@@ -43,6 +63,9 @@ The confirmation defaults to keeping the current pairing. Reset is described in
 the [installation guide](INSTALL.md#reset-pairing-or-change-bridge).
 
 In **Technical details**, LEFT/RIGHT switches Connection, Timings and Messages.
+Connection lists the saved color style, brightness level and response. Once a
+frame has been captured, Timings says whether captured frames use the bottom
+edge; they leave it out when the room has no light along it.
 Once the TV's color sampler has been used, Timings also shows why (protected
 video or no full-frame capture), the slots, block size and settle time the TV
 reports for it, how many points it reads and whether the bottom edge is read.

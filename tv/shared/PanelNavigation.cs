@@ -4,9 +4,9 @@ using TizenHueSync.Core;
 namespace TizenHueSync.Panel
 {
     // Shared with laptop tests and the layout preview; no native UI dependency.
-    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response }
+    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness }
     internal enum PanelKey { Up, Down, Left, Right, Accept, Back }
-    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response }
+    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview }
 
     internal sealed class PanelAction
     {
@@ -28,11 +28,14 @@ namespace TizenHueSync.Panel
         public string CaptureProblem = "";
         public bool CaptureUnavailable { get { return CaptureProblem == TizenHueSync.Core.CaptureHealth.Unavailable; } }
         public string[] LightColours = new string[0];
+        // "", or a newer release's version that Apps2Samsung can install.
+        public string UpdateVersion = "";
         public bool Sending = false;
         public int DetailTabs { get { return Capture.Length > 0 ? 4 : 3; } }
         public PanelAreaChoice Areas = new PanelAreaChoice();
         public PanelColourChoice Colours = new PanelColourChoice();
         public PanelResponseChoice Response = new PanelResponseChoice();
+        public PanelBrightnessChoice Brightness = new PanelBrightnessChoice();
         public PanelSetup Setup = new PanelSetup();
         public bool CanConfigure { get { return Reached && ServiceState != "error" && Setup.Ready; } }
         public bool CanStart { get { return CanConfigure && !Starting && !PowerPending && !CaptureUnavailable && !string.IsNullOrEmpty(Areas.Selected); } }
@@ -43,8 +46,18 @@ namespace TizenHueSync.Panel
     {
         public PanelPage Page { get; private set; }
         public int HomeFocus { get; private set; }
-        public const int Start = 0, Room = 1, Colour = 2, Help = 3, Stop = 4, Retry = 5;
+        // Identities, not positions: HomeItems gives the order. Brightness was
+        // added after the others and sits between Color and Help.
+        public const int Start = 0, Room = 1, Colour = 2, Help = 3, Stop = 4, Retry = 5, Brightness = 6;
         public int ColourFocus { get; private set; }
+        public int BrightnessFocus { get; private set; }
+        /// <summary>Dimmest first, left to right: RIGHT is brighter.</summary>
+        internal static readonly string[] BrightnessChoices = BrightnessLevels.All;
+        /// <summary>
+        /// The level the lights should show while the brightness picker is open:
+        /// the highlighted one. Null on every other page. Never saved.
+        /// </summary>
+        public string BrightnessPreview { get { return Page == PanelPage.Brightness ? BrightnessChoices[BrightnessFocus] : null; } }
         public int DetailFocus { get; private set; }
         public int HelpFocus { get; private set; }
         public int ResponseFocus { get; private set; }
@@ -61,8 +74,10 @@ namespace TizenHueSync.Panel
             if (key == PanelKey.Back)
             {
                 if (Page == PanelPage.Home) return new PanelAction(PanelActionKind.Close);
+                // Leaving the brightness picker ends its preview at once.
+                bool previewing = Page == PanelPage.Brightness;
                 Page = Page == PanelPage.Details || Page == PanelPage.Response ? PanelPage.Help : PanelPage.Home;
-                return new PanelAction();
+                return new PanelAction(previewing ? PanelActionKind.Preview : PanelActionKind.None);
             }
             int direction = key == PanelKey.Up || key == PanelKey.Left ? -1 : 1;
             bool vertical = key == PanelKey.Up || key == PanelKey.Down;
@@ -94,6 +109,11 @@ namespace TizenHueSync.Panel
                 {
                     Page = PanelPage.Colours;
                     ColourFocus = state.Colours.Selected == ColourModes.Dominant ? 1 : 0;
+                }
+                else if (HomeFocus == Brightness && key == PanelKey.Accept)
+                {
+                    Page = PanelPage.Brightness;
+                    BrightnessFocus = Math.Max(0, Array.IndexOf(BrightnessChoices, state.Brightness.Selected));
                 }
                 else if (HomeFocus == Help && key == PanelKey.Accept) { Page = PanelPage.Help; HelpFocus = 0; }
             }
@@ -127,6 +147,22 @@ namespace TizenHueSync.Panel
                 {
                     Page = PanelPage.Home;
                     return new PanelAction(PanelActionKind.Colour, ColourFocus == 0 ? ColourModes.Average : ColourModes.Dominant);
+                }
+            }
+            else if (Page == PanelPage.Brightness)
+            {
+                // RIGHT and UP are brighter, LEFT and DOWN dimmer, like a volume control.
+                if (vertical || horizontal)
+                {
+                    int before = BrightnessFocus;
+                    BrightnessFocus = Clamp(BrightnessFocus + (key == PanelKey.Right || key == PanelKey.Up ? 1 : -1), BrightnessChoices.Length - 1);
+                    // The lights show the highlighted level at once; nothing is saved.
+                    if (BrightnessFocus != before) return new PanelAction(PanelActionKind.Preview);
+                }
+                else if (key == PanelKey.Accept && state.CanConfigure)
+                {
+                    Page = PanelPage.Home;
+                    return new PanelAction(PanelActionKind.Brightness, BrightnessChoices[BrightnessFocus]);
                 }
             }
             else if (Page == PanelPage.Help)
@@ -168,7 +204,7 @@ namespace TizenHueSync.Panel
             var items = new System.Collections.Generic.List<int> { Start };
             if (ShowsStop(state)) items.Add(Stop);
             if (ShowsRetry(state)) items.Add(Retry);
-            items.Add(Room); items.Add(Colour); items.Add(Help);
+            items.Add(Room); items.Add(Colour); items.Add(Brightness); items.Add(Help);
             return items.ToArray();
         }
         internal int FocusedHomeItem(PanelViewState state)

@@ -24,7 +24,10 @@ namespace HueSyncProbe
     ///   - detects letterbox bars and samples inside them, so bars do not wash the
     ///     colours to black;
     ///   - publishes sRGB triples directly to the local Hue sender's mailbox,
-    ///     ordered top L-R, right T-B, bottom R-L, left B-T.
+    ///     ordered top L-R, right T-B, bottom R-L, left B-T;
+    ///   - tells the mapping to leave the bottom edge out when the room has no
+    ///     light along it (see CaptureUsesBottom), so subtitles and other
+    ///     bottom-of-picture detail do not reach lights that sit elsewhere.
     /// </summary>
     static partial class Sampler
     {
@@ -49,17 +52,60 @@ namespace HueSyncProbe
 
         public static void Stop() => _running = false;
 
-        /// <param name="publish">Takes the frame and whether its bottom edge was
-        /// measured. Screen capture always measures it.</param>
+        // Written by the capture thread, read when the menu asks for its report.
+        static volatile bool _captureBottom = true, _capturePublished;
+
+        /// <summary>
+        /// Whether lights may draw on the bottom edge of a full captured frame.
+        /// The frame always contains that edge, but when the room has no light
+        /// along it the frame is published as having none, and the mapping then
+        /// leaves it out exactly as it does for a colour-sampler frame. A strip
+        /// up the sides and across the top then follows the lowest side zones
+        /// at its ends instead of mixing in the bottom of the picture, where
+        /// subtitles sit. Until a session has read the room, the bottom is used.
+        /// </summary>
+        internal static bool CaptureUsesBottom(int hCount, int vCount, Action<string, string> log)
+        {
+            bool bottom = _needsBottom(hCount, vCount);
+            if (bottom != _captureBottom || !_capturePublished)
+            {
+                // Logged when the bottom is first left out, and on every later change.
+                if (!bottom || _capturePublished)
+                    log("Sampler", bottom ? "a light sits along the bottom edge; captured frames use it"
+                        : "no light along the bottom edge; captured frames leave it out");
+                _captureBottom = bottom;
+                _capturePublished = true;
+            }
+            return bottom;
+        }
+
+        /// <summary>
+        /// One line for Technical details → Timings once a captured frame has
+        /// been published. Empty before that and on a TV whose only source is
+        /// the colour sampler, which reports its own ring.
+        /// </summary>
+        internal static string CaptureEdgeReport
+        {
+            get
+            {
+                return !_capturePublished ? ""
+                    : _captureBottom ? "Screen capture: bottom edge in use"
+                    : "Screen capture: bottom edge left out; no light sits along it";
+            }
+        }
+
+        /// <param name="publish">Takes the frame and whether lights may draw on its
+        /// bottom edge. The colour sampler does not measure an unused bottom;
+        /// screen capture always measures it and only marks it unused.</param>
         /// <param name="needsBottom">Whether the room has a light along the bottom
-        /// edge of an hCount x vCount capture. Only the colour sampler uses it, to
-        /// skip that edge when no light needs it. Null means always.</param>
+        /// edge of an hCount x vCount capture. Null means always.</param>
         public static void Run(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool, bool> publish, Action<string, string> log,
                                CancellationToken token, Func<bool> shouldCapture, Func<bool> gatherPalette,
                                CaptureHealth status = null, Func<int, int, bool> needsBottom = null)
         {
             _running = true;
             _needsBottom = needsBottom ?? ((hCount, vCount) => true);
+            _captureBottom = true; _capturePublished = false;
 
             IntPtr lib = IntPtr.Zero;
             string usedPath = null;
@@ -217,7 +263,7 @@ namespace HueSyncProbe
                             stageClock.Restart();
                             bool published = publish(hc, vc, packet, palettes, raw,
                                 captureStarted / (double)Stopwatch.Frequency,
-                                captureReturned / (double)Stopwatch.Frequency, true);
+                                captureReturned / (double)Stopwatch.Frequency, CaptureUsesBottom(hc, vc, log));
                             publishTicks += stageClock.ElapsedTicks;
                             return published;
                         });

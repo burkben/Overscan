@@ -1,6 +1,18 @@
+# 1.2.5 qualification status
+
+1.2.5 changes three things in 1.2.4. It adds a Brightness setting with five levels on the main menu, screen capture now leaves the bottom edge out of the mapping when the room has no light along it, as the color sampler already did, and the menu says when a newer release is available. On November 21 the maintainer installed a 1.2.5 candidate on both Frames, the 2019 LS03R (Tizen 5.0) and the 2022 LS03B (Tizen 6.5): the brightness levels worked, and the bottom-edge change appeared to. Choosing a level in the menu changed nothing until the menu closed, because the menu holds the lights, so the picker now shows the highlighted level on the held lights; that change has host tests only. **The full device checklist has not been run.**
+
+Brightness: Standard, the default, leaves the colors alone. Host tests compare its packets byte for byte with the Python reference, so the setting changes nothing until another level is chosen. Dim halves the light, and Bright, Brighter and Brightest lift darker scenes by up to 4, 10 and 25 times. The lift factors were chosen without lamps to look at and are expected to need tuning by eye.
+
+Bottom edge: this does change the default look, on TVs that use screen capture, for rooms with no light along the bottom edge, including both of the maintainer's Frames if their rooms have none. Lights at the bottom corners stop mixing in the bottom of the picture, which is what lit a gradient strip's lower ends white under subtitles in [issue 8](https://github.com/burkben/Overscan/issues/8), and lights behind the viewer follow the top of their column instead of its top and bottom. Host tests cover the room decision and the mapping. The capture loop's own call cannot run on a laptop. The reporter's Technical details screenshots from 1.2.4 show no color-sampler line and seven channels, so that TV, a 2020 Q60T on Tizen 5.5, uses screen capture in a room with only the strip: the case this change covers. They have offered to try the next release.
+
+Update notice: while the menu is open, the TV reads this repository's release list from GitHub at most once a day. Host tests cover which release it announces, when, and what happens when GitHub cannot be reached, with GitHub replaced by a stand-in. Whether each TV can reach GitHub over HTTPS is unverified, the 2019 Frame (Tizen 5.0) in particular; Technical details → Timings shows the result. A failed check changes nothing else on screen.
+
+Still to check on a TV: Technical details → Timings reports an update-check result rather than a failure on each Frame; the held lights change as you move between levels in the picker and return to the saved level on BACK; dark scenes at Brighter and Brightest for flicker; the level survives a restart and an in-place update from 1.2.4; subtitles in a dark scene with a gradient strip; how rooms without a bottom light look compared with 1.2.4; and everything still listed for 1.2.4 below.
+
 # 1.2.4 qualification status
 
-1.2.4 changes two things in 1.2.3. The color sampler skips the bottom edge when no light in the room uses it, and the stretch fit is framed on a gradient strip around the TV when the room has one. Both were contributed in [pull request 4](https://github.com/burkben/Overscan/pull/4) and [pull request 5](https://github.com/burkben/Overscan/pull/5). The sampler change applies only to the color sampler, used during copy-protected video and on TVs without the capture library. The stretch-fit change applies to every TV whose room has such a strip, whichever picture source it uses. **1.2.4 has not yet been installed on the maintainer's TVs.** The contributor tested both changes on a 2023 S90C (TQ55S90CATXXC, Tizen 9, firmware 2220), using the TV's color sampler. They also compared the strip framing with Samsung's Hue Sync app on that TV, using a gradient strip around the TV and a Hue Go beside it. The maintainer's follow-up, which judges each light on its own when choosing the frame, has host tests only. 1.2.4 has not been tried on the 2024 Q60D from the [Tizen 9 issue](https://github.com/burkben/Overscan/issues/1), where the released 1.2.3 was reported working; its color-sampler-only path is the one the bottom-edge skip changes. Still to check: copy-protected video and a room with a gradient strip on the Frames, the Q60D, and the release checklist below. The 1.2.3 and earlier status below still applies.
+1.2.4 changes two things in 1.2.3. The color sampler skips the bottom edge when no light in the room uses it, and the stretch fit is framed on a gradient strip around the TV when the room has one. Both were contributed in [pull request 4](https://github.com/burkben/Overscan/pull/4) and [pull request 5](https://github.com/burkben/Overscan/pull/5). The sampler change applies only to the color sampler, used during copy-protected video and on TVs without the capture library. The stretch-fit change applies to every TV whose room has such a strip, whichever picture source it uses. **1.2.4 has not yet been installed on the maintainer's TVs.** The contributor tested both changes on a 2023 S90C (TQ55S90CATXXC, Tizen 9, firmware 2220), using the TV's color sampler. They also compared the strip framing with Samsung's Hue Sync app on that TV, using a gradient strip around the TV and a Hue Go beside it. The maintainer's follow-up, which judges each light on its own when choosing the frame, has host tests only. 1.2.4 has not been tried on the 2024 Q60D from the [Tizen 9 issue](https://github.com/burkben/Overscan/issues/1), where the released 1.2.3 was reported working; its color-sampler-only path is the one the bottom-edge skip changes. On November 18 a reporter found the released 1.2.4 working on a 2020 Q60T (GQ75Q60TGUXZG, Tizen 5.5, firmware T-NKLDEUC-2743.0), the first report of 1.2.4 on a TV that uses screen capture: the lights followed every HDMI input, including 4K HDR sources, and satellite TV, with a Play gradient strip around the TV ([issue 8](https://github.com/burkben/Overscan/issues/8)). Subtitles in dark scenes lit the strip's lower ends, which 1.2.5 changes. Still to check: copy-protected video and a room with a gradient strip on the Frames, the Q60D, and the release checklist below. The 1.2.3 and earlier status below still applies.
 
 # 1.2.3 qualification status
 
@@ -91,9 +103,25 @@ before starting; the TVs must take turns.
 - [ ] Welcome, bridge-button, room and error-screen headings render in full.
 - [ ] First-run discovery and manual IP entry find the intended bridge.
 - [ ] Link-button timeout, retry and BACK cancellation work.
-- [ ] Pairing, room, color and response survive a full app/TV restart and an
-      in-place update.
+- [ ] Pairing, room, color, brightness and response survive a full app/TV
+      restart and an in-place update.
 - [ ] Start/Resume returns to playback; reopening the menu holds colors.
+- [ ] Brightness saves Dim, Standard, Bright, Brighter and Brightest; the main
+      menu shows the selection after reopening. A TV updated from 1.2.4 starts
+      on Standard. While sync is on, moving between levels changes the held
+      lights at once, and BACK returns them to the saved level.
+- [ ] With the same scene, each brightness level is visibly brighter than the
+      one before. Note dark-scene flicker at Brighter and Brightest, and
+      whether Standard is as bright as 1.2.4.
+- [ ] In a room with no light along the bottom edge, such as a TV gradient
+      strip, subtitles in a dark scene do not light the strip's lower ends, and
+      Technical details → Timings says the bottom edge is left out. In a room
+      with a light along the bottom edge, that light still follows it.
+- [ ] After opening the menu with internet access, Technical details → Timings
+      says the update check is up to date or names a newer version, not a
+      failure. Without internet access the menu works as before. Once a newer
+      release has been out for three hours, **Update available** appears beside
+      Help & details, and Help & details names it.
 - [ ] Response experiment saves Current, Direct, Output-clocked and Fast; the main
       menu shows the selection after reopening.
 - [ ] A TV updated from 1.0.2 starts with Output-clocked; a TV that saved
@@ -120,7 +148,7 @@ each built-in app or HDMI source tested and whether the lights followed it.
 Installing or opening the menu alone does not establish working capture.
 
 For Average/Dominant feedback, describe the scene, SDR/HDR if known, light
-models, color accuracy, brightness and responsiveness. A preference for one
+models, the Brightness level, color accuracy, brightness and responsiveness. A preference for one
 style is useful feedback even when both work. Screenshots are optional; remove
 network addresses and other private details before sharing them.
 

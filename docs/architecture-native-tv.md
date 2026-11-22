@@ -40,6 +40,18 @@ local hue distributions to choose a stronger color. Each Hue channel combines
 zones according to its configured light position. New setup uses the tested
 stretch mapping preset, sigma 0.45 and Average. See [color styles](colour-comparison.md).
 
+The Brightness setting acts last, on the color about to be sent. Standard, the
+default, sends it unchanged. Dim scales it to half in linear light. Bright,
+Brighter and Brightest apply a lift L of 4, 10 or 25: a light's strongest
+component p becomes p·L / (1 + (L−1)·p), and the other two components are
+scaled by the same factor. A color near black is multiplied by almost L and a
+color at full strength not at all, so nothing clips, hue and saturation are
+kept, and black stays black. Smoothing runs on the unlifted colors, and the
+idle fade is applied after the lift. While the menu holds the lights, the
+brightness picker shows the held scene at the highlighted level; nothing is
+saved until OK. The factors live in `tv/core/Brightness.cs` and have not yet
+been tuned against real lights.
+
 The stretch fit maps a box of light positions onto the screen. When the area has
 a light with several channels that by itself spans both width and height, such
 as a gradient strip around the TV, that light's channels are the box: the strip
@@ -67,8 +79,18 @@ not read, leaving 11, and the side zones are not blended across the gap. Those
 frames are marked as having no bottom edge and the mapping is rebuilt without
 it, so lights near the bottom corners follow the lowest side zones. A TV
 gradient strip (three segments along the top, two down each side) needs no
-bottom edge. Until the room is known, all 16 points are read. Screen capture
-reads the whole frame and always includes the bottom.
+bottom edge. Until the room is known, all 16 points are read.
+
+Screen capture always reads the whole frame, bottom edge included. From 1.2.5
+it asks the same question of the room and, when no light sits along the bottom
+edge, publishes its frames marked the same way, so the mapping leaves that edge
+out for both picture sources. Before 1.2.5 a captured frame's bottom edge was
+blended into every light near it: with a TV gradient strip placed as a bridge
+reported one, 61% of a lower end's color came from the bottom edge, and white
+subtitles in a dark scene lifted it from sRGB 10 to between 42 and 78. Lights behind the viewer,
+which follow a whole column and ignore height, likewise follow the top of
+their column rather than its top and bottom when the bottom edge is left out.
+A room with a light along the bottom edge is mapped as before.
 
 The sender has a 25 Hz cap. The default Output-clocked response smooths each
 light's target and advances it at a steady 25 Hz; smoothing between captures
@@ -76,6 +98,17 @@ does not create new captured frames. Current, the earlier default, sends fresh
 captures as they arrive, with 5 Hz keepalives; the cap is not a claim of 25
 unique captured frames per second. Direct sends unsmoothed colors on Current's
 schedule. Capture support and color conversion can vary by TV/firmware.
+
+## Update notice
+
+While the menu is open, the service reads this repository's release list from
+GitHub at most once a day, or an hour after a failed attempt, and tells the menu
+about a newer release. It picks the release the Apps2Samsung catalog installs:
+the newest stable release with an `Overscan-*.tpk` installer, or the newest
+prerelease while there is no stable one. A release counts once it is three
+hours old by GitHub's clock, after the catalog's two-hourly sync has had time to
+take it. The request carries only a generic `User-Agent`. The app cannot install
+packages itself; Apps2Samsung re-signs each release for the TV it installs on.
 
 ## Pairing, ownership and shutdown
 

@@ -105,6 +105,23 @@ namespace TizenHueSync.Core
     {
         [JsonProperty("response_mode")] public string ResponseMode { get; set; } = ResponseModes.Default;
         [JsonProperty("colour_mode")] public string ColourMode { get; set; } = ColourModes.Average;
+        private string _brightness = BrightnessLevels.Default;
+        /// <summary>
+        /// A BrightnessLevels name, chosen in the TV menu. Separate from
+        /// output.brightness, the Python service's 0..1 master scale, which
+        /// still applies on top and cannot brighten.
+        ///
+        /// Unlike the other choices here, a name this version does not know
+        /// reads as the default instead of failing validation. The levels are
+        /// expected to be retuned, and a name saved by another version must
+        /// not leave a TV with a pairing it can neither load nor reset.
+        /// </summary>
+        [JsonProperty("brightness")]
+        public string Brightness
+        {
+            get { return _brightness; }
+            set { _brightness = BrightnessLevels.IsValid(value) ? value : BrightnessLevels.Default; }
+        }
         [JsonProperty("area_selected_on_tv")] public bool AreaSelectedOnTv { get; set; }
     }
 

@@ -28,7 +28,7 @@ namespace TizenHueSync.Core
 
         public void Reset() { _value = _target = null; }
 
-        public double[][] Apply(double[][] srgbTarget, bool fresh, double now, double gain)
+        public double[][] Apply(double[][] srgbTarget, bool fresh, double now, double gain, double lift = 1)
         {
             bool reset = _value == null || _value.Length != srgbTarget.Length || now - _lastAt > .5 || now < _lastAt;
             if (fresh || reset)
@@ -71,10 +71,22 @@ namespace TizenHueSync.Core
                 }
             }
             _lastAt = now;
-            var result = new double[_value.Length][];
-            for (int c = 0; c < result.Length; c++)
-                result[c] = new[] { Colour.LinearToSrgb(_value[c][0] * gain), Colour.LinearToSrgb(_value[c][1] * gain), Colour.LinearToSrgb(_value[c][2] * gain) };
-            return result;
+            // Lift and gain act on the returned colour only, never on the
+            // follower's state, so changing either cannot disturb the response.
+            return BrightnessLevels.Render(_value, gain, lift);
+        }
+
+        /// <summary>
+        /// A copy of the follower's linear colours, before gain and lift; null
+        /// before its first target. The sender keeps it when the menu holds the
+        /// lights, to show that scene at another brightness level.
+        /// </summary>
+        public double[][] Linear()
+        {
+            if (_value == null) return null;
+            var copy = new double[_value.Length][];
+            for (int c = 0; c < copy.Length; c++) copy[c] = (double[])_value[c].Clone();
+            return copy;
         }
 
         private static double Delta(double[] a, double[] b)
