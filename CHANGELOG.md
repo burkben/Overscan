@@ -18,8 +18,8 @@
   Clank: Rift Apart at 120 Hz with VRR off, 20 ms gave no flicker. That fits
   Game Mode needing about two frames before a reading is ready instead of one:
   33.3 ms at 60 Hz, 16.7 ms at 120 Hz. 35 ms covers 60 Hz and above, which is
-  everything a PS5 sends; a 50 Hz source would need 40 ms. If the flicker is
-  still reported, the Game Mode wait can become twice the reported time.
+  everything a PS5 sends. If the flicker is still reported, the Game Mode wait
+  can become twice the reported time.
 - **Technical details → Timings** says when the color sampler sees Game Mode
   and how long it waits per read.
 
