@@ -28,7 +28,7 @@ curl http://<tv-address>:8765/status
 ```
 
 ```json
-{"app":"Overscan","version":"1.2.4","state":"off","enabled":false,"receiving":false,"area":"Living room","screen":"on","service_uptime_seconds":24,"started_seconds_after_boot":72,"first_launched_by":"system"}
+{"app":"Overscan","version":"1.2.4","state":"off","enabled":false,"receiving":false,"area":"Living room","screen":"on","service_uptime_seconds":24}
 ```
 
 | Field | Meaning |
@@ -39,8 +39,6 @@ curl http://<tv-address>:8765/status
 | `area` | The Entertainment area's name |
 | `screen` | `on`, `dim` or `off` from Tizen's display state, or `unknown` where the TV doesn't report it |
 | `service_uptime_seconds` | How long the service has been running |
-| `started_seconds_after_boot` | How long the TV had been up when the service started |
-| `first_launched_by` | `system` for a start at boot, `org.tizenhuesync.tv.ui` for the menu |
 
 Only `GET` is answered. Status needs no key, never changes anything and
 contains no credentials or addresses.
@@ -183,7 +181,7 @@ Ethernet:
 | --- | --- |
 | Reply with the menu open, after it closes, with sync on and off, on an HDMI input, in a TV app | Works |
 | Reply in standby and after waking | Works |
-| Reply after a power cut, before opening Overscan | Works (`first_launched_by: "system"`) |
+| Reply after a power cut, before opening Overscan | Works |
 | Same, with launch-on-event only and no on-boot | No reply |
 
 Registering a device and starting and stopping sync over the API have also been

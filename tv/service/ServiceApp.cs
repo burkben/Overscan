@@ -89,8 +89,6 @@ namespace HueSyncProbe
                 + ",\"area\":" + LocalApi.Json(sync?.AreaName)
                 + ",\"screen\":" + LocalApi.Json(ScreenState.Current())
                 + ",\"service_uptime_seconds\":" + ((long)StartupWatch.Elapsed.TotalSeconds).ToString(CultureInfo.InvariantCulture)
-                + ",\"started_seconds_after_boot\":" + LocalApi.Json(_launches?.StartedAfterBoot)
-                + ",\"first_launched_by\":" + LocalApi.Json(_launches?.First)
                 + "}";
         }
 
