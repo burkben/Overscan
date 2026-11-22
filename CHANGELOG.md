@@ -73,6 +73,11 @@
   Choosing a level in the menu changed nothing until the menu closed, which led
   to the preview described above. Later that day, with 1.2.5 on the 2019
   Frame, the update check reached GitHub and the brightness preview worked.
+- On November 22, 2026 the reporter of
+  [issue 8](https://github.com/burkben/Overscan/issues/8) installed the
+  released 1.2.5 on their 2020 Q60T (Tizen 5.5, screen capture, gradient
+  strip): subtitles no longer light the strip's lower ends, and Timings shows
+  the bottom edge left out.
   Neither has been tried on the 2022 Frame. The lift factors were chosen
   without lamps to look at and may still be tuned. The full device checklist
   has not been run.
