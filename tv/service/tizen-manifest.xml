@@ -6,7 +6,7 @@
      Samsung's store rejects these attributes; a sideloaded install accepts them.
      The sampler waits until sync is on, and its crash marker is retried once
      per boot, so neither can turn an early start into a crash loop. -->
-<manifest xmlns="http://tizen.org/ns/packages" package="org.tizenhuesync.tv" version="1.2.4" api-version="5">
+<manifest xmlns="http://tizen.org/ns/packages" package="org.tizenhuesync.tv" version="1.2.5" api-version="5">
   <profile name="tv" />
   <service-application appid="org.tizenhuesync.tv.service"
                        exec="HueSyncProbeService.dll"

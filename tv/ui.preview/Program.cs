@@ -17,6 +17,7 @@ state.Enabled = false; state.ServiceState = "off";
 Save("home-off");
 nav.Handle(PanelKey.Down, state); Save("home-room-focus");
 nav.Handle(PanelKey.Down, state); Save("home-colour-focus");
+nav.Handle(PanelKey.Down, state); Save("home-brightness-focus");
 nav.Handle(PanelKey.Down, state); Save("home-help-focus");
 nav = new PanelNavigation();
 state.Enabled = true; state.ServiceState = "streaming";
@@ -32,6 +33,22 @@ Open(PanelNavigation.Colour);
 Save("colours");
 nav.Handle(PanelKey.Down, state);
 Save("colours-dominant-focus");
+// Brightness: every level's card, the saved-level chip and a pending choice.
+Open(PanelNavigation.Brightness);
+Save("brightness");
+nav.Handle(PanelKey.Left, state); Save("brightness-dim-focus");
+for (int i = 0; i < 2; i++) nav.Handle(PanelKey.Right, state);
+Save("brightness-bright-focus");
+nav.Handle(PanelKey.Right, state); Save("brightness-brighter-focus");
+nav.Handle(PanelKey.Right, state); Save("brightness-brightest-focus");
+state.Brightness.Select(TizenHueSync.Core.BrightnessLevels.Brightest);
+Save("brightness-saving");
+nav.Handle(PanelKey.Back, state); Save("home-brightness-saving");
+state.Brightness.ReadStatus(TizenHueSync.Core.BrightnessLevels.Brightest); Save("home-brightness-brightest");
+state.Brightness.Select(TizenHueSync.Core.BrightnessLevels.Dim);
+state.Brightness.ReadStatus(TizenHueSync.Core.BrightnessLevels.Dim); Save("home-brightness-dim");
+state.Brightness.Select(TizenHueSync.Core.BrightnessLevels.Standard);
+state.Brightness.ReadStatus(TizenHueSync.Core.BrightnessLevels.Standard);
 Open(PanelNavigation.Help);
 Save("help");
 nav.Handle(PanelKey.Down, state);
@@ -62,7 +79,10 @@ nav.Handle(PanelKey.Accept, state);
 state.Stats = "sent=225 rate=25.0 capture=14.1Hz";
 Save("details-connection");
 state.Startup = "Service load 1.2s; capture wait 0.1s\nLast start: bridge 0.7s, panel 3.0s, capture 0.0s, area read 0.1s, snapshot 0.2s, prepare 0.1s, area start 0.4s, DTLS 0.4s, first frame 0.0s"
-    + "\nColor sampler (no full-frame capture): libvideoenhance.so cs_ve slots=2 block=16x16 full=3840x2160 delay=20ms; 11 points, bottom edge not read";
+    // A TV with both picture sources, in a room with no light along the bottom edge.
+    + "\nScreen capture: bottom edge left out; no light sits along it"
+    + "\nColor sampler (copy-protected picture): libvideoenhance.so cs_ve slots=2 block=16x16 full=3840x2160 delay=20ms; 11 points, bottom edge not read"
+    + "\nUpdate check: up to date (newest release v1.2.4)";
 state.Shutdown = "Last stop: DTLS close 0.0s, area stop 1.1s, restore 0.2s";
 nav.Handle(PanelKey.Right, state);
 Save("details-timings");
@@ -140,6 +160,11 @@ state.Capture = string.Join("\n", Enumerable.Range(0,12).Select(i => new string(
 for (int i=0;i<3;i++) nav.Handle(PanelKey.Right,state); Save("details-capture-test");
 nav.Handle(PanelKey.Back,state); nav.Handle(PanelKey.Right,state); nav.Handle(PanelKey.Right,state); nav.Handle(PanelKey.Accept,state);
 nav.Handle(PanelKey.Right,state); Save("response-fast");
+// 1.2.5: a newer release is ready to install.
+state.UpdateVersion = "1.2.6";
+nav = new PanelNavigation(); Save("home-update-available");
+Open(PanelNavigation.Help); Save("help-update-available");
+state.UpdateVersion = "";
 
 // First-run and reset use the same shared navigation and geometry as the TV.
 state = new PanelViewState { Reached = true, ServiceState = "setup" };

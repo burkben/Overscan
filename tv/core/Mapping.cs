@@ -72,7 +72,7 @@ namespace TizenHueSync.Core
 
         public int HCount { get; }
         public int VCount { get; }
-        /// <summary>False when the capture did not measure the bottom edge; no light draws on it then.</summary>
+        /// <summary>False when the frames leave the bottom edge out (see EdgeFrame.HasBottom); no light draws on it then.</summary>
         public bool HasBottom { get; }
         public int ZoneCount { get { return Zones.Count; } }
         public double Sigma { get; }
@@ -211,7 +211,7 @@ namespace TizenHueSync.Core
             double peak = 0.0;
             for (int i = 0; i < ZoneCount; i++)
             {
-                if (!HasBottom && IsBottom(i)) continue;   // not measured: never weighted
+                if (!HasBottom && IsBottom(i)) continue;   // left out: never weighted
                 double dx = channel.X - Zones[i].X, dz = channel.Z - Zones[i].Z;
                 // Preserve Python's operation order, including the depth blend.
                 double distanceSq = front * (dx * dx + dz * dz) + (1.0 - front) * (dx * dx);
@@ -239,10 +239,28 @@ namespace TizenHueSync.Core
         /// <summary>
         /// Blend one frame of 8-bit sRGB triples into one 0..1 sRGB triple per
         /// channel, in ChannelIds order, ready for HueStreamEncoder.Encode.
-        /// Gain (brightness/fade) is applied in linear light in BOTH blend modes.
+        /// Gain (brightness/fade) is applied in linear light in BOTH blend modes,
+        /// after the optional lift of a brighter level (see BrightnessLevels).
         /// Returns a new array; neither the frame nor earlier results are modified.
         /// </summary>
-        public double[][] Apply(byte[][] zones, double gain = 1.0)
+        public double[][] Apply(byte[][] zones, double gain = 1.0, double lift = 1.0)
+        {
+            double[][] result = ApplyLinear(zones);
+            foreach (double[] rgb in result)
+            {
+                double r = rgb[0], g = rgb[1], b = rgb[2];
+                BrightnessLevels.Apply(ref r, ref g, ref b, gain, lift);
+                rgb[0] = Colour.LinearToSrgb(r); rgb[1] = Colour.LinearToSrgb(g); rgb[2] = Colour.LinearToSrgb(b);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// The same blend in linear light, before any gain or brightness level:
+        /// what Apply finishes. The sender keeps it to show a held scene at
+        /// another brightness level.
+        /// </summary>
+        public double[][] ApplyLinear(byte[][] zones)
         {
             if (zones == null || zones.Length != ZoneCount)
                 throw new ArgumentException("frame has " + (zones == null ? 0 : zones.Length)
@@ -273,8 +291,7 @@ namespace TizenHueSync.Core
                     g = Colour.SrgbToLinear(g);
                     b = Colour.SrgbToLinear(b);
                 }
-                if (gain != 1.0) { r *= gain; g *= gain; b *= gain; }
-                result[c] = new[] { Colour.LinearToSrgb(r), Colour.LinearToSrgb(g), Colour.LinearToSrgb(b) };
+                result[c] = new[] { r, g, b };
             }
             return result;
         }

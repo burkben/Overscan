@@ -28,6 +28,12 @@ every registered device. A name that is already registered is refused, so a new
 registration can't take over an existing device's name. See
 [Local API](docs/api.md).
 
+While the menu is open, Overscan also reads this repository's list of releases
+from GitHub, at most once a day, so it can say when a newer version is
+available. That request carries nothing about you, your TV or your lights;
+GitHub sees the TV's internet address, as any website would. Overscan cannot
+install updates itself: reinstall it with Apps2Samsung.
+
 Use Help & details → Change bridge to forget the local pairing. That reset does
 not remove the old authorization entry from the bridge. If a key was exposed,
 also revoke the associated bridge authorization through the bridge's supported

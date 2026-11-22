@@ -142,7 +142,7 @@ namespace TizenHueSync.Core.Tests
             var state = new PanelViewState { Reached = true, ServiceState = "streaming" };
             state.Response.ReadStatus(ResponseModes.Current); // a TV that saved Current
             var nav = new PanelNavigation();
-            for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Down, state);
+            for (int i = 0; nav.HomeFocus != PanelNavigation.Help && i < 10; i++) nav.Handle(PanelKey.Down, state);
             nav.Handle(PanelKey.Accept, state);
             nav.Handle(PanelKey.Down, state); nav.Handle(PanelKey.Down, state);
             nav.Handle(PanelKey.Accept, state);

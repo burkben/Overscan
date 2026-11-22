@@ -65,6 +65,38 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void OnceASessionHasReadTheRoomItSaysWhetherAnyLightSitsAlongTheBottomEdge(bool lightUnderTheTv)
+        {
+            var clock = new VirtualClock();
+            using var stop = new CancellationTokenSource();
+            using var mailbox = new FrameMailbox();
+            Publish(mailbox, 0);
+            // The fixture room has lights along the top, down the sides and behind
+            // the viewer, none along the bottom edge.
+            var area = (JObject)NativeOracle.Data["parsed"][0]["area"].DeepClone();
+            if (lightUnderTheTv)
+                ((JArray)area["channels"]).Add(new JObject { ["channel_id"] = 40,
+                    ["position"] = new JObject { ["x"] = 0.1, ["y"] = 1.0, ["z"] = -0.95 } });
+            var bridge = new FakeBridge { AvailableAreas = new JArray(area) };
+            var whileStreaming = new List<bool>();
+            NativeSyncService sync = null;
+            sync = Make(clock, mailbox, bridge, (_, token) =>
+            {
+                var transport = new RecordingDtls(clock);
+                transport.AfterSend = () => { whileStreaming.Add(sync.NeedsBottomZones(16, 9)); sync.SetEnabled(false); };
+                return transport;
+            });
+            // Both picture sources ask this for every frame. Before the room is
+            // known the answer keeps the bottom edge, so nothing is skipped early.
+            Assert.True(sync.NeedsBottomZones(16, 9));
+            clock.At(1.5, stop.Cancel);
+            sync.Run(stop.Token);
+            Assert.Equal(new[] { lightUnderTheTv }, whileStreaming);
+        }
+
+        [Theory]
         [InlineData("start")]
         [InlineData("playback")]
         public void AreaChangeStopsTheOriginalAreaBeforeStartingTheSelectedOne(string when)

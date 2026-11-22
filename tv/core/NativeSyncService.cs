@@ -81,13 +81,15 @@ namespace TizenHueSync.Core
             _makeBridge = makeBridge ?? ((settings, trust) => new BridgeClient(settings, trust, _log));
             _connect = connect ?? ((settings, token) => DtlsClient.Connect(settings, token));
             _discover = discover ?? BridgeDiscovery.Find;
-            Control = new StreamControl(config.Output.Enabled, config.Tv.ColourMode, config.Tv.ResponseMode);
+            Control = new StreamControl(config.Output.Enabled, config.Tv.ColourMode, config.Tv.ResponseMode, config.Tv.Brightness);
         }
 
         /// <summary>
         /// Whether the streaming room has a light along the bottom edge of an
         /// hCount x vCount capture (see ZoneMap.NeedsBottom). True until a session
         /// has read the room, so nothing is skipped before its lights are known.
+        /// Both picture sources ask: the colour sampler to skip reading that edge,
+        /// screen capture to keep it out of the mapping.
         /// </summary>
         public bool NeedsBottomZones(int hCount, int vCount)
         {
@@ -127,6 +129,33 @@ namespace TizenHueSync.Core
                 try { _save(_config); _settingsWarning = ""; }
                 catch (Exception) { _settingsWarning = "The color choice could not be saved; a restart may reset it."; }
             }
+        }
+
+        public void SetBrightness(string level)
+        {
+            // Live change, like the colour mode: the sender reads it per packet.
+            lock (_gate)
+            {
+                if (level == Control.Brightness) return;
+                Control.SetBrightness(level);
+                _config.Tv.Brightness = level;
+                _frames.Wake();
+                _log("Brightness: " + level);
+                try { _save(_config); _settingsWarning = ""; }
+                catch (Exception) { _settingsWarning = "The brightness choice could not be saved; a restart may reset it."; }
+            }
+        }
+
+        /// <summary>
+        /// Shows the scene the menu holds at <paramref name="level"/> without
+        /// saving anything; null returns it to the saved level. Only a held
+        /// scene uses it.
+        /// </summary>
+        public void PreviewBrightness(string level)
+        {
+            if (level == Control.PreviewBrightness) return;
+            Control.SetPreviewBrightness(level);
+            _frames.Wake();
         }
 
         public void SetEnabled(bool enabled)

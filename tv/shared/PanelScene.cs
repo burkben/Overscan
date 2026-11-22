@@ -118,6 +118,7 @@ namespace TizenHueSync.Panel
             else if (nav.Page == PanelPage.Colours) scene.Colours(nav, state);
             else if (nav.Page == PanelPage.Help) scene.Help(nav, state);
             else if (nav.Page == PanelPage.Response) scene.Response(nav, state);
+            else if (nav.Page == PanelPage.Brightness) scene.Brightness(nav, state);
             else if (nav.Page == PanelPage.Api) scene.Api(nav, state);
             else if (nav.Page == PanelPage.Setup || nav.Page == PanelPage.ManualIp || nav.Page == PanelPage.Reset)
                 scene.Setup(nav, state);
@@ -208,21 +209,32 @@ namespace TizenHueSync.Panel
             var selected = state.Areas.Areas.FirstOrDefault(a => a.Id == state.Areas.Selected);
             Setting("room", "ROOM" + (state.Areas.Pending ? " · SAVING…" : ""), state.AreasError.Length > 0 ? "Open to retry"
                 : state.AreasLoading && !state.Areas.HasAreas ? "Loading…" : string.IsNullOrEmpty(state.Areas.Selected) ? "Choose a room" : state.Areas.SelectedName,
-                !state.Reached ? "Waiting for the TV service" : (selected?.Lights != null ? selected.Lights + " lights · " : "") + "Entertainment area", 188, focus == PanelNavigation.Room);
-            LightMap("room-map-mini", selected, state.LightColours, 1023, 214, 120, 84, true);
+                !state.Reached ? "Waiting for the TV service" : (selected?.Lights != null ? selected.Lights + " lights · " : "") + "Entertainment area", TileY, focus == PanelNavigation.Room);
+            LightMap("room-map-mini", selected, state.LightColours, 1023, TileY + 26, 120, 84, true);
             bool dominant = state.Colours.Selected == ColourModes.Dominant;
             Setting("colour", "COLOR" + (state.Colours.Pending ? " · SAVING…" : ""), dominant ? "Dominant" : "Average",
-                dominant ? "Stronger local color" : "Softer, blended light", 342, focus == PanelNavigation.Colour);
-            Glyph("color-illustration", dominant ? "colour" : "home-syncoff", dominant ? 2 : 6, 1023, 368, 120, 84);
-            Surface("experiment", 682, 496, 116, 28, 8);
-            T("experiment-label", "EXPERIMENT", 692, 496, 100, 28, 12, Accent, weight: 600);
-            T("response-badge", "Response · " + ResponseModes.Label(state.Response.Selected) + (state.Response.Pending ? " · Saving…" : ""), 810, 494, 398, 34, 16, Muted);
+                dominant ? "Stronger local color" : "Softer, blended light", TileY + TilePitch, focus == PanelNavigation.Colour);
+            Glyph("color-illustration", dominant ? "colour" : "home-syncoff", dominant ? 2 : 6, 1023, TileY + TilePitch + 26, 120, 84);
+            string level = state.Brightness.Selected;
+            Setting("brightness", "BRIGHTNESS" + (state.Brightness.Pending ? " · SAVING…" : ""), BrightnessLevels.Label(level),
+                BrightnessHint(level), TileY + 2 * TilePitch, focus == PanelNavigation.Brightness);
+            BrightnessMeter("brightness-meter", level, 1023, TileY + 2 * TilePitch + 26);
+            int chipY = TileY + 3 * TilePitch;
+            Surface("experiment", 682, chipY, 116, 28, 8);
+            T("experiment-label", "EXPERIMENT", 692, chipY, 100, 28, 12, Accent, weight: 600);
+            T("response-badge", "Response · " + ResponseModes.Label(state.Response.Selected) + (state.Response.Pending ? " · Saving…" : ""), 810, chipY - 2, 398, 34, 16, Muted);
             FooterHints("vertical", "Choose", state.Enabled ? "TV · keeps syncing" : "TV");
             Surface("help", 1014, 638, 194, 44, 22, focus == PanelNavigation.Help);
             Glyph("help-icon", "home-syncoff", 9, 1030, 650, 20, 20);
             T("help-text", "Help & details", 1060, 641, 142, 38, 17, weight: focus == PanelNavigation.Help ? 600 : 500);
             if (state.Warning.Length > 0) Dot("help-warning", 1192, 645, 8, Amber);
+            // The details, and how to install it, are under Help & details.
+            if (state.Reached && state.UpdateVersion.Length > 0) Chip("update", "Update available", 826, 645, 172, Daylight);
         }
+
+        // Three 136 px tiles 18 px apart, then the experiment chip, centred as
+        // one column between the header and the footer line.
+        internal const int TileY = 111, TilePitch = 154;
 
         private void Setting(string id, string label, string value, string hint, int y, bool focused)
         {
@@ -309,6 +321,82 @@ namespace TizenHueSync.Panel
             if (!state.CanConfigure) Notice("colour-note", "Finish setup to apply a style. Open Help & details.", 72, 572, 1136, 44);
             FooterHints("horizontal", "Save", "Cancel", "Browsing changes nothing until you press OK");
         }
+        // Sub-line of the Home tile: what the level does, in a few words.
+        internal static string BrightnessHint(string level)
+        {
+            return level == BrightnessLevels.Dim ? "Half the light"
+                : level == BrightnessLevels.Bright ? "Lifts darker scenes"
+                : level == BrightnessLevels.Brighter ? "A stronger lift"
+                : level == BrightnessLevels.Brightest ? "Bright even in dark scenes" : "Matches the picture";
+        }
+        // One line for the focused card. The factor comes from the level itself,
+        // so retuning BrightnessLevels cannot leave the menu describing old values.
+        internal static string BrightnessDetail(string level)
+        {
+            string lift = "up to " + BrightnessLevels.Lift(level).ToString("0.#", CultureInfo.InvariantCulture) + "×";
+            return level == BrightnessLevels.Dim ? "Half as much light as Standard, for a dark room."
+                : level == BrightnessLevels.Bright ? "Lifts darker scenes " + lift + ". Bright scenes barely change."
+                : level == BrightnessLevels.Brighter ? "Lifts darker scenes " + lift + ", so dim scenes stay lively."
+                : level == BrightnessLevels.Brightest ? "Lifts darker scenes " + lift + ". The lights stay bright; dark scenes may flicker more."
+                : "The light matches the picture, as in earlier versions. The default.";
+        }
+        // A dark, a medium and a bright scene, as the strongest linear-light
+        // component of a light's colour. Bars are drawn in display (sRGB) terms,
+        // which is closer to how bright each looks than linear light would be.
+        internal static readonly double[] BrightnessScenes = { .01, .1, .5 };
+        internal const int BrightnessBar = 120;
+        internal static int BrightnessBarHeight(double linear)
+        { return Math.Max(2, (int)Math.Round(Colour.LinearToSrgb(linear) * BrightnessBar)); }
+
+        internal static string BrightnessPreviewNote(PanelViewState state)
+        {
+            return state.Enabled && state.ServiceState == "streaming"
+                ? "Your lights show the highlighted level · OK saves it" : "Start sync to see each level on your lights";
+        }
+        // Five rising steps, lit up to the chosen level: its place on the scale.
+        private void BrightnessMeter(string id, string level, int x, int y)
+        {
+            Surface(id, x, y, 120, 84, 12);
+            int chosen = Math.Max(0, Array.IndexOf(PanelNavigation.BrightnessChoices, level));
+            for (int i = 0; i < PanelNavigation.BrightnessChoices.Length; i++)
+            {
+                int height = 14 + i * 12;
+                Rect(id + "-step-" + i, x + 14 + i * 20, y + 72 - height, 12, height, i <= chosen ? Accent : "4A4456");
+            }
+        }
+        private void Brightness(PanelNavigation nav, PanelViewState state)
+        {
+            PageHeading("Choose your brightness", "How strongly the lights follow the picture · Saved for this TV.");
+            string[] levels = PanelNavigation.BrightnessChoices;
+            for (int i = 0; i < levels.Length; i++)
+            {
+                int x = 72 + i * 231; string id = "row-" + i, level = levels[i];
+                bool focused = nav.BrightnessFocus == i;
+                Surface(id, x, 212, 212, 268, 24, focused);
+                double scale = BrightnessLevels.Scale(level), lift = BrightnessLevels.Lift(level);
+                for (int scene = 0; scene < BrightnessScenes.Length; scene++)
+                {
+                    double picture = BrightnessScenes[scene];
+                    int left = x + 16 + scene * 68;
+                    int before = BrightnessBarHeight(picture), after = BrightnessBarHeight(BrightnessLevels.Curve(picture, lift) * scale);
+                    Rect(id + "-picture-" + scene, left, 364 - before, 18, before, "4A4456");
+                    Rect(id + "-light-" + scene, left + 26, 364 - after, 18, after, Accent);
+                }
+                Rect(id + "-base", x + 16, 364, 180, 1, Seam);
+                T(id + "-title", BrightnessLevels.Label(level), x + 16, 378, 180, 40, 24, font: PanelFont.Display, weight: focused ? 600 : 500);
+                if (state.Brightness.Selected == level) Chip(id + "-value", state.Brightness.Pending ? "Saving…" : "Current", x + 16, 426, 116);
+            }
+            T("brightness-detail", BrightnessDetail(levels[nav.BrightnessFocus]), 72, 498, 1136, 40, 19, Muted);
+            if (!state.CanConfigure) Notice("brightness-note", "Finish setup to change the brightness. Open Help & details.", 72, 572, 1136, 44);
+            else
+            {
+                Rect("legend-picture", 74, 586, 18, 12, "4A4456"); T("legend-picture-label", "The picture", 104, 575, 130, 36, 16, Muted);
+                Rect("legend-light", 252, 586, 18, 12, Accent); T("legend-light-label", "Your lights", 282, 575, 130, 36, 16, Muted);
+                T("legend-scenes", "Each card: a dark, a medium and a bright scene", 700, 575, 508, 36, 16, Muted, right: true);
+            }
+            // While sync runs, the scene the menu holds is shown at the highlighted level.
+            FooterHints("horizontal", "Save", "Cancel", BrightnessPreviewNote(state));
+        }
         private void Response(PanelNavigation nav, PanelViewState state)
         {
             PageHeading("Response experiment", "Compare with Average color and the same test sequence. Saved for this TV.");
@@ -335,7 +423,10 @@ namespace TizenHueSync.Panel
         }
         private void Help(PanelNavigation nav, PanelViewState state)
         {
-            PageHeading("Help & details", "Overscan v" + PanelProtocol.Version + " · Free & open source");
+            bool update = state.UpdateVersion.Length > 0;
+            PageHeading("Help & details", "Overscan v" + PanelProtocol.Version + (update
+                ? " · v" + state.UpdateVersion + " is available: reinstall Overscan for Hue with Apps2Samsung. Settings are kept."
+                : " · Free & open source"), update ? Daylight : Muted);
             string[] titles = { !state.CanConfigure ? "Getting started" : "Lights aren't following?", "Sharing a Hue Bridge?", "After an update", "New or reset bridge?" };
             string[] bodies = { !state.CanConfigure ? "Create an Entertainment area in the Hue app. Use Change bridge to run pairing on this TV."
                 : "Choose " + (state.Enabled ? "Resume & watch" : "Start sync & watch") + " to leave the menu. Check the selected room.",
@@ -415,14 +506,15 @@ namespace TizenHueSync.Panel
             if (focus == 0)
             {
                 Surface("connection-report", 72, 267, 552, 340);
-                string[] keys = { "TV service", "Session", "Sync requested", "Entertainment area", "Color", "Response" };
+                string[] keys = { "TV service", "Session", "Sync requested", "Entertainment area", "Color", "Brightness", "Response" };
                 string[] values = { state.Reached ? "Connected" : "Not connected", state.ServiceState, state.Enabled ? "On" : "Off",
-                    state.Areas.SelectedName, state.Colours.Selected, ResponseModes.Label(state.Response.Selected) };
+                    state.Areas.SelectedName, state.Colours.Selected, state.Brightness.Selected, ResponseModes.Label(state.Response.Selected) };
+                // Seven rows share the height the six had at a 50 px pitch.
                 for (int i = 0; i < keys.Length; i++)
                 {
-                    T("connection-key-" + i, keys[i], 94, 280 + i * 50, 200, 40, 17, Muted, PanelFont.Mono);
-                    T("connection-value-" + i, values[i], 302, 280 + i * 50, 300, 40, 17, Ink, PanelFont.Mono);
-                    if (i < keys.Length - 1) Rect("connection-seam-" + i, 94, 326 + i * 50, 508, 1, Seam);
+                    T("connection-key-" + i, keys[i], 94, 277 + i * 46, 200, 40, 17, Muted, PanelFont.Mono);
+                    T("connection-value-" + i, values[i], 302, 277 + i * 46, 300, 40, 17, Ink, PanelFont.Mono);
+                    if (i < keys.Length - 1) Rect("connection-seam-" + i, 94, 320 + i * 46, 508, 1, Seam);
                 }
                 Surface("streaming-report", 656, 267, 552, 340);
                 T("streaming-title", "Streaming report", 680, 282, 390, 38, 21, font: PanelFont.Display, weight: 600);
@@ -481,10 +573,10 @@ namespace TizenHueSync.Panel
             else T(id + "-value", value, x + w - meta - 18, y + 8, meta, h - 16, 16, Muted, right: true);
             if (focused) T(id + "-arrow", "›", x + w - 31, y + 8, 22, h - 16, 26, Accent);
         }
-        private void PageHeading(string title, string subtitle)
+        private void PageHeading(string title, string subtitle, string colour = Muted)
         {
             T("page-title", title, 72, 96, 1136, 70, 40, font: PanelFont.Display, weight: 600);
-            T("page-subtitle", subtitle, 72, 155, 1136, 40, 18, Muted);
+            T("page-subtitle", subtitle, 72, 155, 1136, 40, 18, colour);
         }
         private void Heading(string id, string text, int x, int y, int width, int height, float size)
         {

@@ -12,11 +12,30 @@ namespace TizenHueSync.Core
         private double _holdUntil;
         private string _colourMode;
         private string _responseMode;
-        public StreamControl(bool enabled, string colourMode = ColourModes.Average, string responseMode = ResponseModes.Default)
-        { _enabled = enabled; SetColourMode(colourMode); SetResponseMode(responseMode); }
+        private string _brightness, _preview;
+        public StreamControl(bool enabled, string colourMode = ColourModes.Average, string responseMode = ResponseModes.Default,
+            string brightness = BrightnessLevels.Default)
+        { _enabled = enabled; SetColourMode(colourMode); SetResponseMode(responseMode); SetBrightness(brightness); }
         public bool Enabled { get { lock (_gate) return _enabled; } }
         public string ColourMode { get { lock (_gate) return _colourMode; } }
         public string ResponseMode { get { lock (_gate) return _responseMode; } }
+        public string Brightness { get { lock (_gate) return _brightness; } }
+        public void SetBrightness(string level)
+        {
+            if (!BrightnessLevels.IsValid(level)) throw new ConfigurationException("Choose a brightness from the list.");
+            lock (_gate) _brightness = level;
+        }
+        /// <summary>
+        /// The level the menu's brightness picker has highlighted, or null. It
+        /// is shown only on the scene the lights hold while the menu is open,
+        /// and is never saved.
+        /// </summary>
+        public string PreviewBrightness { get { lock (_gate) return _preview; } }
+        public void SetPreviewBrightness(string level)
+        {
+            if (level != null && !BrightnessLevels.IsValid(level)) throw new ConfigurationException("Choose a brightness from the list.");
+            lock (_gate) _preview = level;
+        }
         public void SetResponseMode(string mode)
         {
             if (!ResponseModes.IsValid(mode)) throw new ConfigurationException("Unknown response mode.");
@@ -91,6 +110,15 @@ namespace TizenHueSync.Core
             long lastSequence = -1;
             byte[] lastMessage = null;
             byte[] black = null;
+            // What the last picture sent was made from. When the menu starts
+            // holding the lights, the held scene is kept without its brightness
+            // level, so the menu can show it at another one.
+            EdgeFrame lastFrame = null;
+            double lastFade = 1;
+            string lastLevel = BrightnessLevels.Default;
+            double[][] held = null;
+            string heldLevel = null;
+            bool wasHolding = false;
             try
             {
                 while (!token.IsCancellationRequested && control.Enabled)
@@ -110,11 +138,27 @@ namespace TizenHueSync.Core
                     bool release = false;
                     if (holding)
                     {
+                        // Before the reset below discards it.
+                        if (!wasHolding && lastFrame != null)
+                        {
+                            held = HeldScene(map, dominant, response, lastFrame, lastMode, lastResponse);
+                            heldLevel = lastLevel;
+                        }
                         response.Reset(); targets = null;
                         if (lastMessage == null)
                         {
                             if (black == null) black = (byte[])encoder.EncodeBlack().Clone();
                             lastMessage = black;
+                        }
+                        // The menu's highlighted level, or the saved one. Until either
+                        // differs from the level already shown, the last packet repeats
+                        // unchanged.
+                        string shown = control.PreviewBrightness ?? control.Brightness;
+                        if (held != null && shown != heldLevel)
+                        {
+                            lastMessage = encoder.Encode(BrightnessLevels.Render(held,
+                                lastFade * BrightnessLevels.Scale(shown), BrightnessLevels.Lift(shown)));
+                            heldLevel = shown;
                         }
                         stats.Idle++;
                     }
@@ -123,6 +167,7 @@ namespace TizenHueSync.Core
                         response.Reset(); targets = null;
                         if (black == null) black = (byte[])encoder.EncodeBlack().Clone();
                         lastMessage = black;
+                        lastFrame = null;
                         stats.Idle++;
                     }
                     else
@@ -144,7 +189,11 @@ namespace TizenHueSync.Core
                             response.Reset(); targets = null;
                             log?.Invoke(map.Describe());
                         }
-                        double gain = Gain(output, age);
+                        // Read once per send, so a change in the menu applies to the
+                        // next packet without reconnecting or disturbing the response.
+                        string brightness = control.Brightness;
+                        double fade = Gain(output, age), gain = fade * BrightnessLevels.Scale(brightness);
+                        double lift = BrightnessLevels.Lift(brightness);
                         string mode = control.ColourMode;
                         responseMode = control.ResponseMode;
                         if (mode != lastMode || responseMode != lastResponse)
@@ -159,18 +208,23 @@ namespace TizenHueSync.Core
                             if (mode == ColourModes.Dominant && frame.Palettes != null)
                             {
                                 if (dominant == null) dominant = new DominantColourMap(map);
-                                targets = dominant.Apply(frame, clocked ? 1 : gain, responseMode == ResponseModes.Current);
+                                targets = dominant.Apply(frame, clocked ? 1 : gain, responseMode == ResponseModes.Current,
+                                    clocked ? 1 : lift);
                             }
                             else
                             {
                                 dominant = null;
                                 targets = map.Apply(responseMode == ResponseModes.Current ? frame.Zones : frame.RawZones ?? frame.Zones,
-                                    clocked ? 1 : gain);
+                                    clocked ? 1 : gain, clocked ? 1 : lift);
                             }
                         }
-                        lastMessage = encoder.Encode(clocked ? response.Apply(targets, fresh, now, gain) : targets);
+                        // A clocked response follows the unlifted targets; its output takes the lift and gain.
+                        lastMessage = encoder.Encode(clocked ? response.Apply(targets, fresh, now, gain, lift) : targets);
+                        lastFrame = frame; lastFade = fade; lastLevel = brightness;
                         release = output.ReleaseAfterIdleSeconds > 0 && age > output.ReleaseAfterIdleSeconds;
                     }
+                    if (!holding) held = null;
+                    wasHolding = holding;
 
                     // Check cancellation again after mapping: off must not send
                     // one more picture just because it arrived during the blend.
@@ -210,6 +264,20 @@ namespace TizenHueSync.Core
             }
             finally { stats.EndedAt = _clock.Now; log?.Invoke(stats.Describe(_clock.Now)); }
             return stats;
+        }
+
+        /// <summary>
+        /// The colours of the last picture sent, in linear light before fade and
+        /// brightness level, from whichever stage produced them: the clocked
+        /// response's follower, the Dominant selection, or the Average blend of
+        /// that frame. Null when the stage has no picture.
+        /// </summary>
+        private static double[][] HeldScene(ZoneMap map, DominantColourMap dominant, OutputColourResponse response,
+            EdgeFrame frame, string colourMode, string responseMode)
+        {
+            if (ResponseModes.IsClocked(responseMode)) return response.Linear();
+            if (colourMode == ColourModes.Dominant && frame.Palettes != null && dominant != null) return dominant.Linear();
+            return map?.ApplyLinear(responseMode == ResponseModes.Current ? frame.Zones : frame.RawZones ?? frame.Zones);
         }
 
         public static double Gain(OutputSettings output, double age)

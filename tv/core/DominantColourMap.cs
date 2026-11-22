@@ -40,9 +40,9 @@ namespace TizenHueSync.Core
             _previous = new double[_smooth.Length];
         }
 
-        public double[][] Apply(EdgeFrame frame, double gain = 1, bool smooth = true)
+        public double[][] Apply(EdgeFrame frame, double gain = 1, bool smooth = true, double lift = 1)
         {
-            if (frame.Palettes == null) return _map.Apply(frame.Zones, gain);
+            if (frame.Palettes == null) return _map.Apply(frame.Zones, gain, lift);
             if (frame.Palettes.Length != _map.ZoneCount) throw new ArgumentException("Palette geometry differs from the map.");
             if (frame.Sequence != _sequence)
             {
@@ -97,8 +97,26 @@ namespace TizenHueSync.Core
             }
             var result = new double[_winner.Length][];
             for (int c = 0; c < result.Length; c++)
-                result[c] = new[] { Colour.LinearToSrgb(_smooth[c * 3] * gain),
-                    Colour.LinearToSrgb(_smooth[c * 3 + 1] * gain), Colour.LinearToSrgb(_smooth[c * 3 + 2] * gain) };
+            {
+                // The selection state stays unlifted; only the returned colour changes.
+                double r = _smooth[c * 3], g = _smooth[c * 3 + 1], b = _smooth[c * 3 + 2];
+                BrightnessLevels.Apply(ref r, ref g, ref b, gain, lift);
+                result[c] = new[] { Colour.LinearToSrgb(r), Colour.LinearToSrgb(g), Colour.LinearToSrgb(b) };
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// The colours last returned, in linear light before gain and lift;
+        /// null before the first frame with palettes. The sender keeps them when
+        /// the menu holds the lights, to show that scene at another level.
+        /// </summary>
+        public double[][] Linear()
+        {
+            if (_sequence < 0) return null;
+            var result = new double[_winner.Length][];
+            for (int c = 0; c < result.Length; c++)
+                result[c] = new[] { _smooth[c * 3], _smooth[c * 3 + 1], _smooth[c * 3 + 2] };
             return result;
         }
 

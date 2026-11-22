@@ -216,9 +216,10 @@ namespace TizenHueSync.Core
                 _stage = "reset_failed";
                 throw new ConfigurationException("Sync is still shutting down. Your pairing was kept. Wait a moment, then try again.");
             }
-            if (_record.Ready) _record = _store.Load(); // includes the persisted off/colour settings
+            if (_record.Ready) _record = _store.Load(); // includes the persisted off/colour/brightness settings
             var fresh = new PairingRecord();
             fresh.Configuration.Tv.ColourMode = _record.Configuration.Tv.ColourMode;
+            fresh.Configuration.Tv.Brightness = _record.Configuration.Tv.Brightness;
             try { _store.Save(fresh); }
             catch
             {

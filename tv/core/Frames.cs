@@ -46,7 +46,11 @@ namespace TizenHueSync.Core
         internal byte[][] Zones { get; }
         internal byte[][] RawZones { get; }
         internal ColourPalette[] Palettes { get; }
-        /// <summary>False when the bottom zones were not measured and hold no picture.</summary>
+        /// <summary>
+        /// False when no light may draw on the bottom zones. The colour sampler
+        /// then did not measure them and they hold no picture; screen capture
+        /// measured them, but the room has no light along the bottom edge.
+        /// </summary>
         public bool HasBottom { get; }
         internal EdgeFrame(int h, int v, byte[][] zones, double at, long sequence, ColourPalette[] palettes = null, byte[][] rawZones = null,
                            double? captureReturnedAt = null, double? publishedAt = null, bool hasBottom = true)
