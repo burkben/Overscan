@@ -21,6 +21,10 @@ closes it once the page is left.
 
 Every reply is JSON. Errors look like `{"error": "…"}`.
 
+The TV answers one request at a time. A request may have up to 8 KB of headers
+and a 4 KB body, and must arrive within 5 seconds; otherwise the TV closes the
+connection without replying.
+
 ## Status
 
 ```sh

@@ -35,7 +35,8 @@ namespace TizenHueSync.Core.Tests
 
         private string Send(string request)
         {
-            using var client = new TcpClient("127.0.0.1", _api.Port) { ReceiveTimeout = 5000, SendTimeout = 5000 };
+            // Longer than the server's 5 s request deadline, for tests where another client holds it first.
+            using var client = new TcpClient("127.0.0.1", _api.Port) { ReceiveTimeout = 10000, SendTimeout = 10000 };
             var stream = client.GetStream();
             byte[] bytes = Encoding.UTF8.GetBytes(request);
             stream.Write(bytes, 0, bytes.Length);
@@ -240,8 +241,8 @@ namespace TizenHueSync.Core.Tests
             using var silent = new TcpClient("127.0.0.1", _api.Port);
             System.Threading.Thread.Sleep(200);
             ClosePort();
-            // Serve gives up after the read timeout; the thread then ends instead of accepting again.
-            Assert.True(thread.Join(5000));
+            // Serve gives up after the 5 s request deadline; the thread then ends instead of accepting again.
+            Assert.True(thread.Join(8000));
         }
 
         [Fact]
@@ -384,9 +385,37 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
-        public void ASilentClientDoesNotBlockTheNextRequest()
+        public void ASilentClientHoldsTheNextRequestForAtMostFiveSeconds()
         {
             using var silent = new TcpClient("127.0.0.1", _api.Port);
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /status HTTP/1.1\r\n\r\n"));
+            Assert.InRange(timer.Elapsed.TotalSeconds, 4, 8);
+        }
+
+        [Fact]
+        public void AClientSendingAByteAtATimeIsCutOffAfterFiveSeconds()
+        {
+            using var slow = new TcpClient("127.0.0.1", _api.Port);
+            var stream = slow.GetStream();
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var trickle = new System.Threading.Thread(() =>
+            {
+                // A byte every 300 ms; the headers never end.
+                byte[] start = Encoding.ASCII.GetBytes("GET /status HTTP/1.1\r\nX-Slow: ");
+                try
+                {
+                    stream.Write(start, 0, start.Length);
+                    while (timer.Elapsed < TimeSpan.FromSeconds(15)) { stream.WriteByte((byte)'a'); System.Threading.Thread.Sleep(300); }
+                }
+                catch (Exception) { /* the server closed the connection */ }
+            }) { IsBackground = true };
+            trickle.Start();
+            stream.ReadTimeout = 15000;
+            try { Assert.Equal(0, stream.Read(new byte[16], 0, 16)); }
+            catch (IOException) { /* reset instead of a clean close */ }
+            double seconds = timer.Elapsed.TotalSeconds;
+            Assert.InRange(seconds, 4.5, 8);
             Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /status HTTP/1.1\r\n\r\n"));
         }
 

@@ -28,7 +28,8 @@ namespace HueSyncProbe
     {
         public const int DefaultPort = 8765;
         private const int MaxHeadBytes = 8192, MaxBodyBytes = 4096;
-        private const int ReadTimeoutMs = 2000;
+        // How long a client has to send a whole request.
+        private const int RequestDeadlineMs = 5000;
         // While only a code keeps the port open, how often to check that it is
         // still shown: a menu that ends without closing the page leaves a lease
         // that runs out on its own.
@@ -155,8 +156,8 @@ namespace HueSyncProbe
                     try { listener.Stop(); } catch (Exception) { }
                     return;
                 }
-                // One request at a time is enough for a TV; the read timeout
-                // bounds how long a silent client can hold the loop.
+                // One request at a time is enough for a TV; the request deadline
+                // bounds how long a client can hold the loop.
                 try { using (client) Serve(client); }
                 catch (Exception ex) { _log("API: request failed (" + ex.GetType().Name + ")."); }
             }
@@ -172,8 +173,7 @@ namespace HueSyncProbe
 
         private void Serve(TcpClient client)
         {
-            client.ReceiveTimeout = ReadTimeoutMs;
-            client.SendTimeout = ReadTimeoutMs;
+            client.SendTimeout = RequestDeadlineMs;
             NetworkStream stream = client.GetStream();
             string problem;
             Request request = Read(stream, out problem);
@@ -277,13 +277,12 @@ namespace HueSyncProbe
         {
             problem = null;
             var buffer = new byte[MaxHeadBytes + MaxBodyBytes];
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
             int length = 0, end = -1;
             while (end < 0)
             {
                 if (length >= MaxHeadBytes) { problem = "too large"; return null; }
-                int read;
-                try { read = stream.Read(buffer, length, MaxHeadBytes - length); }
-                catch (System.IO.IOException) { return null; }
+                int read = ReadBefore(stream, buffer, length, MaxHeadBytes - length, elapsed);
                 if (read <= 0) return null;
                 length += read;
                 end = IndexOf(buffer, length, HeadEnd);
@@ -313,14 +312,29 @@ namespace HueSyncProbe
             Buffer.BlockCopy(buffer, bodyStart, buffer, 0, have);
             while (have < bodyLength)
             {
-                int read;
-                try { read = stream.Read(buffer, have, bodyLength - have); }
-                catch (System.IO.IOException) { return null; }
+                int read = ReadBefore(stream, buffer, have, bodyLength - have, elapsed);
                 if (read <= 0) return null;
                 have += read;
             }
             request.Body = Encoding.UTF8.GetString(buffer, 0, bodyLength);
             return request;
+        }
+
+        /// <summary>
+        /// One read, given up once the whole request has taken
+        /// <see cref="RequestDeadlineMs"/>, so neither a silent client nor one
+        /// sending a byte at a time can hold the server. 0 when given up.
+        /// </summary>
+        private static int ReadBefore(NetworkStream stream, byte[] buffer, int offset, int count, System.Diagnostics.Stopwatch elapsed)
+        {
+            long left = RequestDeadlineMs - elapsed.ElapsedMilliseconds;
+            if (left <= 0) return 0;
+            try
+            {
+                stream.ReadTimeout = (int)left;
+                return stream.Read(buffer, offset, count);
+            }
+            catch (System.IO.IOException) { return 0; }
         }
 
         private static int IndexOf(byte[] buffer, int length, byte[] pattern)
