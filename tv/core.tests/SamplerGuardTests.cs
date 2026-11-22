@@ -62,13 +62,26 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
-        public void WithoutABootIdEveryStartClears()
+        public void WithoutABootTheMarkerIsLeftAlone()
         {
             Preference.Set(Marker, Step);
-            Assert.Equal(Outcome.Cleared, SamplerGuard.ResetOncePerBoot(null, out _));
-            Preference.Set(Marker, Step);
-            Assert.Equal(Outcome.Cleared, SamplerGuard.ResetOncePerBoot(null, out _));
+            Assert.Equal(Outcome.BootUnknown, SamplerGuard.ResetOncePerBoot(null, out string step));
+            Assert.Equal(Step, step);
+            Assert.Equal(Step, Preference.Get<string>(Marker));
             Assert.False(Preference.Contains(SamplerGuard.ClearedBootKey));
+        }
+
+        [Fact]
+        public void ABootTimeIsRetriedOncePerBoot()
+        {
+            Preference.Set(Marker, Step);
+            Assert.Equal(Outcome.Cleared, SamplerGuard.ResetOncePerBoot("boot-time:1795334400", out _));
+            // Restarted later in the same boot.
+            Preference.Set(Marker, Step);
+            Assert.Equal(Outcome.AlreadyRetriedThisBoot, SamplerGuard.ResetOncePerBoot("boot-time:1795334400", out _));
+            // The next boot, a few minutes later.
+            Assert.Equal(Outcome.Cleared, SamplerGuard.ResetOncePerBoot("boot-time:1795334700", out _));
+            Assert.False(Preference.Contains(Marker));
         }
 
         [Fact]
@@ -89,6 +102,8 @@ namespace TizenHueSync.Core.Tests
         [InlineData((int)Outcome.NothingToClear, null, "Sampler guard reset: nothing to clear at service start")]
         [InlineData((int)Outcome.AlreadyRetriedThisBoot, Step, "Sampler guard reset: \"" + Step
             + "\" ended the service again after this boot's retry; not cleared until the next boot")]
+        [InlineData((int)Outcome.BootUnknown, Step, "Sampler guard reset: \"" + Step
+            + "\" not cleared; the TV reports neither a boot ID nor its uptime")]
         public void TheResultIsDescribed(int outcome, string step, string expected)
         {
             Assert.Equal(expected, SamplerGuard.Describe((Outcome)outcome, step, null));

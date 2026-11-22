@@ -148,7 +148,10 @@ the sampler's crash marker set, which disables the sampler for every later
 start and survives updates. The marker is therefore cleared when the service
 starts, at most once per boot. If the retried call ends the service again in
 the same boot, the marker stays until the next boot, so auto-restart cannot
-loop. Help & details shows the result as `Sampler guard reset: …`.
+loop. A boot is recognized by the kernel's boot ID or, where that can't be
+read, by the boot time worked out from `/proc/uptime` and the clock. If
+neither can be read, the marker is left alone. Help & details shows the result
+as `Sampler guard reset: …`.
 
 ## Local API
 
