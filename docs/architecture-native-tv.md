@@ -141,6 +141,10 @@ a full restart before anyone opens the menu. Samsung's store rejects these
 attributes; a sideloaded install accepts them. Tizen's launch-on-event cannot
 start an app at boot.
 
+Sync is off whenever the service starts, even if it was on when the service
+last ended, so a TV never starts lighting the room on its own after a power
+cut. The menu or the local API turns it on.
+
 On TVs where the color sampler is the picture source, the service waits until
 sync is on before calling the sampler. One test start, made while the TV was
 still starting, ended the service inside the sampler's first call. That left

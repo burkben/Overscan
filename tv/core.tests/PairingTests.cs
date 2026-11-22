@@ -106,6 +106,22 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public async Task SyncLeftOnStartsOffAfterARestart()
+        {
+            var h = new Harness(); await h.Ready();
+            h.Running.Output.Enabled = true; h.Running.Tv.ColourMode = ColourModes.Dominant;
+            h.SaveRunning(h.Running);
+            Assert.True(h.Store.Load().Configuration.Output.Enabled);
+            // The service ends without stopping sync, as when the TV loses power.
+            h.Restart();
+            Assert.Equal(2, h.Starts);
+            Assert.False(h.Running.Output.Enabled);
+            // Other settings are kept.
+            Assert.Equal(ColourModes.Dominant, h.Running.Tv.ColourMode);
+            Assert.True(h.Controller.AllowsControls(h.Controller.Status.Context));
+        }
+
+        [Fact]
         public async Task PairingIsSavedBeforeRoomSelectionAndResumesAfterRestart()
         {
             var h = new Harness(); await h.Pair();

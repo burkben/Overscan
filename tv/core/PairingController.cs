@@ -59,7 +59,14 @@ namespace TizenHueSync.Core
                 _message = "Saved setup could not be read. Find your bridge to set up again.";
             }
             _stage = SavedStage();
-            if (_record.Ready) StartRuntime();
+            if (_record.Ready)
+            {
+                // Sync is off whenever the service starts, at boot or when the menu
+                // opens it, even if it was on when the service last ended. The
+                // saved value is replaced by the next Start or Stop.
+                _record.Configuration.Output.Enabled = false;
+                StartRuntime();
+            }
             Publish();
         }
 

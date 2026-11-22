@@ -4,7 +4,8 @@ Overscan's TV service answers HTTP requests on port 8765 of the local network.
 Home Assistant or another app can use it to read the sync state and to start or
 stop sync while another input or app is on screen. The service starts at boot,
 so the API answers before anyone opens the menu (see
-[Start at boot](architecture-native-tv.md#start-at-boot)).
+[Start at boot](architecture-native-tv.md#start-at-boot)). Sync is off when the
+service starts until the menu or `/start` turns it on.
 
 The port is open only while it is in use: while at least one device is
 registered, or while **Help & details → Home automation** is open. On a TV that
