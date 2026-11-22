@@ -310,8 +310,10 @@ namespace TizenHueSync.Core.Tests
             Assert.Contains("Sampler: low input lag (Game Mode) reported (1); waiting " + minimum + " ms per read", on.Log);
             Assert.Equal("Color sampler (copy-protected picture): stand-in; 16 points; Game Mode (low input lag 1), "
                 + "waiting " + minimum + " ms per read", report());
-            // 8 rounds of 2 points before the first frame, each waiting at least the minimum.
-            Assert.True(on.Seconds >= 8 * minimum / 1000.0, "seconds=" + on.Seconds);
+            // 8 rounds of 2 points before the first frame. The first round's reads are
+            // what report Game Mode, so that round still waits the reported 10 ms;
+            // the other 7 wait at least the minimum.
+            Assert.True(on.Seconds >= 7 * minimum / 1000.0, "seconds=" + on.Seconds);
 
             tv.LowInputLag = 0;
             Run off = Follow(tv, stopAfterFrames: 1);
