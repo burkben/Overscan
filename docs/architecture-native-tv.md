@@ -152,8 +152,10 @@ launch request, so sync left on in an earlier boot is held off until that
 request arrives, and resumes only if it came from the menu.
 
 On TVs where the color sampler is the picture source, the service waits until
-sync is on before calling the sampler. One test start, made while the TV was
-still starting, ended the service inside the sampler's first call. That left
+the menu opens or sync is on before calling the sampler. Loading it when the
+menu opens lets the menu say before the first Start when the TV has no usable
+sampler. One test start, made while the TV was still starting, ended the
+service inside the sampler's first call. That left
 the sampler's crash marker set, which disables the sampler for every later
 start and survives updates. The marker is therefore cleared when the service
 starts, at most once per boot. If the retried call ends the service again in

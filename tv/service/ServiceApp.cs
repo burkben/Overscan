@@ -148,6 +148,8 @@ namespace HueSyncProbe
                     error = "The Hue service did not recognize its control panel. Restart the TV and reopen Overscan.";
                 else
                 {
+                    // The TV is up: the color sampler may load before sync is on.
+                    Sampler.MenuOpened();
                     // The pairing code exists only while the menu shows it.
                     if (request.ExtraData.TryGet("api_pairing", out string pairing))
                     {

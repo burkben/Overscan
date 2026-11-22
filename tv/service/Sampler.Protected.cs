@@ -185,14 +185,15 @@ namespace HueSyncProbe
         {
             _samplerOnly = true;
             // A service started at boot reached the sampler before the TV was
-            // ready and ended inside it. Wait until sync is requested, by which
-            // time the TV is up.
+            // ready and ended inside it. Wait until the menu opens or sync is
+            // requested, by which time the TV is up. Loading on the menu lets it
+            // say before the first Start when this TV has no usable sampler.
             if (!_colourSamplerTried)
             {
                 bool waited = false;
-                while (_running && !token.IsCancellationRequested && !shouldCapture())
+                while (_running && !token.IsCancellationRequested && !shouldCapture() && !_menuOpened)
                 {
-                    if (!waited) { waited = true; log("Sampler", "color sampler deferred until sync is on"); }
+                    if (!waited) { waited = true; log("Sampler", "color sampler deferred until the menu opens or sync is on"); }
                     status?.Paused();
                     token.WaitHandle.WaitOne(250);
                 }
