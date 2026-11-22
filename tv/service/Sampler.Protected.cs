@@ -29,6 +29,11 @@ namespace HueSyncProbe
     ///
     /// A sampled frame counts as a picture for the menu's capture status, so
     /// "No picture" is shown only when neither source is giving one.
+    ///
+    /// While the sampler's readings report low input lag (taken to be Game
+    /// Mode), each slot is given at least ColourSampler.LowInputLagSettleMs
+    /// before it is read: with Game Mode on, the lights flickered at the settle
+    /// time the TV reports. Otherwise the TV's own settle time is kept.
     /// </summary>
     static partial class Sampler
     {
@@ -50,6 +55,8 @@ namespace HueSyncProbe
         static int _nextRound, _roundFailures;
         static long _restUntil, _protectedFrames, _protectedEpisodes, _failedRounds;
         static double _lastPassMs;
+        /// Whether low input lag was last logged as on; each switch is logged once.
+        static bool _lowInputLagLogged;
 
         static int _layoutZones, _layoutPoints;
         static bool _layoutBottom = true;
@@ -113,7 +120,7 @@ namespace HueSyncProbe
                             int point = round + slot * rounds;
                             if (point < _layoutPoints && sampler.Set(slot, _pointX[point], _pointY[point]) != 0) failed = true;
                         }
-                        if (token.WaitHandle.WaitOne(sampler.DelayMs)) return true;
+                        if (token.WaitHandle.WaitOne(sampler.SettleMs)) return true;
                         for (int slot = 0; slot < slots; slot++)
                         {
                             int point = round + slot * rounds;
@@ -123,6 +130,12 @@ namespace HueSyncProbe
                             _pointLinear[point * 3 + 1] = Colour.SrgbToLinear((byte)g);
                             _pointLinear[point * 3 + 2] = Colour.SrgbToLinear((byte)b);
                             _pointValid[point] = true;
+                        }
+                        if ((sampler.LowInputLag != 0) != _lowInputLagLogged)
+                        {
+                            _lowInputLagLogged = sampler.LowInputLag != 0;
+                            log("Sampler", (_lowInputLagLogged ? "low input lag (Game Mode) reported (" + sampler.LowInputLag + ")"
+                                : "low input lag no longer reported") + "; waiting " + sampler.SettleMs + " ms per read");
                         }
                         if (!failed) { _roundFailures = 0; continue; }
                         _failedRounds++;
@@ -218,6 +231,9 @@ namespace HueSyncProbe
                 string text = "Color sampler (" + (_samplerOnly ? "no full-frame capture" : "copy-protected picture") + "): "
                     + _colourSamplerStatus;
                 if (_pointX != null) text += "; " + _layoutPoints + " points" + (_layoutBottom ? "" : ", bottom edge not read");
+                ColourSampler sampler = _colourSampler;
+                if (sampler != null && sampler.LowInputLag != 0)
+                    text += "; Game Mode (low input lag " + sampler.LowInputLag + "), waiting " + sampler.SettleMs + " ms per read";
                 return text;
             }
         }
