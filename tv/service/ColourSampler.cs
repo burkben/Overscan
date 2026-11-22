@@ -22,6 +22,12 @@ namespace HueSyncProbe
     /// so a larger firmware struct cannot overwrite managed memory. Until one
     /// whole pass has returned, a stored marker names the native call in
     /// progress: if one ends the service, later starts leave the sampler alone.
+    ///
+    /// Each reading carries a fourth value after R, G and B, which other
+    /// projects on this interface name lowInputLagOnOff. Nonzero is taken to
+    /// mean the TV's Game Mode (low input lag) picture path; that reading is
+    /// not yet confirmed on a TV. Firmware that leaves the value out leaves
+    /// the padded buffer's zero there.
     /// </summary>
     internal sealed class ColourSampler
     {
@@ -44,6 +50,15 @@ namespace HueSyncProbe
         };
         // Larger than any published layout of either out parameter.
         const int Pad = 256;
+        /// <summary>
+        /// The least wait between pointing a slot and reading it while the TV
+        /// reports low input lag. A 2023 S90C showing a PS5 (which turns Game
+        /// Mode on) returned stale blocks at the 20 ms it reports and steady ones
+        /// at 35 ms (exzos28/tizen-os-ambilight pull request 33). On a
+        /// sampler-only TV with a PS5, Overscan's lights flickered only with
+        /// Game Mode on.
+        /// </summary>
+        internal const int LowInputLagSettleMs = 35;
 
         private readonly PositionFunc _position;
         private readonly PixelFunc _pixel;
@@ -59,6 +74,10 @@ namespace HueSyncProbe
         internal int FullHeight { get; }
         internal int DelayMs { get; }
         internal string Description { get; }
+        /// <summary>The fourth value of the last successful reading; 0 until one.</summary>
+        internal int LowInputLag { get; private set; }
+        /// <summary>How long to wait between pointing a slot and reading it.</summary>
+        internal int SettleMs { get { return LowInputLag != 0 ? Math.Max(DelayMs, LowInputLagSettleMs) : DelayMs; } }
 
         private ColourSampler(string prefix, PositionFunc position, PixelFunc pixel, int slots, int blockWidth,
             int blockHeight, int delay, int fullWidth, int fullHeight, string description)
@@ -177,7 +196,10 @@ namespace HueSyncProbe
             return _position(slot, x, y);
         }
 
-        /// <summary>Reads one slot as 8-bit RGB. The interface reports 10-bit means.</summary>
+        /// <summary>
+        /// Reads one slot as 8-bit RGB. The interface reports 10-bit means.
+        /// A successful read also updates <see cref="LowInputLag"/>.
+        /// </summary>
         internal int Get(int slot, out int r, out int g, out int b)
         {
             if (!_getMarked) { _getMarked = true; if (!_proven) Mark(_prefix + PixelName); }
@@ -186,6 +208,7 @@ namespace HueSyncProbe
             r = Clamp(Marshal.ReadInt32(_buffer, 0)) >> 2;
             g = Clamp(Marshal.ReadInt32(_buffer, 4)) >> 2;
             b = Clamp(Marshal.ReadInt32(_buffer, 8)) >> 2;
+            if (ret == 0) LowInputLag = Marshal.ReadInt32(_buffer, 12);
             return ret;
         }
 

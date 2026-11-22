@@ -37,6 +37,8 @@ namespace TizenHueSync.Core.Tests
             public readonly List<int> PointsX = new List<int>(), PointsY = new List<int>();
             public int Sets;
             public bool Fail, Throw;
+            /// The fourth value of each reading (lowInputLagOnOff); 0 is a TV outside Game Mode.
+            public int LowInputLag;
             public int Position(int slot, int x, int y)
             {
                 if (Throw) throw new InvalidOperationException("stand-in sampler call failed");
@@ -48,6 +50,7 @@ namespace TizenHueSync.Core.Tests
                 // The interface reports 10-bit means. Grey passes gamut mapping unchanged.
                 int value = X[slot] * 1023 / FullWidth;
                 for (int channel = 0; channel < 3; channel++) Marshal.WriteInt32(rgb, channel * 4, value);
+                Marshal.WriteInt32(rgb, 12, LowInputLag);
                 return 0;
             }
         }
@@ -66,7 +69,8 @@ namespace TizenHueSync.Core.Tests
         static T Field<T>(string name) { return (T)Fallback.GetField(name, Any).GetValue(null); }
 
         /// <summary>Puts every static the fallback reads back to a fresh service start.</summary>
-        internal static void Fresh(FakeTv tv, bool samplerPresent = true, int slots = 2, Func<int, int, bool> needsBottom = null)
+        internal static void Fresh(FakeTv tv, bool samplerPresent = true, int slots = 2, Func<int, int, bool> needsBottom = null,
+            int delayMs = 20)
         {
             object sampler = null;
             if (samplerPresent)
@@ -75,7 +79,7 @@ namespace TizenHueSync.Core.Tests
                 Delegate position = Delegate.CreateDelegate(type.GetNestedType("PositionFunc", Any), tv, nameof(FakeTv.Position));
                 Delegate pixel = Delegate.CreateDelegate(type.GetNestedType("PixelFunc", Any), tv, nameof(FakeTv.Pixel));
                 sampler = type.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single().Invoke(new object[]
-                    { "cs_ve", position, pixel, slots, Block, Block, 20, FullWidth, FullHeight, "stand-in" });
+                    { "cs_ve", position, pixel, slots, Block, Block, delayMs, FullWidth, FullHeight, "stand-in" });
             }
             Preference.Remove(Marker);
             Field("_colourSampler", sampler);
@@ -90,6 +94,7 @@ namespace TizenHueSync.Core.Tests
             Field("_needsBottom", needsBottom ?? ((h, v) => true));
             Field("_layoutBottom", true);
             Field("_samplerOnly", false);
+            Field("_lowInputLagLogged", false);
             Fallback.GetMethod("ResetTemporalState", Any).Invoke(null, new object[] { Zones });
         }
 
@@ -285,6 +290,58 @@ namespace TizenHueSync.Core.Tests
 
             Fresh(tv, samplerPresent: false);
             Assert.Equal("Color sampler not in use: none", report());
+        }
+
+        [Fact]
+        public void InGameModeEachReadWaitsLongerThanTheTvReports()
+        {
+            Func<string> report = () => (string)Fallback.GetProperty("SamplerReport", Any).GetValue(null);
+            Func<ColourSampler> sampler = () => Field<ColourSampler>("_colourSampler");
+            int minimum = ColourSampler.LowInputLagSettleMs;
+            var tv = new FakeTv();
+            // Below any Game Mode minimum, so the change shows whatever it is set to.
+            Fresh(tv, delayMs: 10);
+            Assert.Equal(10, sampler().SettleMs);
+
+            tv.LowInputLag = 1;
+            Run on = Follow(tv, stopAfterFrames: 1);
+            Assert.Equal(minimum, sampler().SettleMs);
+            Assert.Equal(1, on.Log.Count(line => line.Contains("low input lag")));
+            Assert.Contains("Sampler: low input lag (Game Mode) reported (1); waiting " + minimum + " ms per read", on.Log);
+            Assert.Equal("Color sampler (copy-protected picture): stand-in; 16 points; Game Mode (low input lag 1), "
+                + "waiting " + minimum + " ms per read", report());
+            // 8 rounds of 2 points before the first frame. The first round's reads are
+            // what report Game Mode, so that round still waits the reported 10 ms;
+            // the other 7 wait at least the minimum.
+            Assert.True(on.Seconds >= 7 * minimum / 1000.0, "seconds=" + on.Seconds);
+
+            tv.LowInputLag = 0;
+            Run off = Follow(tv, stopAfterFrames: 1);
+            Assert.Equal(10, sampler().SettleMs);
+            Assert.Contains("Sampler: low input lag no longer reported; waiting 10 ms per read", off.Log);
+            Assert.Equal("Color sampler (copy-protected picture): stand-in; 16 points", report());
+        }
+
+        [Fact]
+        public void GameModeNeverShortensALongerSettleTheTvReports()
+        {
+            var tv = new FakeTv { LowInputLag = 1 };
+            Fresh(tv, delayMs: 40);
+            Follow(tv, stopAfterFrames: 1);
+            Assert.Equal(40, Field<ColourSampler>("_colourSampler").SettleMs);
+        }
+
+        [Fact]
+        public void AFailedReadLeavesTheGameModeValueAlone()
+        {
+            var tv = new FakeTv { LowInputLag = 1 };
+            Fresh(tv);
+            Follow(tv, stopAfterFrames: 1);
+            tv.Fail = true;
+            tv.LowInputLag = 0;
+            ColourSampler sampler = Field<ColourSampler>("_colourSampler");
+            Assert.NotEqual(0, sampler.Get(0, out _, out _, out _));
+            Assert.Equal(1, sampler.LowInputLag);
         }
 
         [Fact]

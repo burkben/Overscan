@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- With Game Mode on, the color sampler gives each sample point at least 35 ms
+  to settle before reading it, instead of the time the TV reports. Game Mode is
+  read from a fourth value in each sampler reading (`lowInputLagOnOff`).
+  Outside Game Mode nothing changes, and a TV that reports a longer time keeps
+  it. In Game Mode the lights update less often: with 2 slots, about 7 times a
+  second instead of about 12.
+- On a 2023 S90C (TQ55S90CATXXC, Tizen 9, firmware 2220), which uses only the
+  color sampler and reports 20 ms, the lights flickered constantly with a PS5
+  in Game Mode and behaved normally with Game Mode off. With 35 ms they were
+  steady, and at 20 ms the flicker came back. Another project on the same
+  interface had measured stale readings at 20 ms and steady ones at 35 ms on an
+  S90C showing a PS5 ([exzos28/tizen-os-ambilight pull request
+  33](https://github.com/exzos28/tizen-os-ambilight/pull/33)). In Ratchet &
+  Clank: Rift Apart at 120 Hz with VRR off, 20 ms gave no flicker. That fits
+  Game Mode needing about two frames before a reading is ready instead of one:
+  33.3 ms at 60 Hz, 16.7 ms at 120 Hz. 35 ms covers 60 Hz and above, which is
+  everything a PS5 sends.
+- **Technical details → Timings** says when the color sampler sees Game Mode
+  and how long it waits per read.
+
 ## 1.2.5 — Prerelease (smoke-tested; full device checklist pending)
 
 - New **Brightness** setting on the main menu, with five levels: Dim,
