@@ -47,8 +47,13 @@ namespace TizenHueSync.Core
         public PairingStatus Status { get { return _status; } }
         public Task Work { get; private set; } = Task.CompletedTask;
 
+        /// <param name="startOff">
+        /// Start the runtime with sync off even if it is saved on. That isn't
+        /// saved; the next Start or Stop is. Otherwise sync keeps its saved value.
+        /// </param>
         public PairingController(PairingStore store, IHuePairingNetwork network,
-            Action<SyncConfiguration, Action<SyncConfiguration>> start, Func<bool> stop, TimeSpan? buttonWindow = null)
+            Action<SyncConfiguration, Action<SyncConfiguration>> start, Func<bool> stop, TimeSpan? buttonWindow = null,
+            bool startOff = false)
         {
             _store = store; _network = network; _start = start; _stop = stop;
             _buttonWindow = buttonWindow ?? TimeSpan.FromSeconds(30);
@@ -61,10 +66,7 @@ namespace TizenHueSync.Core
             _stage = SavedStage();
             if (_record.Ready)
             {
-                // Sync is off whenever the service starts, at boot or when the menu
-                // opens it, even if it was on when the service last ended. The
-                // saved value is replaced by the next Start or Stop.
-                _record.Configuration.Output.Enabled = false;
+                if (startOff) _record.Configuration.Output.Enabled = false;
                 StartRuntime();
             }
             Publish();

@@ -29,6 +29,7 @@ namespace HueSyncProbe
         private string _apiAddress, _apiForgotten;
         private LaunchRecord _launches;
         private string _guardReset = "";
+        private string _boot;
         private const string UpdateKey = "huesync.update.v1";
         // Whether a newer release is out; see UpdateCheck. Asked only while the menu is open.
         private readonly UpdateCheck _updates = new UpdateCheck(
@@ -41,8 +42,9 @@ namespace HueSyncProbe
             // Before PairingController starts the runtime and its capture thread.
             // The service starts at boot (on-boot in the manifest) or when the menu
             // opens it, so this runs on both.
+            _boot = LaunchRecord.CurrentBoot();
             var outcome = SamplerGuard.Outcome.NothingToClear; string step = null; Exception failure = null;
-            try { outcome = SamplerGuard.ResetOncePerBoot(out step); }
+            try { outcome = SamplerGuard.ResetOncePerBoot(_boot, out step); }
             catch (Exception ex) { failure = ex; }
             _guardReset = SamplerGuard.Describe(outcome, step, failure);
             Log(_guardReset + ".");
@@ -56,8 +58,12 @@ namespace HueSyncProbe
             try
             {
                 stage = "starting on-TV setup";
+                // Sync left on in an earlier boot starts off, so a TV doesn't light
+                // the room on its own at power-on. Sync turned on in this boot stays
+                // on when the service starts again (auto-restart after a crash).
                 _pairing = new PairingController(new PreferenceConfiguration().Store,
-                    new HuePairingNetwork(), StartRuntime, StopRuntime);
+                    new HuePairingNetwork(), StartRuntime, StopRuntime,
+                    startOff: !LaunchRecord.SyncWasActiveIn(_boot));
                 _loadTiming = "Service load " + StartupWatch.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture) + "s";
                 Log("Startup " + _loadTiming);
             }
@@ -123,7 +129,7 @@ namespace HueSyncProbe
             base.OnAppControlReceived(e);
             ReceivedAppControl request = e.ReceivedAppControl;
             try { _launches?.Record(request.Operation, request.Uri, request.CallerApplicationId); }
-            catch (Exception ex) { Log("API: could not record the launch (" + ex.GetType().Name + ")."); }
+            catch (Exception ex) { Log("Could not record the launch (" + ex.GetType().Name + ")."); }
             // Only the bundled panel and API keys it let a device register control
             // the stream. No credential-bearing AppControl messages exist.
             string error = "";
@@ -244,7 +250,12 @@ namespace HueSyncProbe
                 _stop.Token.ThrowIfCancellationRequested();
                 if (_runtime != null) throw new ConfigurationException("The previous sync is still stopping. Try reset again.");
                 _lastStats = "";
-                _runtime = new NativeRuntime(configuration, save, Log);
+                // Each save with sync active notes this boot; see LaunchRecord.SyncWasActiveIn.
+                _runtime = new NativeRuntime(configuration, config =>
+                {
+                    save(config);
+                    if (config.Output.Enabled) LaunchRecord.SyncActiveIn(_boot);
+                }, Log);
             }
         }
 

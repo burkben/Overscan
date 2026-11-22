@@ -1,5 +1,6 @@
 using System.IO;
 using HueSyncProbe;
+using Tizen.Applications;
 using Xunit;
 
 namespace TizenHueSync.Core.Tests
@@ -52,6 +53,25 @@ namespace TizenHueSync.Core.Tests
             }
             finally { File.Delete(path); }
             Assert.Null(LaunchRecord.ReadSystemUptime(path));
+        }
+
+        [Fact]
+        public void SyncOnIsRememberedForItsBootOnly()
+        {
+            Preference.Remove(LaunchRecord.SyncActiveBootKey);
+            try
+            {
+                Assert.False(LaunchRecord.SyncWasActiveIn("boot-a"));
+                LaunchRecord.SyncActiveIn("boot-a");
+                Assert.True(LaunchRecord.SyncWasActiveIn("boot-a"));
+                // The next boot: sync was left on in an earlier one.
+                Assert.False(LaunchRecord.SyncWasActiveIn("boot-b"));
+                // An unknown boot never matches and leaves the noted boot alone.
+                LaunchRecord.SyncActiveIn(null);
+                Assert.False(LaunchRecord.SyncWasActiveIn(null));
+                Assert.Equal("boot-a", Preference.Get<string>(LaunchRecord.SyncActiveBootKey));
+            }
+            finally { Preference.Remove(LaunchRecord.SyncActiveBootKey); }
         }
     }
 }

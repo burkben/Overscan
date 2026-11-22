@@ -75,7 +75,7 @@ static class Program
             pairingStoreType.GetMethod("Save").Invoke(pairingStore, new[] { firstRun });
             Require(pairingSaved != null, "Setup persistence failed.");
             object pairing = Activator.CreateInstance(core.GetType("TizenHueSync.Core.PairingController", true),
-                new[] { pairingStore, Activator.CreateInstance(core.GetType("TizenHueSync.Core.HuePairingNetwork", true)), null, null, null });
+                new[] { pairingStore, Activator.CreateInstance(core.GetType("TizenHueSync.Core.HuePairingNetwork", true)), null, null, null, false });
             object status = pairing.GetType().GetProperty("Status").GetValue(pairing);
             Require((string)status.GetType().GetProperty("Stage").GetValue(status) == "welcome", "First-run setup failed to initialize.");
             Type configuration = core.GetType("TizenHueSync.Core.SyncConfiguration", true);

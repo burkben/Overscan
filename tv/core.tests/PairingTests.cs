@@ -56,7 +56,7 @@ namespace TizenHueSync.Core.Tests
             public Action<SyncConfiguration> SaveRunning;
             public Action StopAction;
             public Harness(TimeSpan? window = null) { Restart(window); }
-            public void Restart(TimeSpan? window = null)
+            public void Restart(TimeSpan? window = null, bool startOff = false)
             {
                 Store = new PairingStore(() => Saved, value =>
                 {
@@ -71,7 +71,7 @@ namespace TizenHueSync.Core.Tests
                     Events.Add("stop"); Stops++; StopAction?.Invoke();
                     if (Running != null) { Running.Output.Enabled = false; try { SaveRunning(Running); } catch { } }
                     return CanStop;
-                }, window);
+                }, window, startOff);
             }
             public async Task Send(string action, string value = null)
             {
@@ -106,16 +106,27 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
-        public async Task SyncLeftOnStartsOffAfterARestart()
+        public async Task SyncLeftOnIsKeptAfterARestart()
+        {
+            var h = new Harness(); await h.Ready();
+            h.Running.Output.Enabled = true; h.SaveRunning(h.Running);
+            // The service ends without stopping sync, as after a crash.
+            h.Restart();
+            Assert.Equal(2, h.Starts);
+            Assert.True(h.Running.Output.Enabled);
+        }
+
+        [Fact]
+        public async Task SyncLeftOnCanStartOff()
         {
             var h = new Harness(); await h.Ready();
             h.Running.Output.Enabled = true; h.Running.Tv.ColourMode = ColourModes.Dominant;
             h.SaveRunning(h.Running);
-            Assert.True(h.Store.Load().Configuration.Output.Enabled);
-            // The service ends without stopping sync, as when the TV loses power.
-            h.Restart();
+            h.Restart(startOff: true);
             Assert.Equal(2, h.Starts);
             Assert.False(h.Running.Output.Enabled);
+            // Not saved until the next Start or Stop.
+            Assert.True(h.Store.Load().Configuration.Output.Enabled);
             // Other settings are kept.
             Assert.Equal(ColourModes.Dominant, h.Running.Tv.ColourMode);
             Assert.True(h.Controller.AllowsControls(h.Controller.Status.Context));
