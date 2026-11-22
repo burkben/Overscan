@@ -49,10 +49,11 @@
   Frames, the 2019 LS03R (Tizen 5.0) and the 2022 LS03B (Tizen 6.5): the
   brightness levels worked, and the bottom-edge change appeared to.
   Choosing a level in the menu changed nothing until the menu closed, which led
-  to the preview described above. The preview and the update notice came after
-  that test and have host tests only. The lift factors were chosen without
-  lamps to look at and may still be tuned. The full device checklist has not
-  been run.
+  to the preview described above. Later that day, with 1.2.5 on the 2019
+  Frame, the update check reached GitHub and the brightness preview worked.
+  Neither has been tried on the 2022 Frame. The lift factors were chosen
+  without lamps to look at and may still be tuned. The full device checklist
+  has not been run.
 
 ## 1.2.4 — Prerelease (not yet installed on the maintainer's TVs)
 
