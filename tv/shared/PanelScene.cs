@@ -119,6 +119,7 @@ namespace TizenHueSync.Panel
             else if (nav.Page == PanelPage.Help) scene.Help(nav, state);
             else if (nav.Page == PanelPage.Response) scene.Response(nav, state);
             else if (nav.Page == PanelPage.Brightness) scene.Brightness(nav, state);
+            else if (nav.Page == PanelPage.Api) scene.Api(nav, state);
             else if (nav.Page == PanelPage.Setup || nav.Page == PanelPage.ManualIp || nav.Page == PanelPage.Reset)
                 scene.Setup(nav, state);
             else scene.Details(nav, state);
@@ -247,7 +248,7 @@ namespace TizenHueSync.Panel
             bool focused, bool primary = false, bool enabled = true, string glyph = "", bool busy = false)
         {
             Surface(id, x, y, width, height, primary ? 22 : 18, focused,
-                !enabled ? "disabled" : primary ? "primary" : id == "reset-confirm" ? "danger" : "rest");
+                !enabled ? "disabled" : primary ? "primary" : id == "reset-confirm" || id == "api-forget-confirm" ? "danger" : "rest");
             if (primary && busy && focused)
             {
                 var halo = Elements.FirstOrDefault(element => element.Id == id + "-halo");
@@ -441,10 +442,54 @@ namespace TizenHueSync.Panel
                 T("help-title-" + (i + 1), titles[i], x + 90, y + 12, 438, 38, 21, font: PanelFont.Display, weight: 600);
                 T("help-body-" + (i + 1), bodies[i], x + 90, y + 50, 438, 66, 17, Muted, single: false);
             }
-            Button("technical", "Technical details", 72, 497, 362, 62, nav.HelpFocus == 0);
-            Button("change-bridge", "Change bridge", 459, 497, 362, 62, nav.HelpFocus == 1);
-            Button("response", "Response experiment", 846, 497, 362, 62, nav.HelpFocus == 2);
+            Button("technical", "Technical details", 72, 497, 266, 62, nav.HelpFocus == 0);
+            Button("change-bridge", "Change bridge", 362, 497, 266, 62, nav.HelpFocus == 1);
+            Button("response", "Response experiment", 652, 497, 266, 62, nav.HelpFocus == 2);
+            Button("home-automation", "Home automation", 942, 497, 266, 62, nav.HelpFocus == 3);
             FooterHints("all", "Choose", "Main menu");
+        }
+        private void Api(PanelNavigation nav, PanelViewState state)
+        {
+            PageHeading("Home automation", "Let Home Assistant or another app start and stop sync on this TV.");
+            bool code = state.ApiCode.Length > 0;
+            Surface("api-code-card", 72, 214, 552, 340);
+            T("api-code-label", "PAIRING CODE", 100, 236, 496, 32, 15, Muted, weight: 600);
+            if (code) T("api-code", string.Join(" ", state.ApiCode.ToCharArray()), 100, 282, 496, 96, 64, Accent, PanelFont.Mono, 600);
+            else T("api-code", !state.Reached ? "Waiting for the TV service…" : "Getting a code…", 100, 306, 496, 48, 24, Muted);
+            T("api-code-hint", "Works only while this screen is open, and only once.", 100, 392, 496, 34, 17, Muted);
+            Rect("api-seam", 100, 446, 496, 1, Seam);
+            bool registered = state.ApiRegistered.Length > 0;
+            Dot("api-status-dot", 102, 474, 10, registered ? Daylight : Accent);
+            if (!registered) Motion(PanelMotion.Blink);
+            T("api-status", registered ? "Registered " + Short(state.ApiRegistered, 40) : "Waiting for a device…", 124, 462, 472, 36, 19,
+                weight: registered ? 600 : 500);
+            T("api-clients", state.ApiClients == 0 ? "No devices can control sync yet."
+                : state.ApiClients + (state.ApiClients == 1 ? " device can" : " devices can") + " control sync.", 124, 500, 472, 34, 17, Muted);
+
+            Surface("api-steps-card", 656, 214, 552, 340);
+            T("api-steps-title", "On your device", 680, 230, 504, 38, 21, font: PanelFont.Display, weight: 600);
+            string url = "http://" + (state.ApiAddress.Length > 0 ? state.ApiAddress : "<this TV>") + ":" + state.ApiPort;
+            T("api-step-1", "1. Send the code and a name to", 680, 278, 504, 30, 17, Muted);
+            T("api-register", "POST " + url + "/register", 680, 308, 504, 30, 16, Ink, PanelFont.Mono);
+            T("api-register-body", "{\"code\": \"…\", \"name\": \"Home Assistant\"}", 680, 338, 504, 30, 16, Ink, PanelFont.Mono);
+            T("api-step-2", "2. Keep the username and API key it returns.", 680, 384, 504, 30, 17, Muted);
+            T("api-step-3", "3. Start or stop sync with Digest authentication:", 680, 430, 504, 30, 17, Muted);
+            T("api-control", "POST /start · POST /stop", 680, 460, 504, 30, 16, Ink, PanelFont.Mono);
+            T("api-auth", "user = name, password = API key", 680, 490, 504, 30, 16, Ink, PanelFont.Mono);
+            bool canForget = state.Reached && state.ApiClients > 0;
+            if (nav.ApiForgetConfirm)
+            {
+                T("api-forget-question", "Forget " + (state.ApiClients == 1 ? "the registered device" : "all " + state.ApiClients + " devices")
+                    + "? Each must register again.", 72, 574, 640, 40, 19, weight: 600);
+                Button("api-forget-cancel", "Keep devices", 760, 568, 210, 52, nav.ApiForgetFocus == 0);
+                Button("api-forget-confirm", "Forget all", 998, 568, 210, 52, nav.ApiForgetFocus == 1);
+                FooterHints("horizontal", "Confirm", "Cancel");
+            }
+            else
+            {
+                Button("api-forget", "Forget devices", 72, 568, 266, 52, canForget, enabled: canForget);
+                FooterHints("", canForget ? "Forget devices" : "", "Help & details", "GET /status needs no key");
+            }
         }
         private void Details(PanelNavigation nav, PanelViewState state)
         {

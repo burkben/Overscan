@@ -53,6 +53,20 @@ namespace TizenHueSync.Panel
             Optional(add, "update_version", updateVersion);
         }
 
+        /// <summary>
+        /// Home automation. The code is present only while the menu's page holds
+        /// it open; the address is this TV's, for the registration URL.
+        /// </summary>
+        public static void WriteApi(Action<string, string> add, string code, string address, int port,
+            string lastRegistered, int clients)
+        {
+            Optional(add, "api_code", code);
+            Optional(add, "api_address", address);
+            add("api_port", port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Optional(add, "api_registered", lastRegistered);
+            add("api_clients", clients.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         private static void Optional(Action<string, string> add, string key, string value)
         {
             // Tizen 5 ExtraDataCollection.Add throws ArgumentNullException for

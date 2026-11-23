@@ -95,6 +95,7 @@ namespace TizenHueSync.Core.Tests
             Field("_layoutBottom", true);
             Field("_samplerOnly", false);
             Field("_lowInputLagLogged", false);
+            Field("_menuOpened", false);
             Fallback.GetMethod("ResetTemporalState", Any).Invoke(null, new object[] { Zones });
         }
 
@@ -158,6 +159,29 @@ namespace TizenHueSync.Core.Tests
                 run.Returned = true;
             }
             return run;
+        }
+
+        [Fact]
+        public void TheSamplerWaitsForTheMenuOrSyncBeforeLoading()
+        {
+            var tv = new FakeTv();
+            Fresh(tv);
+            Field("_colourSamplerTried", false);
+            var health = new CaptureHealth();
+            // Started at boot: sync off and no menu yet, so nothing is loaded.
+            Run waiting = SamplerOnly(tv, health, capturing: r => false, milliseconds: 600);
+            Assert.Contains("Sampler: color sampler deferred until the menu opens or sync is on", waiting.Log);
+            Assert.False(Field<bool>("_colourSamplerTried"));
+            Assert.NotEqual(CaptureHealth.Unavailable, health.Status);
+
+            // The menu opens with sync still off. The sampler loads; this host has
+            // none, so capture is reported unavailable before the first Start.
+            Sampler.MenuOpened();
+            Run opened = SamplerOnly(tv, health, capturing: r => false, milliseconds: 5000);
+            Assert.True(opened.Seconds < 4, "seconds=" + opened.Seconds);
+            Assert.True(Field<bool>("_colourSamplerTried"));
+            Assert.Equal(CaptureHealth.Unavailable, health.Status);
+            Field("_menuOpened", false);
         }
 
         [Fact]
