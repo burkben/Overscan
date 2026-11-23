@@ -15,6 +15,22 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void AlternativeCaptureDefaultsOffOnUpgradeAndSurvivesReprovisioning()
+        {
+            var old = JObject.Parse(NativeOracle.Config().Serialize());
+            ((JObject)old["tv"]).Remove("alternative_video_capture");
+            var config = SyncConfiguration.Parse(old.ToString());
+            Assert.False(config.Tv.AlternativeVideoCapture);
+            string saved = null;
+            var store = new ConfigurationStore(() => saved, text => saved = text);
+            config = store.Load(Seed(config, Guid.NewGuid()));
+            config.Tv.AlternativeVideoCapture = true;
+            store.Save(config);
+            Assert.True(store.Load().Tv.AlternativeVideoCapture);
+            Assert.True(store.Load(Seed(NativeOracle.Config(), Guid.NewGuid())).Tv.AlternativeVideoCapture);
+        }
+
+        [Fact]
         public void ImportsOnceAndPreservesPowerAndPinAcrossOrdinaryUpdates()
         {
             string saved = null;

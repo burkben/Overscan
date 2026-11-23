@@ -61,7 +61,8 @@ namespace HueSyncProbe
 #endif
                             () => Sync.Control.Enabled && Sync.State != "error",
                             () => Sync.Control.ColourMode == ColourModes.Dominant, CaptureHealth,
-                            Sync.NeedsBottomZones);
+                            Sync.NeedsBottomZones, () => Sync.Control.HoldUntil > MonotonicClock.Instance.Now,
+                            () => Sync.AlternativeVideoCapture);
                     }
                     catch (Exception ex)
                     {

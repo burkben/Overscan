@@ -73,6 +73,7 @@ namespace HueSyncProbe
         internal int FullWidth { get; }
         internal int FullHeight { get; }
         internal int DelayMs { get; }
+        internal string SourceLabel { get; private set; } = "edge colour sampler";
         internal string Description { get; }
         /// <summary>The fourth value of the last successful reading; 0 until one.</summary>
         internal int LowInputLag { get; private set; }
@@ -184,7 +185,8 @@ namespace HueSyncProbe
                 return new ColourSampler(prefix,
                     (PositionFunc)Marshal.GetDelegateForFunctionPointer(position, typeof(PositionFunc)),
                     (PixelFunc)Marshal.GetDelegateForFunctionPointer(pixel, typeof(PixelFunc)),
-                    slots, blockWidth, blockHeight, delay, fullWidth, fullHeight, description);
+                    slots, blockWidth, blockHeight, delay, fullWidth, fullHeight, description)
+                    { SourceLabel = "edge colour sampler (" + Path.GetFileName(used) + ")" };
             }
             finally { Marshal.FreeHGlobal(buffer); }
         }

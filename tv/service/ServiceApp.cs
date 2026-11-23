@@ -100,6 +100,15 @@ namespace HueSyncProbe
                             }
                             if (request.ExtraData.TryGet("colour_mode", out string mode)) sync?.SetColourMode(mode);
                             if (request.ExtraData.TryGet("response_mode", out string response)) sync?.SetResponseMode(response);
+                            if (request.ExtraData.TryGet("alternative_video_capture", out string video) && sync != null)
+                            {
+                                if (video != "true" && video != "false") throw new ArgumentException();
+                                if (sync.AlternativeVideoCapture != (video == "true"))
+                                {
+                                    sync.SetAlternativeVideoCapture(video == "true");
+                                    _runtime?.CaptureHealth.Reset();
+                                }
+                            }
                             if (request.ExtraData.TryGet("brightness", out string brightness)) sync?.SetBrightness(brightness);
                             // Sent only while the menu's brightness picker is open. A request
                             // without it, including the close request, ends the preview.
@@ -132,11 +141,15 @@ namespace HueSyncProbe
             var sync = runtime?.Sync;
             string effectiveError = error != "" ? error : _startupError != "" ? _startupError : sync?.Error;
             string sampler = Sampler.SamplerReport, edge = Sampler.CaptureEdgeReport;
+            if (sync != null) reply.ExtraData.Add("alternative_video_capture", sync.AlternativeVideoCapture ? "true" : "false");
+            string source = Sampler.SourceReport(sync?.Control.Enabled == true, sync?.Receiving == true,
+                sync != null && sync.Control.HoldUntil > MonotonicClock.Instance.Now);
             PanelProtocol.WriteStatus((key, value) => reply.ExtraData.Add(key, value),
                 sync != null && sync.Control.Enabled, sync != null && sync.Receiving,
                 error != "" || _startupError != "" ? "error" : sync?.State ?? "setup", sync?.AreaName,
                 _lastStats, sync?.SettingsWarning, effectiveError,
-                _loadTiming + (runtime == null ? "" : "; " + runtime.CaptureTiming)
+                source + "\nAlternative video capture: " + (sync?.AlternativeVideoCapture == true ? "on" : "off")
+                    + "\n" + _loadTiming + (runtime == null ? "" : "; " + runtime.CaptureTiming)
                     + (string.IsNullOrEmpty(sync?.StartupReport) ? "" : "\n" + sync.StartupReport)
                     + (edge.Length == 0 ? "" : "\n" + edge)
                     + (sampler.Length == 0 ? "" : "\n" + sampler)

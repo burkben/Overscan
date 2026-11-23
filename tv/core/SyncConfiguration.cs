@@ -122,6 +122,7 @@ namespace TizenHueSync.Core
             get { return _brightness; }
             set { _brightness = BrightnessLevels.IsValid(value) ? value : BrightnessLevels.Default; }
         }
+        [JsonProperty("alternative_video_capture")] public bool AlternativeVideoCapture { get; set; }
         [JsonProperty("area_selected_on_tv")] public bool AreaSelectedOnTv { get; set; }
     }
 
