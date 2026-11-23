@@ -23,10 +23,10 @@ namespace HueSyncProbe
     /// progress: if one ends the service, later starts leave the sampler alone.
     ///
     /// Each reading carries a fourth value after R, G and B, which other
-    /// projects on this interface name lowInputLagOnOff. Nonzero is taken to
-    /// mean the TV's Game Mode (low input lag) picture path; that reading is
-    /// not yet confirmed on a TV. Firmware that leaves the value out leaves
-    /// the padded buffer's zero there.
+    /// projects on this interface name lowInputLagOnOff. Nonzero means the
+    /// TV's Game Mode (low input lag) picture path: a 2023 S90C reports it
+    /// while showing a PS5 in Game Mode. Firmware that leaves the value out
+    /// leaves the padded buffer's zero there.
     /// </summary>
     internal sealed class ColourSampler
     {
