@@ -220,6 +220,7 @@ namespace TizenHueSync.Core
             var fresh = new PairingRecord();
             fresh.Configuration.Tv.ColourMode = _record.Configuration.Tv.ColourMode;
             fresh.Configuration.Tv.Brightness = _record.Configuration.Tv.Brightness;
+            fresh.Configuration.Tv.AlternativeVideoCapture = _record.Configuration.Tv.AlternativeVideoCapture;
             try { _store.Save(fresh); }
             catch
             {

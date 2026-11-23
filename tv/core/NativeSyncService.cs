@@ -131,6 +131,22 @@ namespace TizenHueSync.Core
             }
         }
 
+        public bool AlternativeVideoCapture
+        {
+            get { lock (_gate) return _config.Tv.AlternativeVideoCapture; }
+        }
+
+        public void SetAlternativeVideoCapture(bool enabled)
+        {
+            lock (_gate)
+            {
+                if (_config.Tv.AlternativeVideoCapture == enabled) return;
+                _config.Tv.AlternativeVideoCapture = enabled;
+                try { _save(_config); _settingsWarning = ""; }
+                catch (Exception) { _settingsWarning = "The capture choice could not be saved; a restart may reset it."; }
+            }
+        }
+
         public void SetBrightness(string level)
         {
             // Live change, like the colour mode: the sender reads it per packet.

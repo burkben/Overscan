@@ -37,6 +37,21 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void AlternativeCaptureOnlyChangesOnAnExplicitToggle()
+        {
+            var state = Ready();
+            var nav = Open(state, PanelNavigation.Help);
+            for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Down, state);
+            Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Accept, state).Kind);
+            state.CaptureChoiceAvailable = true;
+            var enable = nav.Handle(PanelKey.Accept, state);
+            Assert.Equal(PanelActionKind.AlternativeCapture, enable.Kind);
+            Assert.Equal("true", enable.Value);
+            state.AlternativeCapture = true;
+            Assert.Equal("false", nav.Handle(PanelKey.Accept, state).Value);
+        }
+
+        [Fact]
         public void BrowsingEveryHomeRowNeverChangesLights()
         {
             var state = Ready();

@@ -6,7 +6,7 @@ namespace TizenHueSync.Panel
     // Shared with laptop tests and the layout preview; no native UI dependency.
     internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness }
     internal enum PanelKey { Up, Down, Left, Right, Accept, Back }
-    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview }
+    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview, AlternativeCapture }
 
     internal sealed class PanelAction
     {
@@ -30,6 +30,7 @@ namespace TizenHueSync.Panel
         public string[] LightColours = new string[0];
         // "", or a newer release's version that Apps2Samsung can install.
         public string UpdateVersion = "";
+        public bool AlternativeCapture = false, CaptureChoiceAvailable = false;
         public bool Sending = false;
         public int DetailTabs { get { return Capture.Length > 0 ? 4 : 3; } }
         public PanelAreaChoice Areas = new PanelAreaChoice();
@@ -167,7 +168,12 @@ namespace TizenHueSync.Panel
             }
             else if (Page == PanelPage.Help)
             {
-                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, 2);
+                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, 3);
+                else if (key == PanelKey.Accept && HelpFocus == 3)
+                {
+                    if (state.CanConfigure && state.CaptureChoiceAvailable)
+                        return new PanelAction(PanelActionKind.AlternativeCapture, state.AlternativeCapture ? "false" : "true");
+                }
                 else if (key == PanelKey.Accept && HelpFocus == 2)
                 {
                     Page = PanelPage.Response;

@@ -153,7 +153,7 @@ namespace TizenHueSync.Core.Tests
                 Action<string, string> log = (kind, message) => run.Log.Add(kind + ": " + message);
                 Func<bool> shouldCapture = () => capturing == null || capturing(run);
                 var clock = Stopwatch.StartNew();
-                Fallback.GetMethod("RunSamplerOnly", Any).Invoke(null, new object[] { publish, log, cancel.Token, shouldCapture, health });
+                Fallback.GetMethod("RunSamplerOnly", Any).Invoke(null, new object[] { publish, log, cancel.Token, shouldCapture, health, null });
                 run.Seconds = clock.Elapsed.TotalSeconds;
                 run.Returned = true;
             }

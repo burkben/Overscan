@@ -151,10 +151,14 @@ namespace HueSyncProbe
                     if (AllPointsValid())
                     {
                         byte[] raw = BuildSampledFrame(packet);
-                        if (token.IsCancellationRequested || !_running) return true;
+                        if (token.IsCancellationRequested || !_running || !shouldCapture()) return true;
                         bool published = publish(hc, vc, packet, null, raw, started / (double)Stopwatch.Frequency,
                             returned / (double)Stopwatch.Frequency, _layoutBottom);
-                        if (published) _protectedFrames++;
+                        if (published)
+                        {
+                            _protectedFrames++;
+                            LastSource = sampler.SourceLabel;
+                        }
                         // The refused full-frame call started the menu's "No picture"
                         // timer; a sampled frame is a picture and clears it.
                         status?.Attempt(true, published, returned / (double)Stopwatch.Frequency);
@@ -181,7 +185,7 @@ namespace HueSyncProbe
         /// menu is told there is no picture, as it is for a refused capture.
         /// </summary>
         static void RunSamplerOnly(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool, bool> publish,
-            Action<string, string> log, CancellationToken token, Func<bool> shouldCapture, CaptureHealth status)
+            Action<string, string> log, CancellationToken token, Func<bool> shouldCapture, CaptureHealth status, Func<bool> selected = null)
         {
             _samplerOnly = true;
             if (!_colourSamplerTried)
@@ -196,10 +200,12 @@ namespace HueSyncProbe
             int hc = Config.HorizontalZones, vc = Config.VerticalZones;
             var packet = new byte[(hc + vc) * 2 * 3];
             ResetTemporalState((hc + vc) * 2);
-            while (_running && !token.IsCancellationRequested)
+            bool Selected() => selected == null || selected();
+            while (_running && !token.IsCancellationRequested && Selected())
             {
                 if (!shouldCapture())
                 {
+                    LastSource = null;
                     status?.Paused();
                     _protectedActive = false;
                     token.WaitHandle.WaitOne(100);
@@ -207,7 +213,7 @@ namespace HueSyncProbe
                 }
                 // FollowProtectedPicture hands back control every RetryFullFrameMs;
                 // with no full-frame path there is nothing to retry, so just go again.
-                if (FollowProtectedPicture(publish, log, token, shouldCapture, hc, vc, packet, status)) continue;
+                if (FollowProtectedPicture(publish, log, token, () => Selected() && shouldCapture(), hc, vc, packet, status)) continue;
                 if (_colourSampler == null) { status?.MarkUnavailable(); return; }
                 // Resting after repeated failed rounds, or the sampler was not ready yet.
                 // A stop during the wait is not a capture fault.
@@ -228,7 +234,7 @@ namespace HueSyncProbe
             {
                 if (!_colourSamplerTried) return "";
                 if (_colourSampler == null) return "Color sampler not in use: " + _colourSamplerStatus;
-                string text = "Color sampler (" + (_samplerOnly ? "no full-frame capture" : "copy-protected picture") + "): "
+                string text = "Color sampler (" + (_samplerOnly ? "no full-frame capture" : _usingAlternative ? "alternative video fallback" : "copy-protected picture") + "): "
                     + _colourSamplerStatus;
                 if (_pointX != null) text += "; " + _layoutPoints + " points" + (_layoutBottom ? "" : ", bottom edge not read");
                 ColourSampler sampler = _colourSampler;
