@@ -13,10 +13,12 @@ namespace TizenHueSync.Core
         [JsonProperty("name")] public string Name { get; }
         [JsonProperty("lights", NullValueHandling = NullValueHandling.Ignore)] public int? Lights { get; }
         [JsonProperty("layout", NullValueHandling = NullValueHandling.Ignore)] public double[][] Layout { get; }
+        [JsonProperty("calibration", NullValueHandling = NullValueHandling.Ignore)] public StripCalibration Calibration { get; }
         [JsonConstructor]
-        public EntertainmentArea(string id, string name, int? lights = null, double[][] layout = null)
+        public EntertainmentArea(string id, string name, int? lights = null, double[][] layout = null, StripCalibration calibration = null)
         {
             Id = id; Name = name;
+            Calibration = calibration;
             if (lights >= 0 && lights <= HueStreamEncoder.MaxChannels) Lights = lights;
             if (layout != null && layout.Length > 0 && layout.Length <= HueStreamEncoder.MaxChannels
                 && layout.All(p => p != null && p.Length == 2 && p.All(SyncConfiguration.Finite)))
@@ -40,7 +42,8 @@ namespace TizenHueSync.Core
                 if (name.Length > 64) name = name.Substring(0, 64);
                 ids.Add(id);
                 result.Add(new EntertainmentArea(id, name, (area["light_services"] as JArray)?.Count,
-                    channels.OrderBy(c => c.ChannelId).Select(c => new[] { c.X, c.Y }).ToArray()));
+                    channels.OrderBy(c => c.ChannelId).Select(c => new[] { c.X, c.Y }).ToArray(),
+                    StripCalibration.FromChannels(id, channels)));
             }
             result.Sort((a, b) =>
             {

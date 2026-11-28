@@ -59,7 +59,7 @@ namespace HueSyncProbe
 #else
                         }, (kind, message) => log(kind + ": " + message), _stop.Token,
 #endif
-                            () => Sync.Control.Enabled && Sync.State != "error",
+                            () => Sync.Control.Enabled && !Sync.CalibrationActive && Sync.State != "error",
                             () => Sync.Control.ColourMode == ColourModes.Dominant, CaptureHealth,
                             Sync.NeedsBottomZones);
                     }
@@ -80,7 +80,7 @@ namespace HueSyncProbe
             lock (_stopGate)
             {
                 if (persistOff) Sync.SetEnabled(false);
-                _stop.Cancel(); _frames.Wake(); Sampler.Stop();
+                _stop.Cancel(); Sync.PreviewCalibration(false); _frames.Wake(); Sampler.Stop();
                 bool senderStopped = _sender.Join(11000);
                 bool captureStopped = _capture.Join(1000);
                 // Never dispose a mailbox beneath a still-blocked native call.

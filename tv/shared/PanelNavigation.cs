@@ -4,9 +4,9 @@ using TizenHueSync.Core;
 namespace TizenHueSync.Panel
 {
     // Shared with laptop tests and the layout preview; no native UI dependency.
-    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness }
+    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness, Calibration }
     internal enum PanelKey { Up, Down, Left, Right, Accept, Back }
-    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview }
+    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview, CalibrationSave }
 
     internal sealed class PanelAction
     {
@@ -36,6 +36,7 @@ namespace TizenHueSync.Panel
         public PanelColourChoice Colours = new PanelColourChoice();
         public PanelResponseChoice Response = new PanelResponseChoice();
         public PanelBrightnessChoice Brightness = new PanelBrightnessChoice();
+        public PanelCalibration Calibration = new PanelCalibration();
         public PanelSetup Setup = new PanelSetup();
         public bool CanConfigure { get { return Reached && ServiceState != "error" && Setup.Ready; } }
         public bool CanStart { get { return CanConfigure && !Starting && !PowerPending && !CaptureUnavailable && !string.IsNullOrEmpty(Areas.Selected); } }
@@ -48,7 +49,7 @@ namespace TizenHueSync.Panel
         public int HomeFocus { get; private set; }
         // Identities, not positions: HomeItems gives the order. Brightness was
         // added after the others and sits between Color and Help.
-        public const int Start = 0, Room = 1, Colour = 2, Help = 3, Stop = 4, Retry = 5, Brightness = 6;
+        public const int Start = 0, Room = 1, Colour = 2, Help = 3, Stop = 4, Retry = 5, Brightness = 6, Calibration = 7;
         public int ColourFocus { get; private set; }
         public int BrightnessFocus { get; private set; }
         /// <summary>Dimmest first, left to right: RIGHT is brighter.</summary>
@@ -71,6 +72,7 @@ namespace TizenHueSync.Panel
             UpdateSetup(state);
             if (Page == PanelPage.Setup || Page == PanelPage.ManualIp || Page == PanelPage.Reset)
                 return HandleSetup(key, state);
+            if (Page == PanelPage.Calibration) return HandleCalibration(key, state);
             if (key == PanelKey.Back)
             {
                 if (Page == PanelPage.Home) return new PanelAction(PanelActionKind.Close);
@@ -116,6 +118,12 @@ namespace TizenHueSync.Panel
                     BrightnessFocus = Math.Max(0, Array.IndexOf(BrightnessChoices, state.Brightness.Selected));
                 }
                 else if (HomeFocus == Help && key == PanelKey.Accept) { Page = PanelPage.Help; HelpFocus = 0; }
+                else if (HomeFocus == Calibration && key == PanelKey.Accept && state.CanConfigure && state.Calibration.Available)
+                {
+                    state.Calibration.Begin();
+                    Page = PanelPage.Calibration; CalibrationFocus = 0; CalibrationSection = -1;
+                    return new PanelAction(PanelActionKind.Preview);
+                }
             }
             else if (Page == PanelPage.Areas)
             {
@@ -204,7 +212,7 @@ namespace TizenHueSync.Panel
             var items = new System.Collections.Generic.List<int> { Start };
             if (ShowsStop(state)) items.Add(Stop);
             if (ShowsRetry(state)) items.Add(Retry);
-            items.Add(Room); items.Add(Colour); items.Add(Brightness); items.Add(Help);
+            items.Add(Room); items.Add(Colour); items.Add(Brightness); items.Add(Calibration); items.Add(Help);
             return items.ToArray();
         }
         internal int FocusedHomeItem(PanelViewState state)

@@ -86,7 +86,8 @@ namespace TizenHueSync.Core
 
         public ZoneMap(IReadOnlyList<Channel> channels, int hCount, int vCount,
                        double sigma = DefaultSigma, bool blendInLinear = true,
-                       string fit = FitAbsolute, bool hasBottom = true)
+                       string fit = FitAbsolute, bool hasBottom = true,
+                       StripCalibration calibration = null, string areaId = null)
         {
             if (channels == null || channels.Count == 0)
                 throw new ArgumentException("entertainment area has no channels to map onto");
@@ -100,8 +101,8 @@ namespace TizenHueSync.Core
             HCount = hCount; VCount = vCount; Sigma = sigma; HasBottom = hasBottom;
             BlendInLinear = blendInLinear; Fit = fit;
             Placed = Array.AsReadOnly(channels.ToArray());
-            Channels = Array.AsReadOnly(fit == FitStretch
-                ? StretchToScreen(Placed) : Placed.ToArray());
+            Channels = Array.AsReadOnly(StripCalibration.Apply(fit == FitStretch
+                ? StretchToScreen(Placed) : Placed.ToArray(), areaId, calibration));
             ChannelIds = Array.AsReadOnly(Channels.Select(c => c.ChannelId).ToArray());
             Zones = Array.AsReadOnly(ZonePositions(hCount, vCount));
             Weights = Array.AsReadOnly(Channels.Select(c =>
@@ -133,10 +134,11 @@ namespace TizenHueSync.Core
         /// and back lights, which ignore height, by the top zones, so neither needs
         /// the bottom edge measured.
         /// </summary>
-        public static bool NeedsBottom(IReadOnlyList<Channel> channels, int hCount, int vCount, string fit = FitAbsolute)
+        public static bool NeedsBottom(IReadOnlyList<Channel> channels, int hCount, int vCount, string fit = FitAbsolute,
+            StripCalibration calibration = null, string areaId = null)
         {
             if (channels == null || channels.Count == 0) return true;
-            Channel[] placed = fit == FitStretch ? StretchToScreen(channels) : channels.ToArray();
+            Channel[] placed = StripCalibration.Apply(fit == FitStretch ? StretchToScreen(channels) : channels.ToArray(), areaId, calibration);
             ZonePosition[] zones = ZonePositions(hCount, vCount);
             // Bottom runs right to left: its first and last zones are the corners.
             int firstCorner = hCount + vCount, lastCorner = firstCorner + hCount - 1;

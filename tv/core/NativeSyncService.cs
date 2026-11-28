@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace TizenHueSync.Core
@@ -18,6 +20,8 @@ namespace TizenHueSync.Core
         private readonly Func<string, CancellationToken, string> _discover;
         private readonly object _gate = new object();
         private CancellationTokenSource _session;
+        private bool _sessionCalibration;
+        private double _calibrationUntil;
         private volatile string _state = "waiting";
         private volatile string _error = "";
         private sealed class LightSnapshot
@@ -33,7 +37,7 @@ namespace TizenHueSync.Core
                 lock (_gate)
                 {
                     var snapshot = _lightColours;
-                    return Control.Enabled && State == "streaming" && snapshot != null && snapshot.AreaId == _config.Area.Id
+                    return (Control.Enabled || CalibrationActive) && State == "streaming" && snapshot != null && snapshot.AreaId == _config.Area.Id
                         ? snapshot.Colours : "";
                 }
             }
@@ -48,7 +52,9 @@ namespace TizenHueSync.Core
         private sealed class BottomNeed
         {
             public readonly Channel[] Channels; public readonly int HCount, VCount; public readonly bool Needed;
-            public BottomNeed(Channel[] channels, int h, int v, bool needed) { Channels = channels; HCount = h; VCount = v; Needed = needed; }
+            public readonly StripCalibration Calibration;
+            public BottomNeed(Channel[] channels, int h, int v, bool needed, StripCalibration calibration)
+            { Channels = channels; HCount = h; VCount = v; Needed = needed; Calibration = calibration; }
         }
         private volatile BottomNeed _bottomNeed;
         private int _areaRevision;
@@ -63,6 +69,88 @@ namespace TizenHueSync.Core
         public string AreaId { get { lock (_gate) return _config.Area.Id; } }
         public string AreasJson { get { return _areasJson; } }
         public string AreasError { get { return _areasError; } }
+        public bool CalibrationActive { get { lock (_gate) return _calibrationUntil > _clock.Now; } }
+        public string CalibrationJson
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    StripCalibration seed = CalibrationSeed();
+                    if (seed == null) return "";
+                    StripCalibration saved = _config.Tv.StripCalibration;
+                    return JsonConvert.SerializeObject(SameStrip(saved, seed) ? saved : seed);
+                }
+            }
+        }
+
+        private StripCalibration CalibrationSeed()
+        {
+            return Array.Find(_areas, area => string.Equals(area.Id, _config.Area.Id,
+                StringComparison.OrdinalIgnoreCase))?.Calibration;
+        }
+
+        private static bool SameStrip(StripCalibration left, StripCalibration right)
+        {
+            return left != null && right != null
+                && string.Equals(left.AreaId, right.AreaId, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(left.LightId, right.LightId, StringComparison.OrdinalIgnoreCase)
+                && left.ChannelIds.SequenceEqual(right.ChannelIds);
+        }
+
+        /// <summary>Renews the foreground calibration lease without changing saved sync power.</summary>
+        public void PreviewCalibration(bool active)
+        {
+            CancellationTokenSource cancel = null;
+            lock (_gate)
+            {
+                if (active && CalibrationSeed() == null)
+                    throw new ConfigurationException("This area has no supported gradient strip. Refresh the area list.");
+                bool wasActive = _calibrationUntil > _clock.Now;
+                _calibrationUntil = active ? _clock.Now + 8 : 0;
+                if (wasActive != active || !active && _sessionCalibration)
+                { cancel = _session; _lightColours = null; }
+                else if (active && _sessionCalibration && _session != null && !_session.IsCancellationRequested)
+                    _session.CancelAfter(TimeSpan.FromSeconds(8));
+            }
+            try { cancel?.Cancel(); }
+            catch (ObjectDisposedException) { }
+            _frames.Wake();
+        }
+
+        /// <summary>Saves screen positions for the selected strip through the existing settings store.</summary>
+        public void SaveCalibration(string json)
+        {
+            StripCalibration profile;
+            try
+            {
+                profile = JsonConvert.DeserializeObject<StripCalibration>(json,
+                    new JsonSerializerSettings { MaxDepth = 8, TypeNameHandling = TypeNameHandling.None });
+            }
+            catch (JsonException) { throw new ConfigurationException("The strip calibration is invalid."); }
+            if (profile == null) throw new ConfigurationException("The strip calibration is empty.");
+            profile.Validate();
+            CancellationTokenSource cancel = null;
+            lock (_gate)
+            {
+                if (!SameStrip(profile, CalibrationSeed()))
+                    throw new ConfigurationException("The strip or entertainment area changed. Reopen calibration.");
+                StripCalibration previous = _config.Tv.StripCalibration;
+                _config.Tv.StripCalibration = profile.Clone();
+                try { _save(_config); }
+                catch
+                {
+                    _config.Tv.StripCalibration = previous;
+                    throw new ConfigurationException("Could not save strip calibration. Your previous mapping is unchanged.");
+                }
+                _bottomNeed = null;
+                if (!_sessionCalibration) cancel = _session;
+                _settingsWarning = "";
+            }
+            try { cancel?.Cancel(); }
+            catch (ObjectDisposedException) { }
+            _frames.Wake();
+        }
         public bool Receiving
         {
             get { EdgeFrame frame = _frames.Latest; return frame != null && _clock.Now - frame.CapturedAt <= _config.Output.IdleAfterSeconds; }
@@ -93,14 +181,19 @@ namespace TizenHueSync.Core
         /// </summary>
         public bool NeedsBottomZones(int hCount, int vCount)
         {
-            Channel[] channels = _channels;
-            if (channels == null || channels.Length == 0) return true;
-            BottomNeed cached = _bottomNeed;
-            if (cached != null && cached.Channels == channels && cached.HCount == hCount && cached.VCount == vCount)
-                return cached.Needed;
-            bool needed = ZoneMap.NeedsBottom(channels, hCount, vCount, _config.Output.Fit);
-            _bottomNeed = new BottomNeed(channels, hCount, vCount, needed);
-            return needed;
+            lock (_gate)
+            {
+                Channel[] channels = _channels;
+                if (channels == null || channels.Length == 0) return true;
+                StripCalibration calibration = _config.Tv.StripCalibration;
+                BottomNeed cached = _bottomNeed;
+                if (cached != null && cached.Channels == channels && cached.HCount == hCount
+                    && cached.VCount == vCount && cached.Calibration == calibration) return cached.Needed;
+                bool needed = ZoneMap.NeedsBottom(channels, hCount, vCount, _config.Output.Fit,
+                    calibration, _config.Area.Id);
+                _bottomNeed = new BottomNeed(channels, hCount, vCount, needed, calibration);
+                return needed;
+            }
         }
 
         public void SetResponseMode(string mode)
@@ -236,6 +329,8 @@ namespace TizenHueSync.Core
                     throw new ConfigurationException("Could not save the area choice. The previous area remains selected.");
                 }
                 if (!changed) return;
+                _calibrationUntil = 0;
+                _bottomNeed = null;
                 _lightColours = null;
                 _areaRevision++;
                 _error = "";
@@ -276,22 +371,29 @@ namespace TizenHueSync.Core
                 int areaRevision = Volatile.Read(ref _areaRevision);
                 try
                 {
-                    SetState(Control.Enabled ? "waiting" : "off");
+                    SetState(Control.Enabled || CalibrationActive ? "waiting" : "off");
                     while (!token.IsCancellationRequested
-                        && (!Control.Enabled || !Receiving))
+                        && !CalibrationActive && (!Control.Enabled || !Receiving))
                         _clock.WaitUntil(_clock.Now + 0.25, token, _frames.Changed);
                     token.ThrowIfCancellationRequested();
                     using (var session = CancellationTokenSource.CreateLinkedTokenSource(token))
                     {
                         string areaId;
+                        bool calibrating;
+                        StripCalibration calibration;
                         lock (_gate)
                         {
                             _session = session;
                             areaId = _config.Area.Id;
-                            if (!Control.Enabled) session.Cancel();
+                            calibrating = _calibrationUntil > _clock.Now;
+                            _sessionCalibration = calibrating;
+                            calibration = (calibrating ? CalibrationSeed() : _config.Tv.StripCalibration)?.Clone();
+                            if (calibrating)
+                                session.CancelAfter(TimeSpan.FromSeconds(Math.Max(.001, _calibrationUntil - _clock.Now)));
+                            else if (!Control.Enabled) session.Cancel();
                         }
-                        try { RunSession(session.Token, areaId); attempt = 0; }
-                        finally { lock (_gate) _session = null; }
+                        try { RunSession(session.Token, areaId, calibrating, calibration); attempt = 0; }
+                        finally { lock (_gate) { _session = null; _sessionCalibration = false; } }
                     }
                 }
                 catch (OperationCanceledException) { if (token.IsCancellationRequested) break; }
@@ -321,7 +423,7 @@ namespace TizenHueSync.Core
                         }
                         double deadline = _clock.Now + backoff[Math.Min(attempt++, backoff.Length - 1)];
                         // Incoming video must not defeat reconnect backoff.
-                        while (Control.Enabled && _clock.Now < deadline && areaRevision == Volatile.Read(ref _areaRevision))
+                        while ((Control.Enabled || CalibrationActive) && _clock.Now < deadline && areaRevision == Volatile.Read(ref _areaRevision))
                             _clock.WaitUntil(Math.Min(deadline, _clock.Now + 0.25), token);
                     }
                     catch (OperationCanceledException) { break; }
@@ -331,7 +433,7 @@ namespace TizenHueSync.Core
             SetState("stopped");
         }
 
-        private void RunSession(CancellationToken token, string areaId)
+        private void RunSession(CancellationToken token, string areaId, bool calibrating, StripCalibration calibration)
         {
             token.ThrowIfCancellationRequested();
             SetState("connecting");
@@ -348,11 +450,9 @@ namespace TizenHueSync.Core
                 _channels = null;
                 while (true)
                 {
-                    // Establish pinned HTTPS while the panel is open. Reading
-                    // identity changes no lights. Fetch the area and snapshot
-                    // only after release, so a long panel visit cannot leave
-                    // us with stale membership or restoration state.
-                    WaitForPlayback(token, startup);
+                    // Normal sync snapshots after panel release. Calibration
+                    // snapshots immediately because its foreground page owns the lease.
+                    if (!calibrating) WaitForPlayback(token, startup);
                     startup.Begin("area read");
                     JObject area = bridge.Area(areaId, token);
                     if ((string)area["status"] == "active")
@@ -361,6 +461,8 @@ namespace TizenHueSync.Core
                         if (other is JObject otherArea && (string)otherArea["status"] == "active")
                             throw new BridgeException("Another entertainment area is in use. Turn off sync on the other TV or device.");
                     channels = BridgeClient.ParseChannels(area);
+                    if (calibrating && (calibration == null || !calibration.Matches(areaId, channels)))
+                        throw new BridgeException("The strip changed. Refresh the area list and reopen calibration.");
                     _channels = channels;
                     ids = bridge.LightIdsFor(area, token);
                     startup.Begin("snapshot");
@@ -368,7 +470,7 @@ namespace TizenHueSync.Core
                     token.ThrowIfCancellationRequested();
                     // A panel opened during those reads needs a new snapshot
                     // after it closes, before the first transition write.
-                    if (Control.HoldUntil <= _clock.Now && Receiving) break;
+                    if (calibrating || Control.HoldUntil <= _clock.Now && Receiving) break;
                 }
                 bool modified = false, startAttempted = false;
                 var shutdown = new SessionTiming(_clock, report => _shutdownReport = report, _log, "stop");
@@ -380,9 +482,9 @@ namespace TizenHueSync.Core
                     modified = true;
                     startup.Begin("prepare");
                     bridge.SetTransitionTimeZero(ids, token);
-                    WaitForPlayback(token, startup, requireCapture: false);
+                    if (!calibrating) WaitForPlayback(token, startup, requireCapture: false);
                     token.ThrowIfCancellationRequested();
-                    if (!Receiving) return;
+                    if (!calibrating && !Receiving) return;
                     startAttempted = true;
                     startup.Begin("area start");
                     bridge.SetStreaming(areaId, true, token);
@@ -394,12 +496,18 @@ namespace TizenHueSync.Core
                         {
                             _error = "";
                             startup.Begin("first frame");
-                            new SenderLoop(_clock).Run(transport, _frames, channels, areaId,
-                                _config.Output, Control, token, _log, () =>
+                            Action firstSent = () =>
                                 {
                                     startup.Complete();
                                     SetState("streaming");
-                                }, colours => _lightColours = new LightSnapshot(areaId, colours));
+                                };
+                            Action<string> colours = value => _lightColours = new LightSnapshot(areaId, value);
+                            var sender = new SenderLoop(_clock);
+                            if (calibrating)
+                                sender.RunCalibration(transport, channels, areaId, calibration, token, _log, firstSent, colours);
+                            else
+                                sender.Run(transport, _frames, channels, areaId, _config.Output, Control,
+                                    token, _log, firstSent, colours, calibration);
                         }
                         finally
                         {

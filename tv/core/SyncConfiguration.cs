@@ -56,6 +56,7 @@ namespace TizenHueSync.Core
                 throw new ConfigurationException("tv.colour_mode must be average or dominant.");
             if (!ResponseModes.IsValid(Tv.ResponseMode))
                 throw new ConfigurationException("Choose Current, Direct or Output-clocked response.");
+            Tv.StripCalibration?.Validate();
             bool hasBridge = requirePairing || Bridge.Id != null || Bridge.Ip != null;
             bool hasKeys = requirePairing || Bridge.Username != null || Bridge.ClientKey != null;
             if (hasBridge && !IPAddress.TryParse(Bridge.Ip, out _))
@@ -103,6 +104,8 @@ namespace TizenHueSync.Core
 
     public sealed class TvSettings
     {
+        [JsonProperty("strip_calibration", NullValueHandling = NullValueHandling.Ignore)]
+        public StripCalibration StripCalibration { get; set; }
         [JsonProperty("response_mode")] public string ResponseMode { get; set; } = ResponseModes.Default;
         [JsonProperty("colour_mode")] public string ColourMode { get; set; } = ColourModes.Average;
         private string _brightness = BrightnessLevels.Default;

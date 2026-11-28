@@ -93,7 +93,8 @@ namespace TizenHueSync.Core
 
         public SenderStats Run(IDtlsSession transport, FrameMailbox frames, Channel[] channels,
                                string areaId, OutputSettings output, StreamControl control,
-                               CancellationToken token, Action<string> log = null, Action firstSent = null, Action<string> lightColours = null)
+                               CancellationToken token, Action<string> log = null, Action firstSent = null,
+                               Action<string> lightColours = null, StripCalibration calibration = null)
         {
             var stats = new SenderStats { StartedAt = _clock.Now };
             var encoder = new HueStreamEncoder(areaId, channels.Select(c => c.ChannelId).ToArray());
@@ -184,7 +185,7 @@ namespace TizenHueSync.Core
                         if (map == null || map.HCount != frame.HCount || map.VCount != frame.VCount || map.HasBottom != frame.HasBottom)
                         {
                             map = new ZoneMap(channels, frame.HCount, frame.VCount, output.Sigma, output.BlendInLinear, output.Fit,
-                                frame.HasBottom);
+                                frame.HasBottom, calibration, areaId);
                             dominant = null;
                             response.Reset(); targets = null;
                             log?.Invoke(map.Describe());
@@ -237,14 +238,7 @@ namespace TizenHueSync.Core
                     // records by channel ID to match the area layout; at most 4 Hz.
                     if (lightColours != null && _clock.Now >= nextColours)
                     {
-                        var colours = new string[channels.Length];
-                        int[] order = Enumerable.Range(0, channels.Length).OrderBy(i => channels[i].ChannelId).ToArray();
-                        for (int i = 0; i < order.Length; i++)
-                        {
-                            int at = HueStreamEncoder.HeaderSize + order[i] * HueStreamEncoder.ChannelRecordSize + 1;
-                            colours[i] = lastMessage[at].ToString("X2") + lastMessage[at + 2].ToString("X2") + lastMessage[at + 4].ToString("X2");
-                        }
-                        lightColours(string.Join(",", colours));
+                        lightColours(DescribeColours(channels, lastMessage));
                         nextColours = _clock.Now + .25;
                     }
                     stats.WorstSendMs = Math.Max(stats.WorstSendMs, (_clock.Now - lastSend) * 1000);
@@ -264,6 +258,60 @@ namespace TizenHueSync.Core
             }
             finally { stats.EndedAt = _clock.Now; log?.Invoke(stats.Describe(_clock.Now)); }
             return stats;
+        }
+
+        /// <summary>Sends the strip's fixed reference colours until its foreground lease ends.</summary>
+        public SenderStats RunCalibration(IDtlsSession transport, Channel[] channels, string areaId,
+            StripCalibration calibration, CancellationToken token, Action<string> log = null,
+            Action firstSent = null, Action<string> lightColours = null)
+        {
+            if (calibration == null || !calibration.Matches(areaId, channels))
+                throw new ConfigurationException("The strip calibration does not match this area.");
+            var encoder = new HueStreamEncoder(areaId, channels.Select(channel => channel.ChannelId).ToArray());
+            double[][] colours = channels.Select(channel =>
+            {
+                int index = Array.IndexOf(calibration.ChannelIds, channel.ChannelId);
+                return index < 0 ? new double[3] : StripCalibration.Palette(index);
+            }).ToArray();
+            var stats = new SenderStats { StartedAt = _clock.Now };
+            double lastSend = _clock.Now - .040, lastPoll = _clock.Now;
+            try
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    _clock.WaitUntil(lastSend + .040, token);
+                    token.ThrowIfCancellationRequested();
+                    byte[] message = encoder.Encode(colours);
+                    lastSend = _clock.Now;
+                    transport.Send(message);
+                    stats.Sent++;
+                    stats.WorstSendMs = Math.Max(stats.WorstSendMs, (_clock.Now - lastSend) * 1000);
+                    if (stats.Sent == 1)
+                    {
+                        firstSent?.Invoke();
+                        lightColours?.Invoke(DescribeColours(channels, message));
+                    }
+                    if (_clock.Now - lastPoll >= 1)
+                    {
+                        transport.Poll();
+                        lastPoll = _clock.Now;
+                    }
+                }
+            }
+            finally { stats.EndedAt = _clock.Now; log?.Invoke("Calibration " + stats.Describe(_clock.Now)); }
+            return stats;
+        }
+
+        private static string DescribeColours(Channel[] channels, byte[] message)
+        {
+            var colours = new string[channels.Length];
+            int[] order = Enumerable.Range(0, channels.Length).OrderBy(i => channels[i].ChannelId).ToArray();
+            for (int i = 0; i < order.Length; i++)
+            {
+                int at = HueStreamEncoder.HeaderSize + order[i] * HueStreamEncoder.ChannelRecordSize + 1;
+                colours[i] = message[at].ToString("X2") + message[at + 2].ToString("X2") + message[at + 4].ToString("X2");
+            }
+            return string.Join(",", colours);
         }
 
         /// <summary>

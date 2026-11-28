@@ -112,6 +112,11 @@ namespace TizenHueSync.Panel
         {
             nav.UpdateSetup(state);
             var scene = new PanelScene();
+            if (nav.Page == PanelPage.Calibration)
+            {
+                scene.Calibration(nav, state);
+                return scene;
+            }
             scene.Shell(nav, state);
             if (nav.Page == PanelPage.Home) scene.Home(nav, state);
             else if (nav.Page == PanelPage.Areas) scene.Areas(nav, state);
@@ -219,9 +224,10 @@ namespace TizenHueSync.Panel
                 BrightnessHint(level), TileY + 2 * TilePitch, focus == PanelNavigation.Brightness);
             BrightnessMeter("brightness-meter", level, 1023, TileY + 2 * TilePitch + 26);
             int chipY = TileY + 3 * TilePitch;
-            Surface("experiment", 682, chipY, 116, 28, 8);
-            T("experiment-label", "EXPERIMENT", 692, chipY, 100, 28, 12, Accent, weight: 600);
-            T("response-badge", "Response · " + ResponseModes.Label(state.Response.Selected) + (state.Response.Pending ? " · Saving…" : ""), 810, chipY - 2, 398, 34, 16, Muted);
+            Button("calibration", state.Calibration.Saved ? "Strip alignment saved" : "Strip calibration", 676, chipY, 306, 44,
+                focus == PanelNavigation.Calibration, enabled: state.CanConfigure && state.Calibration.Available);
+            T("response-badge", ResponseModes.Label(state.Response.Selected) + (state.Response.Pending ? " · Saving…" : " response"),
+                998, chipY + 4, 210, 34, 15, Muted, right: true);
             FooterHints("vertical", "Choose", state.Enabled ? "TV · keeps syncing" : "TV");
             Surface("help", 1014, 638, 194, 44, 22, focus == PanelNavigation.Help);
             Glyph("help-icon", "home-syncoff", 9, 1030, 650, 20, 20);

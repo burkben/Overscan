@@ -445,12 +445,12 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
-        public void HomeOffersBrightnessBetweenColorAndHelpWithoutRenumberingTheOthers()
+        public void HomeOffersBrightnessBeforeCalibrationAndHelpWithoutRenumberingTheOthers()
         {
             Assert.Equal(new[] { 0, 1, 2, 3, 4, 5 }, new[] { PanelNavigation.Start, PanelNavigation.Room, PanelNavigation.Colour,
                 PanelNavigation.Help, PanelNavigation.Stop, PanelNavigation.Retry });
             var state = Ready(); state.Enabled = false; state.ServiceState = "off";
-            Assert.Equal(new[] { PanelNavigation.Start, PanelNavigation.Room, PanelNavigation.Colour, PanelNavigation.Brightness, PanelNavigation.Help },
+            Assert.Equal(new[] { PanelNavigation.Start, PanelNavigation.Room, PanelNavigation.Colour, PanelNavigation.Brightness, PanelNavigation.Calibration, PanelNavigation.Help },
                 new PanelNavigation().HomeItems(state));
         }
 
@@ -517,7 +517,7 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
-        public void HomeStacksThreeTilesAndTheExperimentChipBetweenHeaderAndFooter()
+        public void HomeStacksThreeTilesAndCalibrationBetweenHeaderAndFooter()
         {
             foreach (bool enabled in new[] { false, true })
             {
@@ -531,9 +531,12 @@ namespace TizenHueSync.Core.Tests
                     Assert.All(tiles, t => { Assert.Equal(676, t.X); Assert.Equal(532, t.Width); Assert.Equal(136, t.Height); });
                     Assert.True(tiles[0].Y >= 96);                                             // clear of the header
                     for (int i = 1; i < tiles.Length; i++) Assert.Equal(18, tiles[i].Y - (tiles[i - 1].Y + 136));
-                    var chip = scene.Elements.Single(e => e.Id == "experiment-border");
-                    Assert.Equal(18, chip.Y - (tiles[2].Y + 136));
-                    Assert.True(chip.Y + chip.Height < scene.Elements.Single(e => e.Id == "footer-line").Y);
+                    var calibration = scene.Elements.Single(e => e.Id == "calibration-border");
+                    Assert.Equal(18, calibration.Y - (tiles[2].Y + 136));
+                    Assert.True(calibration.Y + calibration.Height < scene.Elements.Single(e => e.Id == "footer-line").Y);
+                    var response = scene.Elements.Single(e => e.Id == "response-badge");
+                    Assert.True(response.X >= calibration.X + calibration.Width);
+                    Assert.True(response.Y + response.Height < scene.Elements.Single(e => e.Id == "footer-line").Y);
                     // Each tile keeps its text and flourish inside its own surface.
                     foreach (var tile in tiles)
                     {
