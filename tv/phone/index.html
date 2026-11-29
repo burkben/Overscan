@@ -82,7 +82,7 @@
       <h1 id="page-title">Pair your phone</h1>
     </header>
     <section class="pairing" id="pairing">
-      <p>On your TV, open Overscan → Help &amp; details → Home automation. Leave the six-character code on screen while you pair.</p>
+      <p>On your TV, open Overscan and choose <strong>Phone control</strong>. Leave the six-character code on screen while you pair.</p>
       <form id="pair-form">
         <label for="pair-code">Code shown on the TV</label>
         <input id="pair-code" name="code" maxlength="6" minlength="6" pattern="[A-Za-z0-9]{6}" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required>
@@ -93,6 +93,7 @@
       <p class="message" id="pair-message" role="status" aria-live="polite"></p>
     </section>
     <div id="controls" hidden>
+    <p class="hint" id="paired-hint" role="status" hidden>Paired. Press <strong>OK</strong> on <strong>Back to TV</strong> to keep watching.</p>
     <p class="connection" id="connection" data-on="false"><span class="dot" aria-hidden="true"></span><span id="status">Connecting to your TV…</span></p>
     <button class="power" id="power" type="button" aria-pressed="false" disabled>Start sync</button>
     <p class="message" id="message" role="status" aria-live="polite" aria-atomic="true">Getting your sync settings…</p>

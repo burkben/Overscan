@@ -15,6 +15,7 @@
       const auth = new OverscanAuth.Client();
       const pairing = document.getElementById('pairing');
       const controls = document.getElementById('controls');
+      const pairedHint = document.getElementById('paired-hint');
       const pairForm = document.getElementById('pair-form');
       const pairCode = document.getElementById('pair-code');
       const pairName = document.getElementById('pair-name');
@@ -35,7 +36,8 @@
       let draftIntensity = null;
       let queuedIntensity = null;
 
-      function pairingView(text = '') {
+      function pairingView(text = '', justPaired = false) {
+        pairedHint.hidden = !justPaired;
         pairing.hidden = auth.paired;
         controls.hidden = !auth.paired;
         document.getElementById('page-title').textContent = auth.paired ? 'Your TV lights' : 'Pair your phone';
@@ -165,6 +167,7 @@
         if (!mounted || document.hidden || !auth.paired || active || !change && dragging) return;
         stopPoll();
         const sending = Boolean(change);
+        if (sending) pairedHint.hidden = true;
         const operation = { controller: new AbortController(), timeout: null, sending, change,
           restoreIntensityFocus: sending && document.activeElement === intensity };
         let statusAccepted = false;
@@ -221,8 +224,8 @@
           }
           connection.dataset.on = 'false';
           status.textContent = 'Can’t reach your TV';
-          tell(sending ? 'The change could not be confirmed. Turn on the TV, check your home Wi-Fi, and open Home automation in Overscan, then try again.'
-            : 'Turn on the TV, connect to your home Wi-Fi, and open Home automation in Overscan, then try again.', true);
+          tell(sending ? 'The change could not be confirmed. Check that the TV is on and your phone is on home Wi-Fi, then try again.'
+            : 'Turn on the TV, connect to your home Wi-Fi, then try again.', true);
           retry.hidden = false;
         } finally {
           clearTimeout(operation.timeout);
@@ -308,10 +311,10 @@
         try {
           await auth.pair(code, name, operation.controller.signal);
           pairCode.value = '';
-          pairingView();
+          pairingView('', true);
         } catch (error) {
           pairMessage.textContent = error instanceof OverscanAuth.PhoneAuthError ? error.message
-            : 'Pairing could not be confirmed. Keep Home automation open on the TV and check your Wi-Fi. If the TV says this phone name is taken, choose a different name.';
+            : 'Pairing could not be confirmed. Keep Phone control open on the TV and check your Wi-Fi. If the TV says this phone name is taken, choose a different name.';
         } finally {
           clearTimeout(operation.timeout);
           if (active === operation) active = null;

@@ -8,7 +8,7 @@ so the API answers before anyone opens the menu (see
 starts at boot, sync is off until the menu or `/start` turns it on.
 
 The port is open only while it is in use: while at least one device is
-registered, or while **Help & details → Home automation** is open. On a TV that
+registered, or while the TV’s phone pairing screen is open. On a TV that
 has never registered a device, nothing listens on port 8765 until that page is
 opened, and the port closes again when the page closes. Forgetting all devices
 closes it once the page is left.
@@ -30,8 +30,13 @@ connection without replying.
 
 The same opt-in listener serves a phone page at `http://<tv-address>:8765/`.
 Installing or updating Overscan does not open this port for a TV with no
-registered devices. Open **Help & details → Home automation** on the TV, open
-the address on the phone, and enter the displayed code and a device name.
+registered devices. Choose **Phone control** on the TV’s main menu. On your
+phone, open the displayed address and enter the code. When the TV confirms
+your device name, **Back to TV** is selected. Press **OK** or **Back** once
+to watch again. Your phone can keep controlling sync while you watch.
+
+Before registration, **Back** returns to the menu you came from. The same
+pairing screen also opens from **Help & details → Home automation**.
 The phone stores its device credential in this browser's local storage. Keep
 browser storage enabled; clearing it requires pairing again under a new name,
 or forgetting the registered devices on the TV first. A home-screen shortcut
@@ -109,7 +114,7 @@ contains no credentials or addresses.
 
 ## Register a device
 
-1. On the TV, open Overscan → **Help & details → Home automation**. The page
+1. On the TV, open Overscan → **Phone control**. The page
    shows a six-character code and the TV's address.
 2. While the page is open, send the code and a name for the device:
 
@@ -123,7 +128,7 @@ contains no credentials or addresses.
    {"username":"Home Assistant","api_key":"q3Jx…"}
    ```
 
-3. Keep the `username` and `api_key`. The TV shows **Registered Home Assistant**.
+3. Keep the `username` and `api_key`. The TV confirms that **Home Assistant** is paired.
 
 The code:
 
@@ -148,7 +153,7 @@ Each device gets its own 256-bit key. Keys survive updates and restarts.
 
 ## Forget devices
 
-**Forget devices** on the Home automation page removes every registered device.
+Select **Forget devices** on the pairing screen to remove every registered device.
 Their keys stop working at once, and each device must register again with a new
 code. The button is disabled while no device is registered. OK asks to confirm.
 **Keep devices** is focused first; move RIGHT to **Forget all** and press OK.

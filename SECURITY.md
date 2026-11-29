@@ -15,8 +15,8 @@ network. The app uses Hue's discovery service as a fallback and contacts the
 bridge directly for pairing, room selection and streaming. It does not send
 video frames to an external service or include analytics.
 
-The phone page shares the local API's HTTP port 8765. Opening **Help & details →
-Home automation** on the TV starts the listener and shows a pairing code. The
+The phone page shares the local API's HTTP port 8765. Selecting **Phone control** on the TV’s main menu, or **Home automation** in
+Help & details, starts the listener and shows a pairing code. The
 port stays open while a device is registered or the TV shows the pairing page.
 Use **Forget devices** and leave the page to close the port.
 

@@ -51,7 +51,7 @@ namespace TizenHueSync.Panel
         public int HomeFocus { get; private set; }
         // Identities, not positions: HomeItems gives the order. Brightness was
         // added after the others and sits between Color and Help.
-        public const int Start = 0, Room = 1, Colour = 2, Help = 3, Stop = 4, Retry = 5, Brightness = 6;
+        public const int Start = 0, Room = 1, Colour = 2, Help = 3, Stop = 4, Retry = 5, Brightness = 6, Phone = 7;
         public int ColourFocus { get; private set; }
         public int BrightnessFocus { get; private set; }
         /// <summary>Dimmest first, left to right: RIGHT is brighter.</summary>
@@ -67,6 +67,44 @@ namespace TizenHueSync.Panel
         // Home automation: confirming Forget devices; focus 0 keeps them, 1 forgets.
         public bool ApiForgetConfirm { get; private set; }
         public int ApiForgetFocus { get; private set; }
+        public int ApiFocus { get; private set; }
+        public string ApiRegisteredName { get; private set; } = "";
+        private PanelPage _apiCaller;
+        private string _apiEntryRegistration = "";
+
+        internal void ObserveApiState(PanelViewState state)
+        {
+            if (Page != PanelPage.Api) return;
+            if (state.Reached && state.ApiRegistered.Length == 0)
+            {
+                _apiEntryRegistration = "";
+                if (ApiRegisteredName.Length > 0 || state.ApiClients == 0)
+                {
+                    ApiRegisteredName = "";
+                    ApiFocus = ApiForgetFocus = 0;
+                    ApiForgetConfirm = false;
+                }
+            }
+            if (state.ApiRegistered.Length > 0 && state.ApiRegistered != _apiEntryRegistration
+                && state.ApiRegistered != ApiRegisteredName)
+            {
+                ApiRegisteredName = state.ApiRegistered;
+                ApiFocus = 0;
+                ApiForgetConfirm = false;
+            }
+        }
+        private PanelAction OpenApi(PanelViewState state)
+        {
+            _apiCaller = Page;
+            _apiEntryRegistration = state.ApiRegistered;
+            ApiRegisteredName = "";
+            ApiFocus = ApiForgetFocus = 0;
+            ApiForgetConfirm = false;
+            Page = PanelPage.Api;
+            return new PanelAction(PanelActionKind.ApiPairing, "open");
+        }
+        internal bool ApiFromHome { get { return _apiCaller == PanelPage.Home; } }
+
         internal static readonly string[] Responses = { ResponseModes.Current, ResponseModes.Direct, ResponseModes.OutputClocked, ResponseModes.Fast };
         // Keep an ID, not an index: polling may reorder or replace the area list.
         // null is the explicit Refresh row and never means "select the first area".
@@ -75,17 +113,16 @@ namespace TizenHueSync.Panel
         public PanelAction Handle(PanelKey key, PanelViewState state)
         {
             UpdateSetup(state);
+            ObserveApiState(state);
             if (Page == PanelPage.Setup || Page == PanelPage.ManualIp || Page == PanelPage.Reset)
                 return HandleSetup(key, state);
-            if (Page == PanelPage.Api) { var api = HandleApi(key, state); if (api != null) return api; }
+            if (Page == PanelPage.Api) return HandleApi(key, state);
             if (key == PanelKey.Back)
             {
                 if (Page == PanelPage.Home) return new PanelAction(PanelActionKind.Close);
-                bool api = Page == PanelPage.Api;
                 // Leaving the brightness picker ends its preview at once.
                 bool previewing = Page == PanelPage.Brightness;
-                Page = Page == PanelPage.Details || Page == PanelPage.Response || api ? PanelPage.Help : PanelPage.Home;
-                if (api) return new PanelAction(PanelActionKind.ApiPairing, "close");
+                Page = Page == PanelPage.Details || Page == PanelPage.Response ? PanelPage.Help : PanelPage.Home;
                 if (previewing) return new PanelAction(PanelActionKind.Preview);
                 return new PanelAction(PanelActionKind.None);
             }
@@ -125,6 +162,7 @@ namespace TizenHueSync.Panel
                     Page = PanelPage.Brightness;
                     BrightnessFocus = Array.IndexOf(BrightnessChoices, state.Brightness.Selected);
                 }
+                else if (HomeFocus == Phone && key == PanelKey.Accept) return OpenApi(state);
                 else if (HomeFocus == Help && key == PanelKey.Accept) { Page = PanelPage.Help; HelpFocus = 0; }
             }
             else if (Page == PanelPage.Areas)
@@ -196,9 +234,7 @@ namespace TizenHueSync.Panel
                 if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, 3);
                 else if (key == PanelKey.Accept && HelpFocus == 3)
                 {
-                    Page = PanelPage.Api;
-                    ApiForgetConfirm = false;
-                    return new PanelAction(PanelActionKind.ApiPairing, "open");
+                    return OpenApi(state);
                 }
                 else if (key == PanelKey.Accept && HelpFocus == 2)
                 {
@@ -227,19 +263,25 @@ namespace TizenHueSync.Panel
             return new PanelAction();
         }
 
-        /// <summary>
-        /// The Home automation page's own keys; null leaves BACK to the common
-        /// handling, which closes the page and its code. While confirming, BACK
-        /// only cancels, so the code stays open.
-        /// </summary>
         private PanelAction HandleApi(PanelKey key, PanelViewState state)
         {
             if (!ApiForgetConfirm)
             {
-                if (key == PanelKey.Accept && state.Reached && state.ApiClients > 0) { ApiForgetConfirm = true; ApiForgetFocus = 0; }
-                return key == PanelKey.Back ? null : new PanelAction();
+                if (key == PanelKey.Up || key == PanelKey.Left) ApiFocus = 0;
+                else if (key == PanelKey.Down || key == PanelKey.Right)
+                    ApiFocus = state.Reached && state.ApiClients > 0 ? 1 : 0;
+                else if (key == PanelKey.Back || key == PanelKey.Accept && ApiFocus == 0)
+                {
+                    if (ApiRegisteredName.Length > 0) return new PanelAction(PanelActionKind.Close);
+                    Page = _apiCaller;
+                    return new PanelAction(PanelActionKind.ApiPairing, "close");
+                }
+                else if (key == PanelKey.Accept && state.Reached && state.ApiClients > 0)
+                { ApiForgetConfirm = true; ApiForgetFocus = 0; }
+                return new PanelAction();
             }
-            if (key == PanelKey.Left || key == PanelKey.Right) ApiForgetFocus = Clamp(ApiForgetFocus + (key == PanelKey.Left ? -1 : 1), 1);
+            if (key == PanelKey.Left || key == PanelKey.Right || key == PanelKey.Up || key == PanelKey.Down)
+                ApiForgetFocus = Clamp(ApiForgetFocus + (key == PanelKey.Left || key == PanelKey.Up ? -1 : 1), 1);
             else if (key == PanelKey.Back || key == PanelKey.Accept)
             {
                 bool forget = key == PanelKey.Accept && ApiForgetFocus == 1;
@@ -258,7 +300,7 @@ namespace TizenHueSync.Panel
             var items = new System.Collections.Generic.List<int> { Start };
             if (ShowsStop(state)) items.Add(Stop);
             if (ShowsRetry(state)) items.Add(Retry);
-            items.Add(Room); items.Add(Colour); items.Add(Brightness); items.Add(Help);
+            items.Add(Room); items.Add(Colour); items.Add(Brightness); items.Add(Phone); items.Add(Help);
             return items.ToArray();
         }
         internal int FocusedHomeItem(PanelViewState state)

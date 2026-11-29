@@ -81,7 +81,7 @@
       const next = challenge(response.headers.get('WWW-Authenticate'));
       if (this.digest && !next.stale) {
         this.clear();
-        throw new PhoneAuthError(this.storageMessage || 'This phone is no longer authorized. Open Home automation on the TV and pair again.', 'pairing');
+        throw new PhoneAuthError(this.storageMessage || 'This phone is no longer authorized. Choose Phone control on the TV and pair again.', 'pairing');
       }
       this.digest = next;
       response = await send();
@@ -90,7 +90,7 @@
         this.digest = null;
         if (!rejected.stale) {
           this.clear();
-          throw new PhoneAuthError(this.storageMessage || 'This phone is no longer authorized. Open Home automation on the TV and pair again.', 'pairing');
+          throw new PhoneAuthError(this.storageMessage || 'This phone is no longer authorized. Choose Phone control on the TV and pair again.', 'pairing');
         }
         throw new PhoneAuthError('The TV sign-in challenge expired. Try that change again.', 'protocol');
       }

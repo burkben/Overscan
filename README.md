@@ -33,9 +33,9 @@ and I only tested this with downlights, so I would love feedback and more test r
 - Includes a response setting for comparing how quickly and how smoothly the
   lights follow the picture. Output-clocked is the default.
 - Lets a paired phone start or stop sync, adjust intensity and switch Entertainment
-  areas while you watch. Open **Help & details → Home automation** on the TV,
-  visit the displayed address on your phone and enter the code. You can save
-  the page to your home screen. See [phone controls](docs/api.md#phone-controls).
+  areas while you watch. Choose **Phone control** on the TV’s main menu, visit
+  the address on your phone and enter the code. Press **OK** on **Back to TV**
+  to keep watching. You can save the phone page to your home screen. See [phone controls](docs/api.md#phone-controls).
 - Lets you change bridges or rerun pairing from Help & details.
 
 ## Try it

@@ -111,6 +111,7 @@ namespace TizenHueSync.Panel
         public static PanelScene Create(PanelNavigation nav, PanelViewState state)
         {
             nav.UpdateSetup(state);
+            nav.ObserveApiState(state);
             var scene = new PanelScene();
             scene.Shell(nav, state);
             if (nav.Page == PanelPage.Home) scene.Home(nav, state);
@@ -220,9 +221,9 @@ namespace TizenHueSync.Panel
                 BrightnessHint(level), TileY + 2 * TilePitch, focus == PanelNavigation.Brightness);
             BrightnessMeter("brightness-meter", level, 1023, TileY + 2 * TilePitch + 26);
             int chipY = TileY + 3 * TilePitch;
-            Surface("experiment", 682, chipY, 116, 28, 8);
-            T("experiment-label", "EXPERIMENT", 692, chipY, 100, 28, 12, Accent, weight: 600);
-            T("response-badge", "Response · " + ResponseModes.Label(state.Response.Selected) + (state.Response.Pending ? " · Saving…" : ""), 810, chipY - 2, 398, 34, 16, Muted);
+            Button("phone-control", "Phone control", 682, chipY, 210, 44, focus == PanelNavigation.Phone);
+            T("response-badge", "Response · " + ResponseModes.Label(state.Response.Selected) + (state.Response.Pending ? " · Saving…" : ""),
+                910, chipY + 5, 298, 34, 14, Muted);
             FooterHints("vertical", "Choose", state.Enabled ? "TV · keeps syncing" : "TV");
             Surface("help", 1014, 638, 194, 44, 22, focus == PanelNavigation.Help);
             Glyph("help-icon", "home-syncoff", 9, 1030, 650, 20, 20);
@@ -463,32 +464,54 @@ namespace TizenHueSync.Panel
         }
         private void Api(PanelNavigation nav, PanelViewState state)
         {
-            PageHeading("Home automation", "Control your lights from a phone or connect Home Assistant.");
+            bool registered = nav.ApiRegisteredName.Length > 0;
+            PageHeading(registered ? "Device paired" : nav.ApiFromHome ? "Phone control" : "Home automation",
+                registered ? "Your device stays paired when you return to what you were watching."
+                    : "Keep this screen open while you enter the code on your device.");
             bool code = state.ApiCode.Length > 0;
+            string url = "http://" + (state.ApiAddress.Length > 0 ? state.ApiAddress : "<this TV>") + ":" + state.ApiPort;
             Surface("api-code-card", 72, 214, 552, 340);
-            T("api-code-label", "PAIRING CODE", 100, 236, 496, 32, 15, Muted, weight: 600);
-            if (code) T("api-code", string.Join(" ", state.ApiCode.ToCharArray()), 100, 282, 496, 96, 64, Accent, PanelFont.Mono, 600);
-            else T("api-code", !state.Reached ? "Waiting for the TV service…" : "Getting a code…", 100, 306, 496, 48, 24, Muted);
-            T("api-code-hint", "Works only while this screen is open, and only once.", 100, 392, 496, 34, 17, Muted);
-            Rect("api-seam", 100, 446, 496, 1, Seam);
-            bool registered = state.ApiRegistered.Length > 0;
-            Dot("api-status-dot", 102, 474, 10, registered ? Daylight : Accent);
-            if (!registered) Motion(PanelMotion.Blink);
-            T("api-status", registered ? "Registered " + Short(state.ApiRegistered, 40) : "Waiting for a device…", 124, 462, 472, 36, 19,
-                weight: registered ? 600 : 500);
+            Surface("api-steps-card", 656, 214, 552, 340);
+            if (registered)
+            {
+                Dot("api-status-dot", 100, 246, 14, Daylight);
+                T("api-status-label", "PAIRED DEVICE", 130, 236, 466, 34, 16, Daylight, weight: 600);
+                T("api-status", Short(nav.ApiRegisteredName, 38), 100, 290, 496, 104, 30,
+                    font: PanelFont.Display, weight: 600, single: false);
+                T("api-ready", "Press OK on your remote to keep watching.",
+                    100, 405, 496, 64, 20, Muted, single: false);
+                T("api-steps-title", "Pair another device (optional)", 680, 230, 504, 38, 21, font: PanelFont.Display, weight: 600);
+                T("api-code-label", "PAIRING CODE", 680, 288, 504, 30, 14, Muted, weight: 600);
+                T("api-code", code ? string.Join(" ", state.ApiCode.ToCharArray()) : "Getting a code…",
+                    680, 327, 504, 58, code ? 34 : 22, Accent, PanelFont.Mono, 600);
+                T("api-register", url, 680, 404, 504, 34, 19, Ink, PanelFont.Mono);
+                T("api-code-hint", "This code expires when you leave this screen.",
+                    680, 457, 504, 64, 17, Muted, single: false);
+            }
+            else
+            {
+                T("api-code-label", "PAIRING CODE", 100, 236, 496, 32, 15, Muted, weight: 600);
+                if (code) T("api-code", string.Join(" ", state.ApiCode.ToCharArray()), 100, 282, 496, 96, 64, Accent, PanelFont.Mono, 600);
+                else T("api-code", !state.Reached ? "Waiting for the TV service…" : "Getting a code…", 100, 306, 496, 48, 24, Muted);
+                T("api-code-hint", "Works only while this screen is open, and only once.", 100, 392, 496, 34, 17, Muted);
+                Rect("api-seam", 100, 446, 496, 1, Seam);
+                Dot("api-status-dot", 102, 474, 10, Accent);
+                Motion(PanelMotion.Blink);
+                T("api-status", "Waiting for a device…", 124, 462, 472, 36, 19);
+                T("api-steps-title", "On your device", 680, 230, 504, 38, 21, font: PanelFont.Display, weight: 600);
+                T("api-step-1", "1. On your home Wi-Fi, open this in a browser:", 680, 278, 504, 30, 17, Muted);
+                T("api-register", url, 680, 318, 504, 34, 20, Ink, PanelFont.Mono);
+                T("api-register-body", "2. Enter the code shown here to pair your phone.", 680, 370, 504, 32, 17, Muted);
+                T("api-step-2", "Optional: save the page to your Home Screen.", 680, 414, 504, 32, 17, Muted);
+                if (!nav.ApiFromHome)
+                {
+                    T("api-step-3", "Automations: POST /register with code + name.", 680, 454, 504, 28, 15, Muted);
+                    T("api-control", "Digest: POST /start · POST /stop", 680, 482, 504, 28, 15, Ink, PanelFont.Mono);
+                    T("api-auth", "user = returned username, password = API key", 680, 510, 504, 28, 14, Ink, PanelFont.Mono);
+                }
+            }
             T("api-clients", state.ApiClients == 0 ? "No devices can control sync yet."
                 : state.ApiClients + (state.ApiClients == 1 ? " device can" : " devices can") + " control sync.", 124, 500, 472, 34, 17, Muted);
-
-            Surface("api-steps-card", 656, 214, 552, 340);
-            T("api-steps-title", "On your device", 680, 230, 504, 38, 21, font: PanelFont.Display, weight: 600);
-            string url = "http://" + (state.ApiAddress.Length > 0 ? state.ApiAddress : "<this TV>") + ":" + state.ApiPort;
-            T("api-step-1", "1. On your home Wi-Fi, open this in a browser:", 680, 278, 504, 30, 17, Muted);
-            T("api-register", url, 680, 308, 504, 30, 20, Ink, PanelFont.Mono);
-            T("api-register-body", "2. Enter the code shown here to pair your phone.", 680, 346, 504, 30, 17, Muted);
-            T("api-step-2", "3. Add the page to your phone’s Home Screen.", 680, 384, 504, 30, 17, Muted);
-            T("api-step-3", "For automations: POST /register with code + name.", 680, 430, 504, 30, 16, Muted);
-            T("api-control", "Digest: POST /start · POST /stop", 680, 460, 504, 30, 16, Ink, PanelFont.Mono);
-            T("api-auth", "user = returned username, password = API key", 680, 490, 504, 30, 15, Ink, PanelFont.Mono);
             bool canForget = state.Reached && state.ApiClients > 0;
             if (nav.ApiForgetConfirm)
             {
@@ -500,8 +523,11 @@ namespace TizenHueSync.Panel
             }
             else
             {
-                Button("api-forget", "Forget devices", 72, 568, 266, 52, canForget, enabled: canForget);
-                FooterHints("", canForget ? "Forget devices" : "", "Help & details", "GET /status needs no key");
+                Button("api-back-tv", registered ? "Back to TV" : nav.ApiFromHome ? "Back to menu" : "Back to Help",
+                    72, 566, 532, 52, nav.ApiFocus == 0, true);
+                Button("api-forget", "Forget devices", 942, 566, 266, 52, nav.ApiFocus == 1 && canForget, enabled: canForget);
+                FooterHints("horizontal", "Choose", registered ? "TV" : nav.ApiFromHome ? "Menu" : "Help & details",
+                    nav.ApiFromHome || registered ? "" : "GET /status needs no key");
             }
         }
         private void Details(PanelNavigation nav, PanelViewState state)

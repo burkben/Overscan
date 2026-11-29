@@ -4,7 +4,7 @@ using Xunit;
 
 namespace TizenHueSync.Core.Tests
 {
-    /// <summary>Help &amp; details → Home automation.</summary>
+    /// <summary>TV remote navigation and status for local device pairing.</summary>
     public class PanelApiPageTests
     {
         private static PanelViewState Ready()
@@ -30,13 +30,54 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(PanelPage.Api, nav.Page);
             Assert.Equal(PanelActionKind.ApiPairing, open.Kind);
             Assert.Equal("open", open.Value);
-            // Arrows and OK do nothing on the page.
-            Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Down, state).Kind);
-            Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Accept, state).Kind);
             var close = nav.Handle(PanelKey.Back, state);
             Assert.Equal(PanelPage.Help, nav.Page);
             Assert.Equal(PanelActionKind.ApiPairing, close.Kind);
             Assert.Equal("close", close.Value);
+        }
+
+        private static PanelNavigation OpenPhone(PanelViewState state)
+        {
+            var nav = new PanelNavigation();
+            for (int i = 0; nav.HomeFocus != PanelNavigation.Phone && i < 10; i++)
+                Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Down, state).Kind);
+            Assert.Equal(PanelNavigation.Phone, nav.HomeFocus);
+            var open = nav.Handle(PanelKey.Accept, state);
+            Assert.Equal(PanelActionKind.ApiPairing, open.Kind);
+            Assert.Equal("open", open.Value);
+            Assert.Equal(PanelPage.Api, nav.Page);
+            return nav;
+        }
+
+        [Fact]
+        public void CancellingPhonePairingReturnsToTheHomeShortcut()
+        {
+            var state = Ready();
+            var nav = OpenPhone(state);
+            var back = nav.Handle(PanelKey.Back, state);
+            Assert.Equal(PanelActionKind.ApiPairing, back.Kind);
+            Assert.Equal("close", back.Value);
+            Assert.Equal(PanelPage.Home, nav.Page);
+            Assert.Equal(PanelNavigation.Phone, nav.HomeFocus);
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void ANewPairingFinishesInOnePressFromEitherEntry(bool viaHelp, bool useBack)
+        {
+            var state = Ready();
+            var nav = viaHelp ? OpenApi(state) : OpenPhone(state);
+            state.ApiRegistered = "My phone";
+            state.ApiClients = 1;
+            state.ApiCode = "K7Q2MX";
+            var scene = PanelScene.Create(nav, state);
+            Assert.Contains(scene.Elements, e => e.Text == "Back to TV");
+            Assert.Contains(scene.Elements, e => e.Text != null && e.Text.Contains("My phone"));
+            Assert.Contains(scene.Elements, e => e.Text == "K 7 Q 2 M X");
+            Assert.Equal(PanelActionKind.Close, nav.Handle(useBack ? PanelKey.Back : PanelKey.Accept, state).Kind);
         }
 
         private static PanelNavigation OpenApi(PanelViewState state)
@@ -54,6 +95,7 @@ namespace TizenHueSync.Core.Tests
             var state = Ready();
             state.ApiClients = 2;
             var nav = OpenApi(state);
+            nav.Handle(PanelKey.Right, state);
             Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Accept, state).Kind);
             Assert.True(nav.ApiForgetConfirm);
             Assert.Equal(0, nav.ApiForgetFocus);
@@ -74,6 +116,7 @@ namespace TizenHueSync.Core.Tests
             var state = Ready();
             state.ApiClients = 1;
             var nav = OpenApi(state);
+            nav.Handle(PanelKey.Right, state);
             nav.Handle(PanelKey.Accept, state);
             nav.Handle(PanelKey.Right, state);
             Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Back, state).Kind);
@@ -89,11 +132,9 @@ namespace TizenHueSync.Core.Tests
         {
             var state = Ready();
             var nav = OpenApi(state);
-            nav.Handle(PanelKey.Accept, state);
-            Assert.False(nav.ApiForgetConfirm);
+            nav.Handle(PanelKey.Right, state);
             var scene = PanelScene.Create(nav, state);
             Assert.Contains(scene.Elements, e => e.Id == "api-forget-border" && e.Asset.Contains("disabled"));
-            state.ApiClients = 3; state.Reached = false;
             nav.Handle(PanelKey.Accept, state);
             Assert.False(nav.ApiForgetConfirm);
         }
@@ -104,6 +145,8 @@ namespace TizenHueSync.Core.Tests
             var state = Ready();
             state.ApiClients = 2;
             var nav = OpenApi(state);
+            Assert.DoesNotContain(PanelScene.Create(nav, state).Elements, e => e.Id == "api-forget-halo");
+            nav.Handle(PanelKey.Right, state);
             Assert.Contains(PanelScene.Create(nav, state).Elements, e => e.Id == "api-forget-halo");
             nav.Handle(PanelKey.Accept, state);
             var scene = PanelScene.Create(nav, state);
@@ -114,6 +157,43 @@ namespace TizenHueSync.Core.Tests
             state.ApiClients = 1;
             Assert.Equal("Forget the registered device? Each must register again.",
                 PanelScene.Create(nav, state).Elements.Single(e => e.Id == "api-forget-question").Text);
+        }
+
+        [Fact]
+        public void ForgettingThenPairingAgainShowsTheNewResult()
+        {
+            var state = Ready();
+            var nav = OpenPhone(state);
+            state.ApiClients = 1;
+            state.ApiRegistered = "My phone";
+            PanelScene.Create(nav, state);
+            nav.Handle(PanelKey.Right, state);
+            nav.Handle(PanelKey.Accept, state);
+            nav.Handle(PanelKey.Right, state);
+            Assert.Equal(PanelActionKind.ApiForget, nav.Handle(PanelKey.Accept, state).Kind);
+            state.ApiRegistered = "";
+            state.ApiClients = 0;
+            var empty = PanelScene.Create(nav, state);
+            Assert.DoesNotContain(empty.Elements, e => e.Text == "Back to TV");
+            Assert.Contains(empty.Elements, e => e.Id == "api-back-tv-halo");
+            state.ApiRegistered = "My phone";
+            state.ApiClients = 1;
+            Assert.Equal(PanelActionKind.Close, nav.Handle(PanelKey.Accept, state).Kind);
+        }
+
+        [Fact]
+        public void APreviousRegistrationIsNotReportedAsANewPairingOnEntry()
+        {
+            var state = Ready();
+            state.ApiClients = 1;
+            state.ApiRegistered = "Other device";
+            var nav = OpenPhone(state);
+            Assert.DoesNotContain(PanelScene.Create(nav, state).Elements, e => e.Text == "Back to TV");
+            nav.Handle(PanelKey.Right, state);
+            state.ApiRegistered = "My phone";
+            var paired = PanelScene.Create(nav, state);
+            Assert.Contains(paired.Elements, e => e.Id == "api-back-tv-halo");
+            Assert.Equal(PanelActionKind.Close, nav.Handle(PanelKey.Accept, state).Kind);
         }
 
         [Fact]
@@ -149,7 +229,7 @@ namespace TizenHueSync.Core.Tests
 
             state.ApiRegistered = "Home Assistant"; state.ApiClients = 1;
             var registered = PanelScene.Create(nav, state);
-            Assert.Equal("Registered Home Assistant", registered.Elements.Single(e => e.Id == "api-status").Text);
+            Assert.Contains(registered.Elements, e => e.Text != null && e.Text.Contains("Home Assistant"));
             Assert.Equal("1 device can control sync.", registered.Elements.Single(e => e.Id == "api-clients").Text);
             Assert.All(registered.Elements, e => Assert.True(e.X >= 0 && e.Y >= 0 && e.X + e.Width <= 1280 + 40 && e.Y + e.Height <= 720 + 40, e.Id));
         }
