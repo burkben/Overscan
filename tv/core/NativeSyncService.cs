@@ -47,14 +47,21 @@ namespace TizenHueSync.Core
         private volatile string _shutdownReport = "";
         private volatile string _areasJson = "[]", _areasError = "";
         private EntertainmentArea[] _areas = new EntertainmentArea[0];
-        // The streaming room's channels, null until a session has read them.
-        private volatile Channel[] _channels;
+        // One snapshot binds the session's channels to the profile and area used for capture.
+        private sealed class BottomLayout
+        {
+            public readonly Channel[] Channels;
+            public readonly string AreaId;
+            public readonly StripCalibration Calibration;
+            public BottomLayout(Channel[] channels, string areaId, StripCalibration calibration)
+            { Channels = channels; AreaId = areaId; Calibration = calibration; }
+        }
+        private volatile BottomLayout _bottomLayout;
         private sealed class BottomNeed
         {
-            public readonly Channel[] Channels; public readonly int HCount, VCount; public readonly bool Needed;
-            public readonly StripCalibration Calibration;
-            public BottomNeed(Channel[] channels, int h, int v, bool needed, StripCalibration calibration)
-            { Channels = channels; HCount = h; VCount = v; Needed = needed; Calibration = calibration; }
+            public readonly BottomLayout Layout; public readonly int HCount, VCount; public readonly bool Needed;
+            public BottomNeed(BottomLayout layout, int h, int v, bool needed)
+            { Layout = layout; HCount = h; VCount = v; Needed = needed; }
         }
         private volatile BottomNeed _bottomNeed;
         private int _areaRevision;
@@ -148,7 +155,8 @@ namespace TizenHueSync.Core
                     _config.Tv.StripCalibration = previous;
                     throw new ConfigurationException("Could not save strip calibration. Your previous mapping is unchanged.");
                 }
-                _bottomNeed = null;
+                BottomLayout layout = _bottomLayout;
+                if (layout != null) _bottomLayout = new BottomLayout(layout.Channels, layout.AreaId, _config.Tv.StripCalibration);
                 if (!_sessionCalibration) cancel = _session;
                 _settingsWarning = "";
             }
@@ -186,19 +194,14 @@ namespace TizenHueSync.Core
         /// </summary>
         public bool NeedsBottomZones(int hCount, int vCount)
         {
-            lock (_gate)
-            {
-                Channel[] channels = _channels;
-                if (channels == null || channels.Length == 0) return true;
-                StripCalibration calibration = _config.Tv.StripCalibration;
-                BottomNeed cached = _bottomNeed;
-                if (cached != null && cached.Channels == channels && cached.HCount == hCount
-                    && cached.VCount == vCount && cached.Calibration == calibration) return cached.Needed;
-                bool needed = ZoneMap.NeedsBottom(channels, hCount, vCount, _config.Output.Fit,
-                    calibration, _config.Area.Id);
-                _bottomNeed = new BottomNeed(channels, hCount, vCount, needed, calibration);
-                return needed;
-            }
+            BottomLayout layout = _bottomLayout;
+            if (layout == null) return true;
+            BottomNeed cached = _bottomNeed;
+            if (cached != null && cached.Layout == layout && cached.HCount == hCount && cached.VCount == vCount)
+                return cached.Needed;
+            bool needed = ZoneMap.NeedsBottom(layout.Channels, hCount, vCount, _config.Output.Fit, layout.Calibration, layout.AreaId);
+            _bottomNeed = new BottomNeed(layout, hCount, vCount, needed);
+            return needed;
         }
 
         public void SetResponseMode(string mode)
@@ -336,7 +339,7 @@ namespace TizenHueSync.Core
                 }
                 if (!changed) return;
                 _calibrationUntil = 0;
-                _bottomNeed = null;
+                _bottomLayout = null;
                 _lightColours = null;
                 _areaRevision++;
                 _error = "";
@@ -453,7 +456,7 @@ namespace TizenHueSync.Core
                 IReadOnlyList<string> ids;
                 IReadOnlyList<JObject> previous;
                 // Forget the previous room's lights until this session reads its own.
-                _channels = null;
+                _bottomLayout = null;
                 while (true)
                 {
                     // Normal sync snapshots after panel release. Calibration
@@ -469,7 +472,11 @@ namespace TizenHueSync.Core
                     channels = BridgeClient.ParseChannels(area);
                     if (calibrating && (calibration == null || !calibration.Matches(areaId, channels)))
                         throw new BridgeException("The strip changed. Refresh the area list and reopen calibration.");
-                    _channels = channels;
+                    lock (_gate)
+                    {
+                        if (string.Equals(_config.Area.Id, areaId, StringComparison.OrdinalIgnoreCase))
+                            _bottomLayout = new BottomLayout(channels, areaId, _config.Tv.StripCalibration);
+                    }
                     ids = bridge.LightIdsFor(area, token);
                     startup.Begin("snapshot");
                     previous = bridge.LightStates(ids, token);

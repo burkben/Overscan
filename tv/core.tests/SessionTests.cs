@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using TizenHueSync.Core;
@@ -121,6 +122,50 @@ namespace TizenHueSync.Core.Tests
             sync.SaveCalibration(sync.CalibrationJson);
             sync.SelectArea(second);
             Assert.Equal(saved.Positions, JsonConvert.DeserializeObject<StripCalibration>(sync.CalibrationJson).Positions);
+        }
+
+        [Fact]
+        public void BottomSamplingRemainsResponsiveDuringPersistenceAndUpdatesAfterCalibrationSave()
+        {
+            var clock = new VirtualClock();
+            var config = NativeOracle.Config(); config.Bridge.HttpsPort = 12345;
+            var bridge = new FakeBridge { AvailableAreas = new JArray(CalibrationArea(config.Area.Id)) };
+            using var stop = new CancellationTokenSource();
+            using var frames = new FrameMailbox(); Publish(frames, 0);
+            using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+            bool block = false, persistenceEntered = false, responsive = false, initial = true, moved = false, restored = true;
+            NativeSyncService sync = null;
+            sync = new NativeSyncService(config, frames, _ => { if (block) { entered.Set(); release.Wait(TimeSpan.FromSeconds(5)); } },
+                clock: clock, makeBridge: (_, trust) => bridge, connect: (_, token) =>
+                {
+                    var transport = new RecordingDtls(clock);
+                    transport.AfterSend = () =>
+                    {
+                        initial = sync.NeedsBottomZones(16, 9);
+                        block = true;
+                        Task setting = Task.Run(() => sync.SetBrightness(BrightnessLevels.Brighter));
+                        Task<bool> probe = null;
+                        try
+                        {
+                            persistenceEntered = entered.Wait(TimeSpan.FromSeconds(2));
+                            probe = Task.Run(() => sync.NeedsBottomZones(16, 9));
+                            responsive = probe.Wait(TimeSpan.FromSeconds(1));
+                        }
+                        finally { release.Set(); setting.GetAwaiter().GetResult(); probe?.GetAwaiter().GetResult(); block = false; }
+                        var profile = JsonConvert.DeserializeObject<StripCalibration>(sync.CalibrationJson);
+                        sync.SaveCalibration(JsonConvert.SerializeObject(new StripCalibration(profile.AreaId, profile.LightId,
+                            profile.ChannelIds, new[] { .58, .7 })));
+                        moved = sync.NeedsBottomZones(16, 9);
+                        sync.SaveCalibration(JsonConvert.SerializeObject(profile));
+                        restored = sync.NeedsBottomZones(16, 9);
+                        stop.Cancel();
+                    };
+                    return transport;
+                });
+            sync.RefreshAreas(CancellationToken.None);
+            clock.At(1.5, stop.Cancel); sync.Run(stop.Token);
+            Assert.True(persistenceEntered); Assert.True(responsive);
+            Assert.False(initial); Assert.True(moved); Assert.False(restored);
         }
 
         [Theory]
