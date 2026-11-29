@@ -18,7 +18,6 @@ Save("home-off");
 nav.Handle(PanelKey.Down, state); Save("home-room-focus");
 nav.Handle(PanelKey.Down, state); Save("home-colour-focus");
 nav.Handle(PanelKey.Down, state); Save("home-brightness-focus");
-nav.Handle(PanelKey.Down, state); Save("home-calibration-focus");
 nav.Handle(PanelKey.Down, state); Save("home-help-focus");
 nav = new PanelNavigation();
 state.Enabled = true; state.ServiceState = "streaming";
@@ -198,7 +197,9 @@ state.Areas.ReadStatus(area1, "TV area", "[{\"id\":\"" + area1 + "\",\"name\":\"
 var calibration = new TizenHueSync.Core.StripCalibration(area1, "00000000-0000-0000-0000-000000000010",
     Enumerable.Range(0, 7).ToArray(), new[] { .56, .42, .28, .14, 0, .86, .72 });
 state.Calibration.ReadStatus(Newtonsoft.Json.JsonConvert.SerializeObject(calibration), true, area1);
-Open(PanelNavigation.Calibration); Save("strip-calibration");
+Open(PanelNavigation.Help);
+for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Down, state);
+Save("help-calibration-focus"); nav.Handle(PanelKey.Accept, state); Save("strip-calibration");
 nav.Handle(PanelKey.Right, state); nav.Handle(PanelKey.Down, state);
 nav.Handle(PanelKey.Right, state); Save("strip-calibration-section");
 nav.Handle(PanelKey.Down, state); nav.Handle(PanelKey.Accept, state); Save("strip-calibration-reversed");

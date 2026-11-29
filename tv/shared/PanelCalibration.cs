@@ -82,15 +82,15 @@ namespace TizenHueSync.Panel
         public int CalibrationFocus { get; private set; }
         public int CalibrationSection { get; private set; } = -1;
         public void CalibrationSaved()
-        { if (Page == PanelPage.Calibration) { Page = PanelPage.Home; HomeFocus = Calibration; } }
+        { if (Page == PanelPage.Calibration) { Page = PanelPage.Help; HelpFocus = 3; } }
         public void CalibrationUnavailable()
-        { if (Page == PanelPage.Calibration) { Page = PanelPage.Home; HomeFocus = Calibration; } }
+        { if (Page == PanelPage.Calibration) { Page = PanelPage.Help; HelpFocus = 3; } }
 
         private PanelAction HandleCalibration(PanelKey key, PanelViewState state)
         {
             if (key == PanelKey.Back)
             {
-                state.Calibration.Cancel(); Page = PanelPage.Home;
+                state.Calibration.Cancel(); Page = PanelPage.Help; HelpFocus = 3;
                 return new PanelAction(PanelActionKind.Preview);
             }
             if (state.Calibration.Draft == null) { CalibrationUnavailable(); return new PanelAction(PanelActionKind.Preview); }

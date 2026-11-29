@@ -87,7 +87,7 @@ namespace TizenHueSync.Core.Tests
         public void HomeOrderPlacesRetryAfterStopAndBeforeSettings()
         {
             var state=new PanelViewState { Enabled=true };
-            Assert.Equal(new[] { PanelNavigation.Start,PanelNavigation.Stop,PanelNavigation.Retry,PanelNavigation.Room,PanelNavigation.Colour,PanelNavigation.Brightness,PanelNavigation.Calibration,PanelNavigation.Help },new PanelNavigation().HomeItems(state));
+            Assert.Equal(new[] { PanelNavigation.Start,PanelNavigation.Stop,PanelNavigation.Retry,PanelNavigation.Room,PanelNavigation.Colour,PanelNavigation.Brightness,PanelNavigation.Help },new PanelNavigation().HomeItems(state));
         }
         [Fact]
         public void MotionTimingsMatchTheDesignAndSetupUsesDistinctWaitingAndIdleRipples()

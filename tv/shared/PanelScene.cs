@@ -224,10 +224,9 @@ namespace TizenHueSync.Panel
                 BrightnessHint(level), TileY + 2 * TilePitch, focus == PanelNavigation.Brightness);
             BrightnessMeter("brightness-meter", level, 1023, TileY + 2 * TilePitch + 26);
             int chipY = TileY + 3 * TilePitch;
-            Button("calibration", state.Calibration.Saved ? "Strip alignment saved" : "Strip calibration", 676, chipY, 306, 44,
-                focus == PanelNavigation.Calibration, enabled: state.CanConfigure && state.Calibration.Available);
-            T("response-badge", ResponseModes.Label(state.Response.Selected) + (state.Response.Pending ? " · Saving…" : " response"),
-                998, chipY + 4, 210, 34, 15, Muted, right: true);
+            Surface("experiment", 682, chipY, 116, 28, 8);
+            T("experiment-label", "EXPERIMENT", 692, chipY, 100, 28, 12, Accent, weight: 600);
+            T("response-badge", "Response · " + ResponseModes.Label(state.Response.Selected) + (state.Response.Pending ? " · Saving…" : ""), 810, chipY - 2, 398, 34, 16, Muted);
             FooterHints("vertical", "Choose", state.Enabled ? "TV · keeps syncing" : "TV");
             Surface("help", 1014, 638, 194, 44, 22, focus == PanelNavigation.Help);
             Glyph("help-icon", "home-syncoff", 9, 1030, 650, 20, 20);
@@ -447,9 +446,11 @@ namespace TizenHueSync.Panel
                 T("help-title-" + (i + 1), titles[i], x + 90, y + 12, 438, 38, 21, font: PanelFont.Display, weight: 600);
                 T("help-body-" + (i + 1), bodies[i], x + 90, y + 50, 438, 66, 17, Muted, single: false);
             }
-            Button("technical", "Technical details", 72, 497, 362, 62, nav.HelpFocus == 0);
-            Button("change-bridge", "Change bridge", 459, 497, 362, 62, nav.HelpFocus == 1);
-            Button("response", "Response experiment", 846, 497, 362, 62, nav.HelpFocus == 2);
+            Button("technical", "Technical details", 72, 497, 266, 62, nav.HelpFocus == 0);
+            Button("change-bridge", "Change bridge", 362, 497, 266, 62, nav.HelpFocus == 1);
+            Button("response", "Response experiment", 652, 497, 266, 62, nav.HelpFocus == 2);
+            Button("calibration", state.Calibration.Saved ? "Alignment saved" : "Strip calibration", 942, 497, 266, 62,
+                nav.HelpFocus == 3, enabled: state.CanConfigure && state.Calibration.Available);
             FooterHints("all", "Choose", "Main menu");
         }
         private void Details(PanelNavigation nav, PanelViewState state)

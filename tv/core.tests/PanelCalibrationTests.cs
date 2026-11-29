@@ -25,10 +25,55 @@ namespace TizenHueSync.Core.Tests
         private static PanelNavigation Open(PanelViewState state)
         {
             var nav = new PanelNavigation();
-            for (int i = 0; nav.HomeFocus != PanelNavigation.Calibration && i < 10; i++) nav.Handle(PanelKey.Down, state);
+            for (int i = 0; nav.HomeFocus != PanelNavigation.Help && i < 10; i++) nav.Handle(PanelKey.Down, state);
+            nav.Handle(PanelKey.Accept, state);
+            for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Down, state);
             Assert.Equal(PanelActionKind.Preview, nav.Handle(PanelKey.Accept, state).Kind);
             Assert.Equal(PanelPage.Calibration, nav.Page);
             return nav;
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void CalibrationExitReturnsToItsHelpAction(bool saved)
+        {
+            var state = Ready(); var nav = Open(state);
+            if (saved)
+            {
+                state.Calibration.Save();
+                var request = new Dictionary<string, string>();
+                string sent = state.Calibration.WriteRequest(request.Add, true);
+                Assert.True(state.Calibration.ReadStatus(sent, true, Area, sent));
+                nav.CalibrationSaved();
+            }
+            else nav.CalibrationUnavailable();
+            Assert.Equal(PanelPage.Help, nav.Page);
+            Assert.Equal(3, nav.HelpFocus);
+            Assert.Equal(PanelNavigation.Help, nav.HomeFocus);
+            Assert.Contains(PanelScene.Create(nav, state).Elements, e => e.Id == "calibration-halo");
+            nav.Handle(PanelKey.Back, state);
+            Assert.Equal(PanelPage.Home, nav.Page);
+            Assert.Equal(PanelNavigation.Help, nav.HomeFocus);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void HelpCalibrationRequiresReadyServiceAndSupportedStrip(bool serviceReady)
+        {
+            var state = Ready();
+            if (serviceReady) state.Calibration = new PanelCalibration();
+            else state.Reached = false;
+            var nav = new PanelNavigation();
+            for (int i = 0; nav.HomeFocus != PanelNavigation.Help && i < 10; i++) nav.Handle(PanelKey.Down, state);
+            nav.Handle(PanelKey.Accept, state);
+            for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Down, state);
+            Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Accept, state).Kind);
+            Assert.Equal(PanelPage.Help, nav.Page);
+            Assert.Null(state.Calibration.Draft);
+            Assert.Contains(PanelScene.Create(nav, state).Elements, e => e.Id == "calibration-border"
+                && e.Asset == "surface-18-disabled.png");
         }
 
         [Fact]
@@ -79,7 +124,8 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(PanelActionKind.CalibrationSave, nav.Handle(PanelKey.Accept, state).Kind);
             Assert.True(state.Calibration.Saving);
             Assert.Equal(PanelActionKind.Preview, nav.Handle(PanelKey.Back, state).Kind);
-            Assert.Equal(PanelPage.Home, nav.Page);
+            Assert.Equal(PanelPage.Help, nav.Page);
+            Assert.Equal(3, nav.HelpFocus);
             Assert.Null(state.Calibration.Draft); Assert.False(state.Calibration.Saving);
             var request = new Dictionary<string, string>();
             state.Calibration.WriteRequest(request.Add, nav.Page == PanelPage.Calibration);

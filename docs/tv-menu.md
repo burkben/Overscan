@@ -2,7 +2,7 @@
 
 The 1.2.0 menu uses warm focus lighting, room maps when channel positions are available, held-color swatches, illustrated color/response choices and bundled fonts. Its installer is host-verified; device rendering and animation checks are pending. Layout previews use synthetic data.
 
-Home focus follows **Start → Stop (when shown) → Retry (when shown) → Room → Color → Brightness → Strip calibration → Help**. BACK while sync is enabled says **TV · keeps syncing**. Browsing a picker does not save until OK.
+Home focus follows **Start → Stop (when shown) → Retry (when shown) → Room → Color → Brightness → Help**. BACK while sync is enabled says **TV · keeps syncing**. Browsing a picker does not save until OK.
 
 Under **Help & details → Response experiment**, choose Current, Direct, Output-clocked or **Fast (experimental)**. Output-clocked remains the default for TVs without a saved choice. Fast follows small changes sooner and may show more dark-scene noise; it does not increase source capture FPS. Three cards are visible; moving right reveals the fourth. Existing saved choices survive updates.
 
@@ -18,8 +18,7 @@ choice does not change it until you confirm.
 | Room | Choose and confirm an Entertainment area from the paired bridge. |
 | Color | Choose and confirm Average or experimental Dominant. |
 | Brightness | Choose and confirm how bright the lights follow the picture: Dim, Standard, Bright, Brighter or Brightest. |
-| Strip calibration | Match the screen's colored border to a wrapped gradient strip and save its sample positions. |
-| Help & details | Setup help, installed version and any newer release, Response experiment, Change bridge and Technical details. |
+| Help & details | Setup help, installed version and any newer release, Response experiment, Strip calibration, Change bridge and Technical details. |
 | Retry connection | Retry the TV service connection when it cannot be reached. |
 
 **BACK** cancels an unconfirmed picker. From Technical details it returns to Help;
@@ -49,7 +48,7 @@ UP/DOWN highlights a mode, OK saves it and returns to the main menu, and BACK
 cancels. The main menu shows the active mode. Changing it does not restart the
 bridge session.
 
-**Strip calibration** displays steady identification colors on the strip and a
+**Help & details → Strip calibration** displays steady identification colors on the strip and a
 matching colored border on the screen. Face the TV normally. Move the entire
 pattern with LEFT/RIGHT, reverse its direction when necessary, then select
 individual numbered sections to fine-tune their positions. Match each numbered
@@ -58,15 +57,21 @@ an uncut strip wrapping around the bottom with unequal ends. A section spanning
 a corner still receives one blended color; the marker sets its sample center,
 not a physical LED boundary. The screen and wall colors can differ in shade.
 
-Save stores the positions on this TV; BACK cancels unsaved adjustments. Calibration
-temporarily takes the selected area's lights, even while normal sync is stopped,
-then restores their previous state on exit. Leaving the app or losing its
-foreground heartbeat ends the test. The saved sync on/off choice, brightness,
-color mode and response remain unchanged. Calibration supports one identifiable
-gradient strip with two through seven Entertainment channels in the selected area.
-Its saved positions apply only to that area, strip and exact channel membership;
-other lights keep their ordinary placement. Normal sync applies these positions
-after the room fit and includes bottom sampling when the calibrated strip needs it.
+The starting positions use the room's selected fit. Saving without moving the
+markers keeps the current mapping. After you adjust them, **Save alignment**
+stores the new screen positions on this TV. **BACK** discards the edits. Both
+return to Help & details with Strip calibration focused.
+
+The control becomes available when the TV service finds one identifiable gradient
+strip with two through seven channels in the selected area. While the screen is
+open, calibration can light the strip even when normal sync is stopped. Leaving
+the screen or losing the foreground connection restores the previous light state.
+
+The TV remembers one profile for the matching area, strip and channel set.
+Adjusted sections sample the chosen screen edge, including the bottom, regardless
+of the strip's depth in the Hue room. Other lights keep their usual placement.
+If the TV can't read a saved calibration, it uses the room fit and keeps the
+bridge pairing and other valid settings.
 
 When a newer release is ready, **Update available** appears beside Help &
 details, and Help & details names the version. To update, reinstall Overscan

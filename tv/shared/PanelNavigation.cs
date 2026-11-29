@@ -49,7 +49,7 @@ namespace TizenHueSync.Panel
         public int HomeFocus { get; private set; }
         // Identities, not positions: HomeItems gives the order. Brightness was
         // added after the others and sits between Color and Help.
-        public const int Start = 0, Room = 1, Colour = 2, Help = 3, Stop = 4, Retry = 5, Brightness = 6, Calibration = 7;
+        public const int Start = 0, Room = 1, Colour = 2, Help = 3, Stop = 4, Retry = 5, Brightness = 6;
         public int ColourFocus { get; private set; }
         public int BrightnessFocus { get; private set; }
         /// <summary>Dimmest first, left to right: RIGHT is brighter.</summary>
@@ -118,12 +118,6 @@ namespace TizenHueSync.Panel
                     BrightnessFocus = Math.Max(0, Array.IndexOf(BrightnessChoices, state.Brightness.Selected));
                 }
                 else if (HomeFocus == Help && key == PanelKey.Accept) { Page = PanelPage.Help; HelpFocus = 0; }
-                else if (HomeFocus == Calibration && key == PanelKey.Accept && state.CanConfigure && state.Calibration.Available)
-                {
-                    state.Calibration.Begin();
-                    Page = PanelPage.Calibration; CalibrationFocus = 0; CalibrationSection = -1;
-                    return new PanelAction(PanelActionKind.Preview);
-                }
             }
             else if (Page == PanelPage.Areas)
             {
@@ -175,7 +169,14 @@ namespace TizenHueSync.Panel
             }
             else if (Page == PanelPage.Help)
             {
-                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, 2);
+                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, 3);
+                else if (key == PanelKey.Accept && HelpFocus == 3)
+                {
+                    if (!state.CanConfigure || !state.Calibration.Available) return new PanelAction();
+                    state.Calibration.Begin();
+                    Page = PanelPage.Calibration; CalibrationFocus = 0; CalibrationSection = -1;
+                    return new PanelAction(PanelActionKind.Preview);
+                }
                 else if (key == PanelKey.Accept && HelpFocus == 2)
                 {
                     Page = PanelPage.Response;
@@ -212,7 +213,7 @@ namespace TizenHueSync.Panel
             var items = new System.Collections.Generic.List<int> { Start };
             if (ShowsStop(state)) items.Add(Stop);
             if (ShowsRetry(state)) items.Add(Retry);
-            items.Add(Room); items.Add(Colour); items.Add(Brightness); items.Add(Calibration); items.Add(Help);
+            items.Add(Room); items.Add(Colour); items.Add(Brightness); items.Add(Help);
             return items.ToArray();
         }
         internal int FocusedHomeItem(PanelViewState state)
