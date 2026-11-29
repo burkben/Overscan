@@ -24,7 +24,7 @@ namespace TizenHueSync.Panel
                 profile = JsonConvert.DeserializeObject<StripCalibration>(json,
                     new JsonSerializerSettings { MaxDepth = 8, TypeNameHandling = TypeNameHandling.None });
                 profile?.Validate();
-                if (profile != null && profile.AreaId != areaId) profile = null;
+                if (profile != null && !string.Equals(profile.AreaId, areaId, StringComparison.OrdinalIgnoreCase)) profile = null;
             }
             if (!SameIdentity(Draft ?? _reported, profile)) Cancel();
             _reported = profile;
@@ -37,11 +37,12 @@ namespace TizenHueSync.Panel
 
         private static bool SameIdentity(StripCalibration a, StripCalibration b)
         {
-            return a == null && b == null || a != null && b != null && a.AreaId == b.AreaId
-                && a.LightId == b.LightId && a.ChannelIds.SequenceEqual(b.ChannelIds);
+            return a == null && b == null || a != null && b != null && string.Equals(a.AreaId, b.AreaId, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(a.LightId, b.LightId, StringComparison.OrdinalIgnoreCase) && a.ChannelIds.SequenceEqual(b.ChannelIds);
         }
         private static bool SameProfile(StripCalibration a, StripCalibration b)
-        { return SameIdentity(a, b) && a != null && a.Positions.SequenceEqual(b.Positions); }
+        { return SameIdentity(a, b) && a != null && a.Positions.SequenceEqual(b.Positions)
+                && a.HorizontalZones == b.HorizontalZones && a.VerticalZones == b.VerticalZones; }
 
         public void Begin()
         {
@@ -53,13 +54,14 @@ namespace TizenHueSync.Panel
         {
             if (Draft == null || Saving) return;
             var positions = Draft.Positions.Select((p, i) => section < 0 || section == i ? StripCalibration.Wrap(p + amount) : p).ToArray();
-            Draft = new StripCalibration(Draft.AreaId, Draft.LightId, Draft.ChannelIds, positions);
+            Draft = new StripCalibration(Draft.AreaId, Draft.LightId, Draft.ChannelIds, positions, Draft.HorizontalZones, Draft.VerticalZones);
         }
         public void Reverse()
         {
             if (Draft == null || Saving) return;
             Draft = new StripCalibration(Draft.AreaId, Draft.LightId, Draft.ChannelIds,
-                Draft.Positions.Select(p => StripCalibration.Wrap(2 * Draft.Positions[0] - p)).ToArray());
+                Draft.Positions.Select(p => StripCalibration.Wrap(2 * Draft.Positions[0] - p)).ToArray(),
+                Draft.HorizontalZones, Draft.VerticalZones);
         }
         public void Save()
         {

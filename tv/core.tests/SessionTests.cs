@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using TizenHueSync.Core;
 using Xunit;
@@ -62,6 +63,64 @@ namespace TizenHueSync.Core.Tests
             second["id"] = "00000000-0000-0000-0000-000000000099";
             second["metadata"] = new JObject { ["name"] = "Downstairs" };
             return new JArray(first, second);
+        }
+
+        static JObject CalibrationArea(string id)
+        {
+            var channels = new JArray();
+            for (int i = 0; i < 2; i++) channels.Add(new JObject
+            {
+                ["channel_id"] = i,
+                ["position"] = new JObject { ["x"] = i == 0 ? -.8 : .8, ["y"] = 1, ["z"] = 1 },
+                ["members"] = new JArray(new JObject { ["service"] = new JObject
+                    { ["rid"] = "00000000-0000-0000-0000-000000000077", ["rtype"] = "entertainment" } })
+            });
+            return new JObject { ["id"] = id, ["metadata"] = new JObject { ["name"] = "Test strip" }, ["channels"] = channels };
+        }
+
+        [Theory]
+        [InlineData(ZoneMap.FitAbsolute, false)]
+        [InlineData(ZoneMap.FitStretch, false)]
+        [InlineData(ZoneMap.FitAbsolute, true)]
+        [InlineData(ZoneMap.FitStretch, true)]
+        public void SavingAnUnchangedCalibrationKeepsTheOriginalMappingAndOtherAreaProfile(string fit, bool otherArea)
+        {
+            var config = NativeOracle.Config(); config.Output.Fit = fit;
+            const string second = "00000000-0000-0000-0000-000000000099";
+            if (otherArea) config.Tv.StripCalibration = new StripCalibration(second,
+                "00000000-0000-0000-0000-000000000077", new[] { 0, 1 }, new[] { .58, .7 });
+            var bridge = new FakeBridge { AvailableAreas = new JArray(CalibrationArea(config.Area.Id), CalibrationArea(second)) };
+            using var frames = new FrameMailbox();
+            int writes = 0;
+            var sync = new NativeSyncService(config, frames, _ => writes++, makeBridge: (_, trust) => bridge);
+            sync.RefreshAreas(CancellationToken.None, 16, 9);
+            string before = config.Serialize(), seed = sync.CalibrationJson;
+            Assert.NotNull(seed);
+            sync.SaveCalibration(seed);
+            Assert.Equal(0, writes); Assert.Equal(before, config.Serialize()); Assert.Equal(seed, sync.CalibrationJson);
+            var profile = JsonConvert.DeserializeObject<StripCalibration>(seed);
+            var edited = new StripCalibration(profile.AreaId, profile.LightId, profile.ChannelIds, new[] { .58, .7 });
+            sync.SaveCalibration(JsonConvert.SerializeObject(edited));
+            Assert.Equal(1, writes); Assert.Equal(edited.Positions, config.Tv.StripCalibration.Positions);
+            var restored = new NativeSyncService(SyncConfiguration.Parse(config.Serialize()), frames, _ => {}, makeBridge: (_, trust) => bridge);
+            restored.RefreshAreas(CancellationToken.None);
+            Assert.Equal(edited.Positions, JsonConvert.DeserializeObject<StripCalibration>(restored.CalibrationJson).Positions);
+        }
+
+        [Fact]
+        public void AnExistingProfileForAnotherAreaReturnsWhenThatAreaIsSelected()
+        {
+            var config = NativeOracle.Config();
+            const string second = "00000000-0000-0000-0000-000000000099";
+            var saved = new StripCalibration(second, "00000000-0000-0000-0000-000000000077", new[] { 0, 1 }, new[] { .58, .7 });
+            config.Tv.StripCalibration = saved;
+            var bridge = new FakeBridge { AvailableAreas = new JArray(CalibrationArea(config.Area.Id), CalibrationArea(second)) };
+            using var frames = new FrameMailbox();
+            var sync = new NativeSyncService(config, frames, _ => {}, makeBridge: (_, trust) => bridge);
+            sync.RefreshAreas(CancellationToken.None);
+            sync.SaveCalibration(sync.CalibrationJson);
+            sync.SelectArea(second);
+            Assert.Equal(saved.Positions, JsonConvert.DeserializeObject<StripCalibration>(sync.CalibrationJson).Positions);
         }
 
         [Theory]

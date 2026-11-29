@@ -133,9 +133,14 @@ namespace TizenHueSync.Core
             CancellationTokenSource cancel = null;
             lock (_gate)
             {
-                if (!SameStrip(profile, CalibrationSeed()))
+                StripCalibration seed = CalibrationSeed();
+                if (!SameStrip(profile, seed))
                     throw new ConfigurationException("The strip or entertainment area changed. Reopen calibration.");
                 StripCalibration previous = _config.Tv.StripCalibration;
+                StripCalibration displayed = SameStrip(previous, seed) ? previous : seed;
+                // An untouched edge preview must preserve the original 3D room placement.
+                if (displayed.HorizontalZones == profile.HorizontalZones && displayed.VerticalZones == profile.VerticalZones
+                    && displayed.Positions.SequenceEqual(profile.Positions)) return;
                 _config.Tv.StripCalibration = profile.Clone();
                 try { _save(_config); }
                 catch
@@ -284,14 +289,15 @@ namespace TizenHueSync.Core
         }
 
         /// <summary>Run off the platform event thread; listing areas never takes light ownership.</summary>
-        public void RefreshAreas(CancellationToken token)
+        public void RefreshAreas(CancellationToken token, int hCount = StripCalibration.LegacyHorizontalZones,
+            int vCount = StripCalibration.LegacyVerticalZones)
         {
             try
             {
                 using (IBridgeClient bridge = _makeBridge(_config.Bridge, CreateTrust()))
                 {
                     bridge.VerifyIdentity(token);
-                    EntertainmentArea[] areas = EntertainmentArea.FromBridge(bridge.Areas(token));
+                    EntertainmentArea[] areas = EntertainmentArea.FromBridge(bridge.Areas(token), _config.Output.Fit, hCount, vCount);
                     lock (_gate)
                     {
                         _areas = areas;

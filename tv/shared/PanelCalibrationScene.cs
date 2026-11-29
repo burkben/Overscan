@@ -17,27 +17,31 @@ namespace TizenHueSync.Panel
                 return;
             }
             // Merge adjacent samples into solid spans so the native scene stays small.
-            int[] boundaries = { 0, 160, 250, 410, 500 };
+            int[] lengths = { 1280, 720, 1280, 720 };
+            double hZones = draft.HorizontalZones, vZones = draft.VerticalZones;
+            double perimeter = 2 * (hZones + vZones);
+            double[] boundaries = { 0, hZones / perimeter, (hZones + vZones) / perimeter,
+                (2 * hZones + vZones) / perimeter, 1 };
             for (int edge = 0; edge < 4; edge++)
             {
-                int first = boundaries[edge];
-                while (first < boundaries[edge + 1])
+                int first = 0, length = lengths[edge];
+                while (first < length)
                 {
-                    int nearest = NearestSection(draft, (first + .5) / 500), end = first + 1;
-                    while (end < boundaries[edge + 1] && NearestSection(draft, (end + .5) / 500) == nearest) end++;
-                    int d = first * 8, span = (end - first) * 8;
-                    int x, y, w, h;
-                    if (edge == 0) { x = d; y = 0; w = span; h = 54; }
-                    else if (edge == 1) { x = 1226; y = d - 1280; w = 54; h = span; }
-                    else if (edge == 2) { x = 1280 - (d - 2000) - span; y = 666; w = span; h = 54; }
-                    else { x = 0; y = 720 - (d - 3280) - span; w = 54; h = span; }
-                    Rect("calibration-edge-" + edge + "-" + first, x, y, w, h, StripCalibration.ColourHex(nearest));
+                    double start = boundaries[edge], span = boundaries[edge + 1] - start;
+                    int nearest = NearestSection(draft, start + (first + .5) / length * span), end = first + 1;
+                    while (end < length && NearestSection(draft, start + (end + .5) / length * span) == nearest) end++;
+                    int x, y, w, height;
+                    if (edge == 0) { x = first; y = 0; w = end - first; height = 54; }
+                    else if (edge == 1) { x = 1226; y = first; w = 54; height = end - first; }
+                    else if (edge == 2) { x = 1280 - end; y = 666; w = end - first; height = 54; }
+                    else { x = 0; y = 720 - end; w = 54; height = end - first; }
+                    Rect("calibration-edge-" + edge + "-" + first, x, y, w, height, StripCalibration.ColourHex(nearest));
                     first = end;
                 }
             }
             for (int i = 0; i < draft.Positions.Length; i++)
             {
-                double[] point = StripCalibration.Position(draft.Positions[i]);
+                double[] point = StripCalibration.Position(draft.Positions[i], draft.HorizontalZones, draft.VerticalZones);
                 int x = (int)Math.Round(27 + (point[0] + 1) * 613);
                 int y = (int)Math.Round(27 + (1 - point[1]) * 333);
                 Rect("calibration-marker-" + i, x - 15, y - 17, 30, 34, Background);

@@ -188,7 +188,7 @@ namespace HueSyncProbe
             if (runtime == null || Interlocked.CompareExchange(ref _areaRefresh, 1, 0) != 0) return;
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                try { runtime.Sync.RefreshAreas(runtime.Token); }
+                try { runtime.Sync.RefreshAreas(runtime.Token, Config.HorizontalZones, Config.VerticalZones); }
                 finally { Interlocked.Exchange(ref _areaRefresh, 0); }
             });
         }
