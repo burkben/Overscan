@@ -16,6 +16,10 @@ namespace TizenHueSync.Core.Tests
             public readonly List<string> AreaTrace = new List<string>();
             public Action<string, CancellationToken> OnStep;
             public JArray AvailableAreas = new JArray();
+            public readonly Dictionary<string, string[]> AreaLights = new Dictionary<string, string[]>();
+            public readonly List<JObject[]> Restorations = new List<JObject[]>();
+            public readonly List<string[]> Snapshots = new List<string[]>();
+            public Func<string, JObject> ReadState;
             private void Step(string name, CancellationToken token)
             { token.ThrowIfCancellationRequested(); Trace.Add(name); OnStep?.Invoke(name, token); }
             public void VerifyIdentity(CancellationToken token) { Step("verify", token); }
@@ -28,16 +32,21 @@ namespace TizenHueSync.Core.Tests
                     ?? NativeOracle.Data["parsed"][0]["area"]).DeepClone();
             }
             public IReadOnlyList<string> LightIdsFor(JObject area, CancellationToken token)
-            { Step("lights", token); return new[] { "off", "white", "colour" }; }
+            { Step("lights", token); return AreaLights.TryGetValue((string)area["id"], out string[] ids) ? ids : new[] { "off", "white", "colour" }; }
             public IReadOnlyList<JObject> LightStates(IReadOnlyList<string> ids, CancellationToken token)
-            { Step("snapshot", token); return NativeOracle.Data["states"].Cast<JObject>().ToArray(); }
+            {
+                Step("snapshot", token); Snapshots.Add(ids.ToArray());
+                return ids.Select(id => (JObject)(ReadState == null
+                    ? NativeOracle.Data["states"].First(state => (string)state["id"] == id)
+                    : ReadState(id)).DeepClone()).ToArray();
+            }
             public void SetTransitionTimeZero(IReadOnlyList<string> ids, CancellationToken token) { Step("transition", token); }
             public void SetStreaming(string id, bool start, CancellationToken token)
             { AreaTrace.Add((start ? "start:" : "stop:") + id); Step(start ? "start" : "stop", token); }
             public void RestoreLightStates(IReadOnlyList<JObject> states, CancellationToken token)
             {
                 Step("restore", token);
-                NativeOracle.EqualJson(NativeOracle.Data["states"], new JArray(states));
+                Restorations.Add(states.Select(state => (JObject)state.DeepClone()).ToArray());
             }
             public void Dispose() { Trace.Add("dispose"); }
         }
@@ -133,9 +142,11 @@ namespace TizenHueSync.Core.Tests
             sync.Run(stop.Token);
             Assert.Equal(new[] { "read:"+oldId, "start:"+oldId, "stop:"+oldId,
                 "read:"+newId, "start:"+newId, "stop:"+newId }, bridge.AreaTrace);
-            int firstRestore = bridge.Trace.IndexOf("restore");
-            int secondSnapshot = bridge.Trace.LastIndexOf("snapshot");
-            Assert.True(firstRestore < secondSnapshot);
+            Assert.Single(bridge.Snapshots);
+            Assert.Single(bridge.Restorations);
+            NativeOracle.EqualJson(new JArray(new[] { "off", "white", "colour" }
+                .Select(id => NativeOracle.Data["states"].First(state => (string)state["id"] == id))), new JArray(bridge.Restorations[0]));
+            Assert.True(bridge.Trace.IndexOf("restore") > bridge.Trace.LastIndexOf("start"));
             Assert.Equal(newId, sync.AreaId);
             Assert.Equal("Downstairs", sync.AreaName);
             Assert.All(saves, id => Assert.Equal(newId, id));
@@ -174,6 +185,196 @@ namespace TizenHueSync.Core.Tests
             sync.Run(stop.Token);
             Assert.Equal(2, checkedSessions);
             Assert.Empty(sync.LightColours);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void AreaHandoverRetainsSharedOriginalsAndRestoresOnlyExcludedLights(bool removingLamp)
+        {
+            var clock = new VirtualClock(); using var stop = new CancellationTokenSource();
+            using var mailbox = new FrameMailbox(); Publish(mailbox, 0);
+            JArray areas = AreaOptions(); string first = (string)areas[0]["id"], second = (string)areas[1]["id"];
+            var bridge = new FakeBridge { AvailableAreas = areas };
+            bridge.AreaLights[first] = removingLamp ? new[] { "white", "colour" } : new[] { "white" };
+            bridge.AreaLights[second] = removingLamp ? new[] { "white" } : new[] { "white", "colour" };
+            bool alreadyStreaming = false;
+            bridge.ReadState = id =>
+            {
+                var state = (JObject)NativeOracle.Data["states"].First(item => (string)item["id"] == id).DeepClone();
+                if (alreadyStreaming && id == "white") state["brightness"] = 99;
+                return state;
+            };
+            NativeSyncService sync = null; int sessions = 0;
+            sync = Make(clock, mailbox, bridge, (_, token) =>
+            {
+                var transport = new RecordingDtls(clock);
+                transport.AfterSend = () =>
+                {
+                    sessions++; alreadyStreaming = true;
+                    if (sessions == 1) sync.SelectArea(second);
+                    else
+                    {
+                        Assert.DoesNotContain(bridge.Restorations.SelectMany(batch => batch), state => (string)state["id"] == "white");
+                        if (removingLamp) Assert.Equal("colour", (string)Assert.Single(Assert.Single(bridge.Restorations))["id"]);
+                        sync.SetEnabled(false);
+                    }
+                };
+                return transport;
+            });
+            sync.RefreshAreas(CancellationToken.None); clock.At(2, stop.Cancel); sync.Run(stop.Token);
+            Assert.Equal(2, sessions);
+            Assert.Equal(1, bridge.Snapshots.Count(batch => batch.Contains("white")));
+            JObject restoredStrip = Assert.Single(bridge.Restorations.SelectMany(batch => batch).Where(state => (string)state["id"] == "white"));
+            NativeOracle.EqualJson(NativeOracle.Data["states"].First(state => (string)state["id"] == "white"), restoredStrip);
+            Assert.Single(bridge.Restorations.SelectMany(batch => batch).Where(state => (string)state["id"] == "colour"));
+            Assert.Equal(2, bridge.Trace.Count(step => step == "dispose"));
+        }
+
+        [Theory]
+        [InlineData("area")]
+        [InlineData("start")]
+        [InlineData("dtls")]
+        [InlineData("stop")]
+        [InlineData("cancel")]
+        public void InterruptedAreaHandoverReleasesEveryOriginalBeforeRetryOrExit(string interruption)
+        {
+            var clock = new VirtualClock(); using var stop = new CancellationTokenSource();
+            using var mailbox = new FrameMailbox(); Publish(mailbox, 0);
+            JArray areas = AreaOptions(); string second = (string)areas[1]["id"];
+            var bridge = new FakeBridge { AvailableAreas = areas };
+            NativeSyncService sync = null; bool switching = false;
+            bridge.OnStep = (step, token) =>
+            {
+                if (!switching || step != (interruption == "stop" || interruption == "cancel" ? "area" : interruption)) return;
+                if (interruption == "stop") sync.SetEnabled(false);
+                else if (interruption == "cancel") stop.Cancel();
+                else { throw new BridgeException("Target failed."); }
+                token.ThrowIfCancellationRequested();
+            };
+            sync = Make(clock, mailbox, bridge, (_, token) =>
+            {
+                if (switching && interruption == "dtls") { throw new DtlsException("Target handshake failed."); }
+                var transport = new RecordingDtls(clock);
+                transport.AfterSend = () => { switching = true; sync.SelectArea(second); };
+                return transport;
+            });
+            sync.RefreshAreas(CancellationToken.None); clock.At(interruption == "dtls" ? 2 : .9, stop.Cancel); sync.Run(stop.Token);
+            Assert.Single(bridge.Restorations);
+            NativeOracle.EqualJson(new JArray(new[] { "off", "white", "colour" }
+                .Select(id => NativeOracle.Data["states"].First(state => (string)state["id"] == id))), new JArray(bridge.Restorations[0]));
+            Assert.Single(bridge.Snapshots);
+            Assert.Equal("dispose", bridge.Trace.Last());
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        [InlineData(true, true)]
+        public void RapidAreaChoiceRetainsOriginalsUntilTheLatestAreaStops(bool returnToFirst, bool duringOldStop)
+        {
+            var clock = new VirtualClock(); using var stop = new CancellationTokenSource();
+            using var mailbox = new FrameMailbox(); Publish(mailbox, 0);
+            JArray areas = AreaOptions(); string first = (string)areas[0]["id"], second = (string)areas[1]["id"];
+            var third = (JObject)areas[1].DeepClone(); third["id"] = "00000000-0000-0000-0000-000000000098"; areas.Add(third);
+            string last = returnToFirst ? first : (string)third["id"];
+            var bridge = new FakeBridge { AvailableAreas = areas };
+            NativeSyncService sync = null; bool switchedAgain = false; int sent = 0;
+            bridge.OnStep = (step, token) =>
+            {
+                if (step == (duringOldStop ? "stop" : "area") && sync.AreaId == second && !switchedAgain)
+                { switchedAgain = true; sync.SelectArea(last); token.ThrowIfCancellationRequested(); }
+            };
+            sync = Make(clock, mailbox, bridge, (_, token) =>
+            {
+                var transport = new RecordingDtls(clock);
+                transport.AfterSend = () => { if (++sent == 1) sync.SelectArea(second); else sync.SetEnabled(false); };
+                return transport;
+            });
+            sync.RefreshAreas(CancellationToken.None); clock.At(2, stop.Cancel); sync.Run(stop.Token);
+            Assert.Equal(2, sent); Assert.Equal(last, sync.AreaId);
+            Assert.Single(bridge.Snapshots); Assert.Single(bridge.Restorations);
+            NativeOracle.EqualJson(new JArray(new[] { "off", "white", "colour" }
+                .Select(id => NativeOracle.Data["states"].First(state => (string)state["id"] == id))), new JArray(bridge.Restorations[0]));
+            Assert.True(bridge.Trace.IndexOf("restore") > bridge.Trace.LastIndexOf("start"));
+        }
+
+        [Fact]
+        public void ImmediateRoundTripAndLampReentryPreserveOnlyContinuouslyOwnedOriginals()
+        {
+            var clock = new VirtualClock(); using var stop = new CancellationTokenSource();
+            using var mailbox = new FrameMailbox(); Publish(mailbox, 0);
+            JArray areas = AreaOptions(); string first = (string)areas[0]["id"], second = (string)areas[1]["id"];
+            var bridge = new FakeBridge { AvailableAreas = areas };
+            bridge.AreaLights[first] = new[] { "white", "colour" }; bridge.AreaLights[second] = new[] { "white" };
+            bridge.ReadState = id =>
+            {
+                var state = (JObject)NativeOracle.Data["states"].First(item => (string)item["id"] == id).DeepClone();
+                if (id == "colour" && bridge.Restorations.Count != 0) state["brightness"] = 19;
+                return state;
+            };
+            NativeSyncService sync = null; int sent = 0;
+            sync = Make(clock, mailbox, bridge, (_, token) =>
+            {
+                var transport = new RecordingDtls(clock);
+                transport.AfterSend = () =>
+                {
+                    sent++;
+                    if (sent == 1) { sync.SelectArea(second); sync.SelectArea(first); }
+                    else if (sent == 2) { Assert.Empty(bridge.Restorations); sync.SelectArea(second); }
+                    else if (sent == 3) sync.SelectArea(first);
+                    else sync.SetEnabled(false);
+                };
+                return transport;
+            });
+            sync.RefreshAreas(CancellationToken.None); clock.At(3, stop.Cancel); sync.Run(stop.Token);
+            Assert.Equal(4, sent); Assert.Equal(2, bridge.Snapshots.Count);
+            Assert.Equal(new[] { "colour" }, bridge.Snapshots[1]);
+            Assert.Equal(2, bridge.Restorations.Count);
+            NativeOracle.EqualJson(NativeOracle.Data["states"].First(state => (string)state["id"] == "colour"), Assert.Single(bridge.Restorations[0]));
+            JObject strip = bridge.Restorations[1].Single(state => (string)state["id"] == "white");
+            NativeOracle.EqualJson(NativeOracle.Data["states"].First(state => (string)state["id"] == "white"), strip);
+            Assert.Equal(19, (int)bridge.Restorations[1].Single(state => (string)state["id"] == "colour")["brightness"]);
+        }
+
+        [Fact]
+        public void PendingHandoverReleasesBeforeMenuWaitAndSnapshotsAgainAfterClosing()
+        {
+            var clock = new VirtualClock(); using var stop = new CancellationTokenSource();
+            using var mailbox = new FrameMailbox(); Publish(mailbox, 0);
+            JArray areas = AreaOptions(); string second = (string)areas[1]["id"];
+            var bridge = new FakeBridge { AvailableAreas = areas };
+            NativeSyncService sync = null; bool held = false; int sent = 0;
+            bridge.OnStep = (step, token) =>
+            {
+                if (step == "transition" && sync.AreaId == second && !held)
+                { held = true; sync.Hold(8); }
+            };
+            bridge.ReadState = id =>
+            {
+                var state = (JObject)NativeOracle.Data["states"].First(item => (string)item["id"] == id).DeepClone();
+                if (bridge.Restorations.Count != 0) state["brightness"] = 23;
+                return state;
+            };
+            sync = Make(clock, mailbox, bridge, (_, token) =>
+            {
+                var transport = new RecordingDtls(clock);
+                transport.AfterSend = () => { if (++sent == 1) sync.SelectArea(second); else sync.SetEnabled(false); };
+                return transport;
+            });
+            sync.RefreshAreas(CancellationToken.None);
+            clock.At(1, () =>
+            {
+                Assert.Single(bridge.Restorations); Assert.Single(bridge.Snapshots);
+                sync.Hold(0); Publish(mailbox, clock.Now);
+            });
+            clock.At(2, stop.Cancel); sync.Run(stop.Token);
+            Assert.Equal(2, sent); Assert.Equal(2, bridge.Snapshots.Count);
+            Assert.Equal(2, bridge.Restorations.Count);
+            NativeOracle.EqualJson(new JArray(new[] { "off", "white", "colour" }
+                .Select(id => NativeOracle.Data["states"].First(state => (string)state["id"] == id))), new JArray(bridge.Restorations[0]));
+            Assert.All(bridge.Restorations[1], state => Assert.Equal(23, (int)state["brightness"]));
         }
 
         [Fact]

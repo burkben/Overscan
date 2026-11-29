@@ -6,6 +6,8 @@ using System.Threading;
 using Tizen.Applications;
 using TizenHueSync.Core;
 using TizenHueSync.Panel;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace HueSyncProbe
 {
@@ -81,22 +83,51 @@ namespace HueSyncProbe
             // shows a code.
             _apiAccess = new ApiAccess(() => Preference.Contains(ApiClientsKey) ? Preference.Get<string>(ApiClientsKey) : null,
                 value => Preference.Set(ApiClientsKey, value));
-            _api = new LocalApi(LocalApi.DefaultPort, _apiAccess, StatusJson, SetSyncFromApi, Log);
+            _api = new LocalApi(LocalApi.DefaultPort, _apiAccess, StatusJson, SetSyncFromApi, Log, SetSettingFromApi);
             _api.Refresh();
         }
 
         private string StatusJson()
         {
-            var sync = _runtime?.Sync;
-            string state = _startupError != "" ? "error" : sync?.State ?? "setup";
-            return "{\"app\":\"Overscan\",\"version\":" + LocalApi.Json(PanelProtocol.Version)
-                + ",\"state\":" + LocalApi.Json(state)
-                + ",\"enabled\":" + LocalApi.Json(sync != null && sync.Control.Enabled)
-                + ",\"receiving\":" + LocalApi.Json(sync != null && sync.Receiving)
-                + ",\"area\":" + LocalApi.Json(sync?.AreaName)
-                + ",\"screen\":" + LocalApi.Json(ScreenState.Current())
-                + ",\"service_uptime_seconds\":" + ((long)StartupWatch.Elapsed.TotalSeconds).ToString(CultureInfo.InvariantCulture)
-                + "}";
+            lock (_runtimeGate)
+            {
+                var sync = Sync;
+                string screen = ScreenState.Current();
+                string unavailable = SettingsUnavailable(screen);
+                string message = unavailable ?? (!string.IsNullOrEmpty(sync.Error) ? sync.Error
+                    : !sync.Control.Enabled ? sync.State == "off"
+                        ? "Sync is stopped. Your choices are saved for the next session."
+                        : "Sync is stopping and releasing the lights."
+                    : sync.Control.HoldUntil > MonotonicClock.Instance.Now ? "Close Overscan on the TV to resume picture sync."
+                    : sync.State != "streaming" ? "Sync is enabled and waiting to send colors." : "");
+                JObject status = PhoneControls.Snapshot(sync, unavailable == null, message);
+                status["app"] = "Overscan"; status["version"] = PanelProtocol.Version;
+                status["state"] = _startupError != "" ? "error" : sync?.State ?? "setup";
+                status["enabled"] = sync != null && sync.Control.Enabled;
+                status["receiving"] = sync != null && sync.Receiving;
+                status["area"] = sync?.AreaName; status["screen"] = screen;
+                status["service_uptime_seconds"] = (long)StartupWatch.Elapsed.TotalSeconds;
+                return status.ToString(Formatting.None);
+            }
+        }
+
+        private string SettingsUnavailable(string screen)
+        {
+            if (_stop.IsCancellationRequested || _pairing == null || Sync == null
+                || !_pairing.AllowsControls(_pairing.Status.Context))
+                return "Finish setup in Overscan on the TV, then try again.";
+            return screen == ScreenState.Off ? "Turn on the TV to control sync." : null;
+        }
+
+        private string SetSettingFromApi(string path, string body)
+        {
+            lock (_runtimeGate)
+            {
+                string unavailable = SettingsUnavailable(ScreenState.Current());
+                if (unavailable != null) return unavailable;
+                PhoneControls.Apply(Sync, path, body);
+                return null;
+            }
         }
 
         /// <summary>
@@ -267,6 +298,7 @@ namespace HueSyncProbe
                     save(config);
                     if (config.Output.Enabled) LaunchRecord.SyncActiveIn(_boot);
                 }, Log);
+                RefreshAreas();
             }
         }
 

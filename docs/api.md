@@ -20,11 +20,70 @@ closes it once the page is left.
 | `POST /start` | Digest: name and API key | Turns sync on |
 | `POST /stop` | Digest: name and API key | Turns sync off |
 
-Every reply is JSON. Errors look like `{"error": "…"}`.
+API replies use JSON. The phone page and its assets use their own content types. Errors look like `{"error": "…"}`.
 
 The TV answers one request at a time. A request may have up to 8 KB of headers
 and a 4 KB body, and must arrive within 5 seconds; otherwise the TV closes the
 connection without replying.
+
+## Phone controls
+
+The same opt-in listener serves a phone page at `http://<tv-address>:8765/`.
+Installing or updating Overscan does not open this port for a TV with no
+registered devices. Open **Help & details → Home automation** on the TV, open
+the address on the phone, and enter the displayed code and a device name.
+The phone stores its device credential in this browser's local storage. Keep
+browser storage enabled; clearing it requires pairing again under a new name,
+or forgetting the registered devices on the TV first. A home-screen shortcut
+uses the same local page. No Home Assistant, computer, account or cloud service
+is required.
+
+The page uses `/register`, public `/status`, and Digest-authenticated controls
+on this listener. There is no second phone server or unauthenticated control
+route. After pairing, remote access remains enabled across service restarts;
+**Forget devices** and leaving the pairing screen closes it again. A device's
+revoked credential is refused on its next control request. If all devices were
+forgotten, open the TV's pairing page to make the page available again.
+
+The page exposes Start/Stop, the existing color and response modes, an intensity
+slider, five brightness presets, and Entertainment area selection. The slider's
+0–100 positions are not percentages of the lamps' physical brightness: 0 sends
+black, 20/40/60/80/100 select Dim/Standard/Bright/Brighter/Brightest, and positions
+between them interpolate the existing scale and lift. Stop releases the lights;
+an intensity of zero leaves sync enabled. A custom value is saved in the existing
+brightness preference and appears in the TV menu.
+
+Use two Entertainment areas to optionally include a room lamp: one containing
+the strip and one containing the strip plus the lamp. Changing areas restores
+excluded lights to their previous state, retains shared lights without an
+intermediate restoration, and snapshots only newly included lights. A later
+Stop restores the original state of the remaining lights. Selecting an area
+while stopped keeps sync stopped. Area changes briefly reconnect the stream.
+
+| Request | JSON body | Authentication |
+| --- | --- | --- |
+| `POST /brightness` | `{"brightness":"dim"}` | Digest |
+| `POST /intensity` | `{"intensity":15}` | Digest |
+| `POST /colour-mode` | `{"colour_mode":"average"}` | Digest |
+| `POST /response-mode` | `{"response_mode":"output-clocked"}` | Digest |
+| `POST /area` | `{"area_id":"<id from status>"}` | Digest |
+
+Each settings request accepts exactly one listed field and returns the current
+status. Invalid choices return 400; unavailable setup or a screen reported off
+returns 409. Existing `/start` and `/stop` responses and authentication stay the
+same. `/status` retains its original fields and adds control availability,
+messages, selected settings, intensity limits, available choices, and areas.
+Status is read-only and remains public while the listener is open. The phone
+confirms settings through returned state and does not replay a failed change
+after reconnection. An open TV menu retains its picture hold; close it to resume
+picture-following output. Phone controls do not change the boot policy below.
+
+The JavaScript SHA-256 implementation is bundled locally for browsers that do
+not provide Web Crypto on an HTTP address. Pairing and all assets stay on the
+local network. HTTP is not encrypted: the initial registration response carries
+the device key, and Digest authenticates later requests without providing TLS
+or protecting request bodies from an attacker who can modify network traffic.
+Use a trusted home network. See [security and privacy](../SECURITY.md).
 
 ## Status
 
@@ -165,8 +224,8 @@ In `secrets.yaml`, `overscan_api_key: "<api_key>"`. An automation can then call
 ## Security
 
 The API uses plain HTTP on the local network. Anyone who can reach the TV can
-read `/status`. Digest keeps the key off the network, and nonces can't be
-reused, but the traffic itself is not encrypted. Someone who can read it sees
+read `/status`. The initial registration response contains the device key. Later requests use
+Digest with replay protection. Someone who can read it sees
 which requests were sent. Someone who can also alter traffic between your device
 and the TV could change a request in transit. Use the API on a network you
 trust.

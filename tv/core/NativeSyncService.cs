@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Newtonsoft.Json.Linq;
 
@@ -62,6 +63,7 @@ namespace TizenHueSync.Core
         public string AreaName { get { lock (_gate) return _config.Area.Name ?? "Entertainment area"; } }
         public string AreaId { get { lock (_gate) return _config.Area.Id; } }
         public string AreasJson { get { return _areasJson; } }
+        public EntertainmentArea[] Areas { get { lock (_gate) return (EntertainmentArea[])_areas.Clone(); } }
         public string AreasError { get { return _areasError; } }
         public bool Receiving
         {
@@ -241,8 +243,8 @@ namespace TizenHueSync.Core
                 _error = "";
                 cancel = _session;
             }
-            // The old session's area ID and light snapshot are fixed at its start.
-            // Cancel it, let its cleanup complete, then the loop takes the new area.
+            // Stop the old area before starting the selected one. Run retains
+            // shared lights' original snapshots until they leave sync ownership.
             try { cancel?.Cancel(); }
             catch (ObjectDisposedException) { }
             _frames.Wake();
@@ -267,78 +269,145 @@ namespace TizenHueSync.Core
                 });
         }
 
+        // Run owns originals across adjacent area sessions. Each light leaves this
+        // scope only after its original state has been handed to bridge cleanup.
+        private sealed class LightOwnership
+        {
+            public IBridgeClient Bridge;
+            public readonly Dictionary<string, JObject> Originals = new Dictionary<string, JObject>();
+        }
+
+        private void RestoreOwned(LightOwnership ownership, IEnumerable<string> ids, CancellationToken token)
+        {
+            string[] selected = ids.ToArray();
+            JObject[] states = selected.Select(id => ownership.Originals[id]).ToArray();
+            if (states.Length == 0) return;
+            try { ownership.Bridge.RestoreLightStates(states, token); }
+            catch (BridgeIdentityException) { throw; }
+            catch (Exception) { _log("Light restoration was incomplete."); }
+            finally { foreach (string id in selected) ownership.Originals.Remove(id); }
+        }
+
+        private void ReleaseOwned(LightOwnership ownership)
+        {
+            if (ownership.Bridge == null) return;
+            try
+            {
+                using (var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+                    RestoreOwned(ownership, ownership.Originals.Keys, cleanup.Token);
+            }
+            finally { ownership.Bridge.Dispose(); ownership.Bridge = null; }
+        }
+
+        private bool CanHandOver(CancellationToken ownerToken, int sessionRevision)
+        {
+            lock (_gate)
+                return !ownerToken.IsCancellationRequested && Control.Enabled
+                    && Receiving && Control.HoldUntil <= _clock.Now
+                    && _areaRevision != sessionRevision;
+        }
+
         public void Run(CancellationToken token)
         {
             int attempt = 0;
             double[] backoff = { 1, 2, 5, 10, 20, 30 };
-            while (!token.IsCancellationRequested)
+            var ownership = new LightOwnership();
+            try
             {
-                int areaRevision = Volatile.Read(ref _areaRevision);
-                try
+                while (!token.IsCancellationRequested)
                 {
-                    SetState(Control.Enabled ? "waiting" : "off");
-                    while (!token.IsCancellationRequested
-                        && (!Control.Enabled || !Receiving))
-                        _clock.WaitUntil(_clock.Now + 0.25, token, _frames.Changed);
-                    token.ThrowIfCancellationRequested();
-                    using (var session = CancellationTokenSource.CreateLinkedTokenSource(token))
-                    {
-                        string areaId;
-                        lock (_gate)
-                        {
-                            _session = session;
-                            areaId = _config.Area.Id;
-                            if (!Control.Enabled) session.Cancel();
-                        }
-                        try { RunSession(session.Token, areaId); attempt = 0; }
-                        finally { lock (_gate) _session = null; }
-                    }
-                }
-                catch (OperationCanceledException) { if (token.IsCancellationRequested) break; }
-                catch (BridgeIdentityException ex) { Fail(ex.Message); return; }
-                catch (ConfigurationException ex) { Fail(ex.Message); return; }
-                catch (Exception ex)
-                {
-                    // Our own exception messages contain no credentials. Never
-                    // expose arbitrary network/parser exception text to the UI.
-                    _error = ex is BridgeException || ex is DtlsException ? ex.Message : "Hue session failed (" + ex.GetType().Name + ").";
-                    SetState("retrying");
-                    _log(_error);
+                    if (!Control.Enabled || !Receiving || Control.HoldUntil > _clock.Now)
+                        ReleaseOwned(ownership);
+                    int areaRevision = Volatile.Read(ref _areaRevision);
                     try
                     {
-                        if (ex is BridgeConnectionException && _config.Bridge.HttpsPort == 443)
+                        SetState(Control.Enabled ? "waiting" : "off");
+                        while (!token.IsCancellationRequested
+                            && (!Control.Enabled || !Receiving))
                         {
-                            string ip = _discover(_config.Bridge.Id, token);
-                            if (ip != null && ip != _config.Bridge.Ip)
+                            ReleaseOwned(ownership);
+                            _clock.WaitUntil(_clock.Now + 0.25, token, _frames.Changed);
+                        }
+                        token.ThrowIfCancellationRequested();
+                        using (var session = CancellationTokenSource.CreateLinkedTokenSource(token))
+                        {
+                            string areaId;
+                            int sessionRevision;
+                            lock (_gate)
                             {
-                                lock (_gate)
+                                _session = session;
+                                areaId = _config.Area.Id;
+                                sessionRevision = _areaRevision;
+                                if (!Control.Enabled) session.Cancel();
+                            }
+                            try
+                            {
+                                RunSession(session.Token, token, areaId, sessionRevision, ownership);
+                                attempt = 0;
+                            }
+                            finally { lock (_gate) _session = null; }
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        if (token.IsCancellationRequested) break;
+                        if (!Control.Enabled || !Receiving || Control.HoldUntil > _clock.Now)
+                            ReleaseOwned(ownership);
+                    }
+                    catch (BridgeIdentityException ex) { Fail(ex.Message); return; }
+                    catch (ConfigurationException ex) { Fail(ex.Message); return; }
+                    catch (Exception ex)
+                    {
+                        ReleaseOwned(ownership);
+                        // Our own exception messages contain no credentials. Never
+                        // expose arbitrary network/parser exception text to the UI.
+                        _error = ex is BridgeException || ex is DtlsException ? ex.Message : "Hue session failed (" + ex.GetType().Name + ").";
+                        SetState("retrying");
+                        _log(_error);
+                        try
+                        {
+                            if (ex is BridgeConnectionException && _config.Bridge.HttpsPort == 443)
+                            {
+                                string ip = _discover(_config.Bridge.Id, token);
+                                if (ip != null && ip != _config.Bridge.Ip)
                                 {
-                                    _config.Bridge.Ip = ip;
-                                    try { _save(_config); }
-                                    catch (Exception) { throw new ConfigurationException("Could not save the rediscovered bridge address."); }
+                                    lock (_gate)
+                                    {
+                                        _config.Bridge.Ip = ip;
+                                        try { _save(_config); }
+                                        catch (Exception) { throw new ConfigurationException("Could not save the rediscovered bridge address."); }
+                                    }
                                 }
                             }
+                            double deadline = _clock.Now + backoff[Math.Min(attempt++, backoff.Length - 1)];
+                            // Incoming video must not defeat reconnect backoff.
+                            while (Control.Enabled && _clock.Now < deadline && areaRevision == Volatile.Read(ref _areaRevision))
+                                _clock.WaitUntil(Math.Min(deadline, _clock.Now + 0.25), token);
                         }
-                        double deadline = _clock.Now + backoff[Math.Min(attempt++, backoff.Length - 1)];
-                        // Incoming video must not defeat reconnect backoff.
-                        while (Control.Enabled && _clock.Now < deadline && areaRevision == Volatile.Read(ref _areaRevision))
-                            _clock.WaitUntil(Math.Min(deadline, _clock.Now + 0.25), token);
+                        catch (OperationCanceledException) { break; }
+                        catch (ConfigurationException failure) { Fail(failure.Message); return; }
                     }
-                    catch (OperationCanceledException) { break; }
-                    catch (ConfigurationException failure) { Fail(failure.Message); return; }
                 }
             }
+            finally { ReleaseOwned(ownership); }
             SetState("stopped");
         }
 
-        private void RunSession(CancellationToken token, string areaId)
+        private void RunSession(CancellationToken token, CancellationToken ownerToken, string areaId, int sessionRevision, LightOwnership ownership)
         {
             token.ThrowIfCancellationRequested();
             SetState("connecting");
             var startup = new SessionTiming(_clock, report => _startupReport = report, _log);
             startup.Begin("bridge");
             var trust = CreateTrust();
-            using (IBridgeClient bridge = _makeBridge(_config.Bridge, trust))
+            if (ownership.Bridge == null) ownership.Bridge = _makeBridge(_config.Bridge, trust);
+            IBridgeClient bridge = ownership.Bridge;
+            bool handover = false, modified = false;
+            bool carried = ownership.Originals.Count != 0;
+            // Restart preparation after releasing a pending handover before a
+            // playback wait. The next session snapshots again after that wait.
+            Action beforeWait = carried ? (Action)(() => { throw new OperationCanceledException(); }) : null;
+            try
             {
                 bridge.VerifyIdentity(token);
                 Channel[] channels;
@@ -348,11 +417,9 @@ namespace TizenHueSync.Core
                 _channels = null;
                 while (true)
                 {
-                    // Establish pinned HTTPS while the panel is open. Reading
-                    // identity changes no lights. Fetch the area and snapshot
-                    // only after release, so a long panel visit cannot leave
-                    // us with stale membership or restoration state.
-                    WaitForPlayback(token, startup);
+                    // Read membership and new snapshots after panel release.
+                    // A pending handover releases its originals before waiting.
+                    WaitForPlayback(token, startup, beforeWait: beforeWait);
                     startup.Begin("area read");
                     JObject area = bridge.Area(areaId, token);
                     if ((string)area["status"] == "active")
@@ -363,24 +430,32 @@ namespace TizenHueSync.Core
                     channels = BridgeClient.ParseChannels(area);
                     _channels = channels;
                     ids = bridge.LightIdsFor(area, token);
+                    using (var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+                        RestoreOwned(ownership, ownership.Originals.Keys.Where(id => !ids.Contains(id)), cleanup.Token);
                     startup.Begin("snapshot");
-                    previous = bridge.LightStates(ids, token);
+                    string[] entering = ids.Where(id => !ownership.Originals.ContainsKey(id)).ToArray();
+                    previous = entering.Length == 0 ? new JObject[0] : bridge.LightStates(entering, token);
                     token.ThrowIfCancellationRequested();
                     // A panel opened during those reads needs a new snapshot
                     // after it closes, before the first transition write.
                     if (Control.HoldUntil <= _clock.Now && Receiving) break;
                 }
-                bool modified = false, startAttempted = false;
+                bool startAttempted = false;
                 var shutdown = new SessionTiming(_clock, report => _shutdownReport = report, _log, "stop");
                 try
                 {
                     // Snapshot before ANY write. The try covers transition
                     // writes and ambiguous start timeouts as well as streaming.
                     token.ThrowIfCancellationRequested();
+                    foreach (JObject state in previous)
+                    {
+                        string id = (string)state["id"];
+                        if (!string.IsNullOrEmpty(id) && !ownership.Originals.ContainsKey(id)) ownership.Originals.Add(id, state);
+                    }
                     modified = true;
                     startup.Begin("prepare");
                     bridge.SetTransitionTimeZero(ids, token);
-                    WaitForPlayback(token, startup, requireCapture: false);
+                    WaitForPlayback(token, startup, requireCapture: false, beforeWait: beforeWait);
                     token.ThrowIfCancellationRequested();
                     if (!Receiving) return;
                     startAttempted = true;
@@ -419,28 +494,36 @@ namespace TizenHueSync.Core
                         // gives the lights back. Bound teardown independently.
                         using (var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
                         {
+                            bool stopped = !startAttempted;
                             if (startAttempted)
                             {
                                 shutdown.Begin("area stop");
-                                try { bridge.SetStreaming(areaId, false, cleanup.Token); }
+                                try { bridge.SetStreaming(areaId, false, cleanup.Token); stopped = true; }
                                 catch (BridgeIdentityException) { throw; }
                                 catch (Exception) { _log("Could not stop the entertainment stream cleanly."); }
                             }
+                            handover = stopped && token.IsCancellationRequested && CanHandOver(ownerToken, sessionRevision);
                             shutdown.Begin("restore");
-                            try { bridge.RestoreLightStates(previous, cleanup.Token); }
-                            catch (BridgeIdentityException) { throw; }
-                            catch (Exception) { _log("Light restoration was incomplete."); }
+                            if (!handover) RestoreOwned(ownership, ownership.Originals.Keys, cleanup.Token);
                             shutdown.Complete();
                         }
                     }
                 }
             }
+            catch (OperationCanceledException)
+            {
+                if (!modified && token.IsCancellationRequested)
+                    handover = CanHandOver(ownerToken, sessionRevision);
+                throw;
+            }
+            finally { if (!handover) ReleaseOwned(ownership); }
         }
 
-        private void WaitForPlayback(CancellationToken token, SessionTiming startup, bool requireCapture = true)
+        private void WaitForPlayback(CancellationToken token, SessionTiming startup, bool requireCapture = true, Action beforeWait = null)
         {
             while (Control.HoldUntil > _clock.Now || requireCapture && !Receiving)
             {
+                beforeWait?.Invoke();
                 startup.Begin(Control.HoldUntil > _clock.Now ? "panel" : "capture");
                 // Do not log a new stage for every captured frame.
                 bool holding = Control.HoldUntil > _clock.Now;

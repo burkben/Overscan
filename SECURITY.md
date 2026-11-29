@@ -15,19 +15,22 @@ network. The app uses Hue's discovery service as a fallback and contacts the
 bridge directly for pairing, room selection and streaming. It does not send
 video frames to an external service or include analytics.
 
-The TV service answers HTTP on port 8765 of the local network, but only while a
-device is registered or Help & details → Home automation is open; otherwise
-nothing listens. `GET /status` needs no authentication. It returns the sync state and the Entertainment area
-name, but no credentials or addresses, and changes nothing. Starting and
-stopping sync needs an API key. A device gets its key with a code shown on the
-TV while Help & details → Home automation is open. Requests are signed with
-HTTP Digest (SHA-256), so the key isn't sent and a captured request can't be
-replayed. The traffic is still unencrypted HTTP. The TV stores each device's
-Digest hash, which can sign requests just like the key. Help & details → Home
-automation → Forget devices removes
-every registered device. A name that is already registered is refused, so a new
-registration can't take over an existing device's name. See
-[Local API](docs/api.md).
+The phone page shares the local API's HTTP port 8765. Opening **Help & details →
+Home automation** on the TV starts the listener and shows a pairing code. The
+port stays open while a device is registered or the TV shows the pairing page.
+Use **Forget devices** and leave the page to close the port.
+
+Pair on a trusted home network. The registration response carries the new device
+key over plain HTTP. The phone keeps it in this browser's local storage. Protect
+that browser profile. The TV stores a Digest hash that can sign requests for
+the device. Starting or stopping sync and changing any setting require SHA-256
+Digest authentication. HTTP traffic, including the page, scripts and request
+bodies, is visible to anyone able to intercept that connection.
+
+While the port is open, anyone on the network can read the sync status and the
+available Entertainment areas. A local device needs the code on the TV to
+register. The TV refuses names already in use. **Forget devices** revokes all
+registered devices. See the [local API guide](docs/api.md).
 
 While the menu is open, Overscan also reads this repository's list of releases
 from GitHub, at most once a day, so it can say when a newer version is

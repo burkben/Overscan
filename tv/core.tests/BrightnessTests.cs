@@ -397,7 +397,14 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(BrightnessLevels.Brightest, choice.Selected);
             choice.ReadStatus(BrightnessLevels.Brightest);
             Assert.False(choice.Pending);
+            request.Clear(); choice.WriteRequest(request.Add);
+            Assert.Empty(request);
+            choice.ReadStatus(BrightnessLevels.Dim);
+            choice.WriteRequest(request.Add);
+            Assert.Empty(request);
+            Assert.Equal(BrightnessLevels.Dim, choice.Selected);
             Assert.Throws<ArgumentException>(() => choice.Select("max"));
+
         }
 
         [Fact]

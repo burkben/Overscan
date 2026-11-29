@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -18,12 +19,16 @@ namespace TizenHueSync.Core.Tests
         private readonly ApiAccess _access;
         private readonly List<bool> _syncCalls = new List<bool>();
         private string _refuse;
+        private readonly List<string> _settingCalls = new List<string>();
+        private Func<string, string, string> _setting;
+        private Func<string> _status;
         private readonly LocalApi _api;
 
         public LocalApiTests()
         {
             _access = new ApiAccess(() => _stored, value => _stored = value, () => _now);
-            _api = new LocalApi(0, _access, () => "{\"state\":\"off\"}", enabled => { lock (_syncCalls) _syncCalls.Add(enabled); return _refuse; }, null);
+            _api = new LocalApi(0, _access, () => _status == null ? "{\"state\":\"off\"}" : _status(), enabled => { lock (_syncCalls) _syncCalls.Add(enabled); return _refuse; }, null,
+                (path, body) => { _settingCalls.Add(path); return _setting?.Invoke(path, body); });
             Assert.False(_api.Listening);
             // As when Home automation is open on the TV.
             _access.OpenPairing();
@@ -44,10 +49,11 @@ namespace TizenHueSync.Core.Tests
             return reader.ReadToEnd();
         }
 
-        private string Post(string path, string body = "", string authorization = null)
+        private string Post(string path, string body = "", string authorization = null, string origin = null, string contentType = "application/json")
         {
             int length = Encoding.UTF8.GetByteCount(body);
-            return Send("POST " + path + " HTTP/1.1\r\nHost: tv\r\nContent-Type: application/json\r\n"
+            return Send("POST " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + _api.Port + "\r\nContent-Type: " + contentType + "\r\n"
+                + (origin == null ? "" : "Origin: " + origin + "\r\n")
                 + (authorization == null ? "" : "Authorization: " + authorization + "\r\n")
                 + "Content-Length: " + length + "\r\n\r\n" + body);
         }
@@ -83,6 +89,137 @@ namespace TizenHueSync.Core.Tests
             return Post(path, authorization: DigestTestClient.Header(user, key, "POST", path, nonce));
         }
 
+        private string SignedSetting(string path, string body, string user, string key, string origin = null, string contentType = "application/json")
+        {
+            string nonce = DigestTestClient.Nonce(Challenge(Post(path, body)));
+            return Post(path, body, DigestTestClient.Header(user, key, "POST", path, nonce), origin, contentType);
+        }
+
+        [Theory]
+        [InlineData("/", "text/html")]
+        [InlineData("/app.js", "javascript")]
+        [InlineData("/auth.js", "javascript")]
+        [InlineData("/vendor/sha256.min.js", "javascript")]
+        [InlineData("/manifest.webmanifest", "manifest+json")]
+        [InlineData("/icon.png", "image/png")]
+        public void PhoneAssetsAreServedThroughTheExistingOptInListener(string path, string type)
+        {
+            string response = Send("GET " + path + " HTTP/1.1\r\nHost: tv\r\n\r\n");
+            Assert.StartsWith("HTTP/1.1 200 OK\r\n", response);
+            Assert.Contains(type, response.Split(new[] { "\r\n\r\n" }, StringSplitOptions.None)[0]);
+            Assert.NotEmpty(Body(response));
+            if (path == "/") Assert.Contains("frame-ancestors 'none'", response);
+            Assert.Empty(_settingCalls); Assert.Empty(_syncCalls);
+            ClosePort(); Assert.False(_api.Listening);
+        }
+
+        [Theory]
+        [InlineData("/intensity", "{\"intensity\":73}")]
+        [InlineData("/brightness", "{\"brightness\":\"bright\"}")]
+        [InlineData("/area", "{\"area_id\":\"00000000-0000-0000-0000-000000000099\"}")]
+        [InlineData("/response-mode", "{\"response_mode\":\"direct\"}")]
+        [InlineData("/colour-mode", "{\"colour_mode\":\"average\"}")]
+        public void EveryPhoneSettingRequiresItsPairedDigestCredential(string path, string body)
+        {
+            string user = RegisterKey("Phone", out string key);
+            Assert.StartsWith("HTTP/1.1 401 Unauthorized", Post(path, body));
+            Assert.StartsWith("HTTP/1.1 401 Unauthorized", Post(path, body, "Bearer " + key));
+            Assert.StartsWith("HTTP/1.1 401 Unauthorized", SignedSetting(path, body, user, key + "wrong"));
+            Assert.Empty(_settingCalls);
+            Assert.StartsWith("HTTP/1.1 200 OK", SignedSetting(path, body, user, key));
+            Assert.Equal(new[] { path }, _settingCalls);
+        }
+
+        [Fact]
+        public void SettingsAcceptSameOriginAndRefuseForeignOriginWithoutMutation()
+        {
+            string user = RegisterKey("Phone", out string key);
+            string body = "{\"intensity\":73}";
+            Assert.StartsWith("HTTP/1.1 403 Forbidden", SignedSetting("/intensity", body, user, key, "https://elsewhere.example"));
+            Assert.Empty(_settingCalls);
+            Assert.StartsWith("HTTP/1.1 200 OK", SignedSetting("/intensity", body, user, key, "http://127.0.0.1:" + _api.Port));
+            Assert.Single(_settingCalls);
+        }
+
+        [Fact]
+        public void SettingsRequireJsonAndSurfaceConflictAndValidationWithoutEndingTheListener()
+        {
+            string user = RegisterKey("Phone", out string key);
+            string body = "{\"intensity\":73}";
+            Assert.StartsWith("HTTP/1.1 415 Unsupported Media Type", SignedSetting("/intensity", body, user, key, contentType: "text/plain"));
+            Assert.Empty(_settingCalls);
+            _setting = (path, value) => "Finish setup on the TV first.";
+            Assert.StartsWith("HTTP/1.1 409 Conflict", SignedSetting("/intensity", body, user, key));
+            _setting = (path, value) => { throw new ConfigurationException("Invalid intensity."); };
+            string failed = SignedSetting("/intensity", body, user, key);
+            Assert.StartsWith("HTTP/1.1 400 Bad Request", failed);
+            Assert.Equal("Invalid intensity.", (string)JObject.Parse(Body(failed))["error"]);
+            Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /status HTTP/1.1\r\nHost: tv\r\n\r\n"));
+        }
+
+        [Fact]
+        public void PairedPhoneChoicesReachNativePersistenceAndStatusWithoutStartingAStream()
+        {
+            var config = NativeOracle.Config(); config.Output.Enabled = false;
+            string persisted = config.Serialize();
+            using var frames = new FrameMailbox();
+            var sync = new NativeSyncService(config, frames, value => persisted = value.Serialize());
+            _setting = (path, body) => { PhoneControls.Apply(sync, path, body); return null; };
+            _status = () => PhoneControls.Snapshot(sync, true, "").ToString();
+            string user = RegisterKey("Phone", out string key);
+            for (int intensity = 0; intensity <= 100; intensity++)
+            {
+                Assert.StartsWith("HTTP/1.1 200 OK", SignedSetting("/intensity", "{\"intensity\":" + intensity + "}", user, key));
+                Assert.Equal(intensity, BrightnessLevels.Intensity(sync.Control.Brightness));
+                Assert.Equal(sync.Control.Brightness, SyncConfiguration.Parse(persisted).Tv.Brightness);
+            }
+            foreach (string brightness in BrightnessLevels.All)
+            {
+                Assert.StartsWith("HTTP/1.1 200 OK", SignedSetting("/brightness", "{\"brightness\":\"" + brightness + "\"}", user, key));
+                Assert.Equal(brightness, SyncConfiguration.Parse(persisted).Tv.Brightness);
+            }
+            foreach (string mode in new[] { ColourModes.Average, ColourModes.Dominant })
+            {
+                Assert.StartsWith("HTTP/1.1 200 OK", SignedSetting("/colour-mode", "{\"colour_mode\":\"" + mode + "\"}", user, key));
+                Assert.Equal(mode, SyncConfiguration.Parse(persisted).Tv.ColourMode);
+            }
+            foreach (string mode in new[] { ResponseModes.Current, ResponseModes.Direct, ResponseModes.OutputClocked, ResponseModes.Fast })
+            {
+                Assert.StartsWith("HTTP/1.1 200 OK", SignedSetting("/response-mode", "{\"response_mode\":\"" + mode + "\"}", user, key));
+                Assert.Equal(mode, SyncConfiguration.Parse(persisted).Tv.ResponseMode);
+            }
+            string before = persisted;
+            JObject status = JObject.Parse(Body(Send("GET /status HTTP/1.1\r\nHost: tv\r\n\r\n")));
+            Assert.Equal(sync.Control.Brightness, (string)status["brightness"]);
+            Assert.Equal(sync.Control.ColourMode, (string)status["colour_mode"]);
+            Assert.Equal(sync.Control.ResponseMode, (string)status["response_mode"]);
+            Assert.Equal(BrightnessLevels.Intensity(sync.Control.Brightness), (int)status["intensity"]);
+            Assert.Equal(before, persisted); Assert.False(sync.Control.Enabled); Assert.Empty(_syncCalls);
+        }
+
+        [Theory]
+        [InlineData("/intensity", "{\"intensity\":101}")]
+        [InlineData("/intensity", "{\"intensity\":-1}")]
+        [InlineData("/intensity", "{\"intensity\":3.5}")]
+        [InlineData("/intensity", "{\"intensity\":\"73\"}")]
+        [InlineData("/intensity", "{\"intensity\":73,\"enabled\":true}")]
+        [InlineData("/brightness", "{\"brightness\":\"custom:73\"}")]
+        [InlineData("/colour-mode", "{\"colour_mode\":\"unknown\"}")]
+        [InlineData("/response-mode", "{\"response_mode\":\"unknown\"}")]
+        [InlineData("/area", "{\"area_id\":\"bad\"}")]
+        [InlineData("/area", "{\"area_id\":\"00000000-0000-0000-0000-000000000099\"}")]
+        public void InvalidOrUnavailableNativeSettingsCannotChangeSavedChoices(string path, string body)
+        {
+            var config = NativeOracle.Config(); string original = config.Serialize(); int saves = 0;
+            using var frames = new FrameMailbox();
+            var sync = new NativeSyncService(config, frames, value => saves++);
+            _setting = (route, json) => { PhoneControls.Apply(sync, route, json); return null; };
+            string user = RegisterKey("Phone", out string key);
+            Assert.StartsWith("HTTP/1.1 400 Bad Request", SignedSetting(path, body, user, key));
+            Assert.Equal(0, saves); Assert.Equal(original, config.Serialize());
+            Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /status HTTP/1.1\r\nHost: tv\r\n\r\n"));
+        }
+
         [Fact]
         public void GetStatusIsUnauthenticatedAndUnchanged()
         {
@@ -107,7 +244,7 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Theory]
-        [InlineData("GET / HTTP/1.1", "404 Not Found")]
+        [InlineData("GET /missing HTTP/1.1", "404 Not Found")]
         [InlineData("HEAD /status HTTP/1.1", "405 Method Not Allowed")]
         [InlineData("POST /status HTTP/1.1", "405 Method Not Allowed")]
         [InlineData("GET /register HTTP/1.1", "405 Method Not Allowed")]

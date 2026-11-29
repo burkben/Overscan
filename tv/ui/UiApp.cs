@@ -159,6 +159,9 @@ namespace HueSyncProbe.Ui
                             return;
                         }
                         ReadStatus(reply);
+                        if (_pendingPower < 0 && _requestPower >= 0 && _lastPower == _requestPower
+                            && Read(reply, "enabled") == (_requestPower == 1 ? "true" : "false"))
+                            _lastPower = _optimistic = -1;
                         if (_apiForget == forget) _apiForget = "";
                         _request = null; _requestPower = -1;
                         _reached = true; _connectionError = ""; _failedRequests = 0;
@@ -260,11 +263,15 @@ namespace HueSyncProbe.Ui
                 _setup.WriteContext((key, value) => request.ExtraData.Add(key, value));
                 if (!_setup.Ready) request.ExtraData.Add("setup_cancel", "true");
                 request.ExtraData.Add("api_pairing", "close");
-                PanelCloseRequest.WriteClose((key, value) => request.ExtraData.Add(key, value),
-                    _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice);
-                // Capture the requested choices before a reply updates the list.
-                string wantedArea = _areaChoice.Selected, wantedColour = _colourChoice.Selected;
-                string wantedResponse = _responseChoice.Selected, wantedBrightness = _brightnessChoice.Selected;
+                string wantedArea = null, wantedColour = null, wantedResponse = null, wantedBrightness = null;
+                PanelCloseRequest.WriteClose((key, value) =>
+                {
+                    request.ExtraData.Add(key, value);
+                    if (key == "area_id") wantedArea = value;
+                    else if (key == "colour_mode") wantedColour = value;
+                    else if (key == "response_mode") wantedResponse = value;
+                    else if (key == "brightness") wantedBrightness = value;
+                }, _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice);
                 AppControl.SendLaunchRequest(request, (launch, reply, result) =>
                 {
                     if (closeId != _requestId || !_closing.IsRunning) return;

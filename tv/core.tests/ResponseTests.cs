@@ -170,6 +170,22 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void AcknowledgedResponseFollowsPhoneChangesWithoutResendingOnClose()
+        {
+            var choice = new PanelResponseChoice();
+            choice.Select(ResponseModes.Current);
+            choice.ReadStatus(ResponseModes.Current);
+            choice.ReadStatus(ResponseModes.OutputClocked);
+            var request = new Dictionary<string, string>();
+            choice.WriteRequest(request.Add);
+            Assert.Empty(request);
+            Assert.Equal(ResponseModes.OutputClocked, choice.Selected);
+            Assert.True(PanelCloseRequest.StartWasAccepted(PanelProtocol.Version, "true", "connecting", "",
+                null, "phone-area", null, ColourModes.Dominant, null, ResponseModes.OutputClocked,
+                null, BrightnessLevels.Dim));
+        }
+
+        [Fact]
         public void OutputClockedIsTheDefaultButASavedChoiceIsKept()
         {
             var json = JObject.Parse(NativeOracle.Config().Serialize());

@@ -324,6 +324,8 @@ namespace TizenHueSync.Panel
         // Sub-line of the Home tile: what the level does, in a few words.
         internal static string BrightnessHint(string level)
         {
+            if (Array.IndexOf(PanelNavigation.BrightnessChoices, level) < 0)
+                return "Custom intensity · " + BrightnessLevels.Intensity(level) + " / " + BrightnessLevels.MaxIntensity;
             return level == BrightnessLevels.Dim ? "Half the light"
                 : level == BrightnessLevels.Bright ? "Lifts darker scenes"
                 : level == BrightnessLevels.Brighter ? "A stronger lift"
@@ -333,6 +335,9 @@ namespace TizenHueSync.Panel
         // so retuning BrightnessLevels cannot leave the menu describing old values.
         internal static string BrightnessDetail(string level)
         {
+            if (Array.IndexOf(PanelNavigation.BrightnessChoices, level) < 0)
+                return "Current intensity: " + BrightnessLevels.Intensity(level) + " / " + BrightnessLevels.MaxIntensity
+                    + ". Arrows choose a preset; OK keeps your custom setting.";
             string lift = "up to " + BrightnessLevels.Lift(level).ToString("0.#", CultureInfo.InvariantCulture) + "×";
             return level == BrightnessLevels.Dim ? "Half as much light as Standard, for a dark room."
                 : level == BrightnessLevels.Bright ? "Lifts darker scenes " + lift + ". Bright scenes barely change."
@@ -357,7 +362,13 @@ namespace TizenHueSync.Panel
         private void BrightnessMeter(string id, string level, int x, int y)
         {
             Surface(id, x, y, 120, 84, 12);
-            int chosen = Math.Max(0, Array.IndexOf(PanelNavigation.BrightnessChoices, level));
+            int chosen = Array.IndexOf(PanelNavigation.BrightnessChoices, level);
+            if (chosen < 0)
+            {
+                T(id + "-custom", BrightnessLevels.Intensity(level) + " / " + BrightnessLevels.MaxIntensity,
+                    x + 12, y + 23, 100, 40, 23, Accent, weight: 600);
+                return;
+            }
             for (int i = 0; i < PanelNavigation.BrightnessChoices.Length; i++)
             {
                 int height = 14 + i * 12;
@@ -386,7 +397,8 @@ namespace TizenHueSync.Panel
                 T(id + "-title", BrightnessLevels.Label(level), x + 16, 378, 180, 40, 24, font: PanelFont.Display, weight: focused ? 600 : 500);
                 if (state.Brightness.Selected == level) Chip(id + "-value", state.Brightness.Pending ? "Saving…" : "Current", x + 16, 426, 116);
             }
-            T("brightness-detail", BrightnessDetail(levels[nav.BrightnessFocus]), 72, 498, 1136, 40, 19, Muted);
+            T("brightness-detail", BrightnessDetail(nav.BrightnessFocus < 0 ? state.Brightness.Selected : levels[nav.BrightnessFocus]),
+                72, 498, 1136, 40, 19, Muted);
             if (!state.CanConfigure) Notice("brightness-note", "Finish setup to change the brightness. Open Help & details.", 72, 572, 1136, 44);
             else
             {
@@ -395,7 +407,8 @@ namespace TizenHueSync.Panel
                 T("legend-scenes", "Each card: a dark, a medium and a bright scene", 700, 575, 508, 36, 16, Muted, right: true);
             }
             // While sync runs, the scene the menu holds is shown at the highlighted level.
-            FooterHints("horizontal", "Save", "Cancel", BrightnessPreviewNote(state));
+            FooterHints("horizontal", nav.BrightnessFocus < 0 ? "Keep current" : "Save", "Cancel",
+                nav.BrightnessFocus < 0 ? "Custom intensity stays unchanged until you choose a preset" : BrightnessPreviewNote(state));
         }
         private void Response(PanelNavigation nav, PanelViewState state)
         {
@@ -450,7 +463,7 @@ namespace TizenHueSync.Panel
         }
         private void Api(PanelNavigation nav, PanelViewState state)
         {
-            PageHeading("Home automation", "Let Home Assistant or another app start and stop sync on this TV.");
+            PageHeading("Home automation", "Control your lights from a phone or connect Home Assistant.");
             bool code = state.ApiCode.Length > 0;
             Surface("api-code-card", 72, 214, 552, 340);
             T("api-code-label", "PAIRING CODE", 100, 236, 496, 32, 15, Muted, weight: 600);
@@ -469,13 +482,13 @@ namespace TizenHueSync.Panel
             Surface("api-steps-card", 656, 214, 552, 340);
             T("api-steps-title", "On your device", 680, 230, 504, 38, 21, font: PanelFont.Display, weight: 600);
             string url = "http://" + (state.ApiAddress.Length > 0 ? state.ApiAddress : "<this TV>") + ":" + state.ApiPort;
-            T("api-step-1", "1. Send the code and a name to", 680, 278, 504, 30, 17, Muted);
-            T("api-register", "POST " + url + "/register", 680, 308, 504, 30, 16, Ink, PanelFont.Mono);
-            T("api-register-body", "{\"code\": \"…\", \"name\": \"Home Assistant\"}", 680, 338, 504, 30, 16, Ink, PanelFont.Mono);
-            T("api-step-2", "2. Keep the username and API key it returns.", 680, 384, 504, 30, 17, Muted);
-            T("api-step-3", "3. Start or stop sync with Digest authentication:", 680, 430, 504, 30, 17, Muted);
-            T("api-control", "POST /start · POST /stop", 680, 460, 504, 30, 16, Ink, PanelFont.Mono);
-            T("api-auth", "user = name, password = API key", 680, 490, 504, 30, 16, Ink, PanelFont.Mono);
+            T("api-step-1", "1. On your home Wi-Fi, open this in a browser:", 680, 278, 504, 30, 17, Muted);
+            T("api-register", url, 680, 308, 504, 30, 20, Ink, PanelFont.Mono);
+            T("api-register-body", "2. Enter the code shown here to pair your phone.", 680, 346, 504, 30, 17, Muted);
+            T("api-step-2", "3. Add the page to your phone’s Home Screen.", 680, 384, 504, 30, 17, Muted);
+            T("api-step-3", "For automations: POST /register with code + name.", 680, 430, 504, 30, 16, Muted);
+            T("api-control", "Digest: POST /start · POST /stop", 680, 460, 504, 30, 16, Ink, PanelFont.Mono);
+            T("api-auth", "user = returned username, password = API key", 680, 490, 504, 30, 15, Ink, PanelFont.Mono);
             bool canForget = state.Reached && state.ApiClients > 0;
             if (nav.ApiForgetConfirm)
             {

@@ -99,6 +99,30 @@ namespace TizenHueSync.Core.Tests
                 with.Where(s => s.At < MenuOpens).Select(s => s.Message));
         }
 
+        [Theory]
+        [InlineData(ResponseModes.Current, ColourModes.Average)]
+        [InlineData(ResponseModes.Direct, ColourModes.Average)]
+        [InlineData(ResponseModes.OutputClocked, ColourModes.Average)]
+        [InlineData(ResponseModes.Fast, ColourModes.Average)]
+        [InlineData(ResponseModes.Current, ColourModes.Dominant)]
+        [InlineData(ResponseModes.OutputClocked, ColourModes.Dominant)]
+        public void CustomHeldPreviewAndSaveUseTheSameIntensityAsNormalPlayback(string responseMode, string colourMode)
+        {
+            var sent = Stream(responseMode, colourMode, "custom:33",
+                (.7, control => control.SetPreviewBrightness("custom:73")),
+                (.9, control => control.SetPreviewBrightness("custom:0")),
+                (1.1, control => control.SetPreviewBrightness(null)),
+                (1.25, control => control.SetBrightness("custom:91")));
+            string original = Held(responseMode, colourMode, "custom:33");
+            string preview = Held(responseMode, colourMode, "custom:73");
+            string dark = Held(responseMode, colourMode, "custom:0");
+            string saved = Held(responseMode, colourMode, "custom:91");
+            Assert.NotEqual(original, preview); Assert.NotEqual(preview, saved);
+            foreach (Send message in sent.Where(item => item.At >= .7))
+                Assert.Equal(message.At < .9 ? preview : message.At < 1.1 ? dark : message.At < 1.25 ? original : saved,
+                    Colours(message.Message));
+        }
+
         [Fact]
         public void ABlackHeldSceneStaysBlackAtEveryLevel()
         {

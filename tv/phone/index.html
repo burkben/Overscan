@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0a10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Overscan">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/icon.png">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <title>Overscan</title>
+  <style>
+    :root { color-scheme:dark; --bg:#0b0a10; --card:#15131c; --ink:#f5f1ea; --muted:#b4acbf; --line:#35303f; --accent:#ffc978; --warning:#ffad91; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-width:280px; background:radial-gradient(ellipse at 70% -10%,#51322155,transparent 55%),var(--bg); color:var(--ink); font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    main { max-width:480px; margin:auto; padding:calc(28px + env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left)); }
+    .brand { display:flex; align-items:center; gap:12px; font-size:21px; font-weight:650; letter-spacing:-.6px; }
+    .mark { display:inline-block; width:28px; height:22px; border:3px solid var(--accent); border-radius:7px; box-shadow:0 0 22px #ffc97826; position:relative; }
+    .mark::after { content:""; position:absolute; width:10px; height:3px; border-radius:2px; background:var(--accent); bottom:-8px; left:6px; }
+    h1 { margin:30px 0 22px; font-size:34px; font-weight:650; letter-spacing:-1.3px; line-height:1.2; }
+    .connection { display:flex; align-items:center; gap:9px; font-size:14px; color:var(--muted); margin:0 0 14px; }
+    .dot { width:7px; height:7px; background:var(--muted); border-radius:50%; flex:none; }
+    .connection[data-on="true"] .dot { background:var(--accent); box-shadow:0 0 10px #ffc97840; }
+    .levels { display:flex; flex-wrap:wrap; gap:7px; margin-top:15px; }
+    .levels .level { flex:1 1 auto; width:auto; min-height:44px; padding:9px 11px; border-radius:12px; justify-content:center; }
+    .levels .label { flex:none; font-size:14px; }
+    .levels .selected { display:none; }
+    .intensity-card { border:1px solid var(--line); border-radius:17px; padding:16px 17px 12px; background:var(--card); }
+    .intensity-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .intensity-heading label { font-weight:550; }
+    output { color:var(--accent); font-variant-numeric:tabular-nums; }
+    input[type="range"] { display:block; width:100%; min-height:44px; margin:7px 0 0; accent-color:var(--accent); cursor:pointer; }
+    input[type="range"]:disabled { opacity:.5; cursor:default; }
+    input[type="range"]:focus-visible { outline:3px solid var(--accent); outline-offset:3px; border-radius:8px; }
+    .range-labels { position:relative; display:flex; justify-content:space-between; color:var(--muted); font-size:12px; }
+    .standard-marker { position:absolute; transform:translateX(-50%); left:40%; }
+    .intensity-note { color:var(--muted); margin:10px 0 0; min-height:21px; font-size:13px; }
+    h2 { margin:23px 0 10px; font-size:16px; font-weight:600; }
+    .choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+    .choices .level { min-height:66px; padding:11px 13px; gap:5px; flex-direction:column; justify-content:center; text-align:center; }
+    .choices .label { flex:none; font-size:16px; overflow-wrap:anywhere; }
+    .hint { margin:0 0 12px; color:var(--muted); font-size:13px; }
+    .power { display:block; width:100%; min-height:52px; border:1px solid var(--accent); border-radius:15px; background:var(--accent); color:#2b1b06; font-weight:650; cursor:pointer; }
+    .power[aria-pressed="true"] { color:var(--accent); background:#332519; }
+    .power:disabled { opacity:.65; cursor:default; }
+    button { font:inherit; -webkit-tap-highlight-color:transparent; }
+    .level { min-height:65px; width:100%; padding:13px 17px; display:flex; align-items:center; gap:14px; text-align:left; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:17px; cursor:pointer; }
+    .level[aria-pressed="true"] { border-color:var(--accent); background:#332519; }
+    .level:disabled { cursor:default; opacity:.65; }
+    .level[aria-pressed="true"]:disabled { opacity:.8; }
+    .level:focus-visible, .power:focus-visible, .retry:focus-visible, summary:focus-visible { outline:3px solid var(--accent); outline-offset:4px; }
+    .label { flex:1; font-size:18px; font-weight:550; }
+    .selected { font-size:12px; color:var(--accent); }
+    .level[aria-pressed="false"] .selected { visibility:hidden; }
+    .message { min-height:48px; margin:15px 2px 0; font-size:14px; color:var(--muted); overflow-wrap:anywhere; }
+    .message[data-error="true"] { color:var(--warning); }
+    .retry { min-height:44px; margin:3px 0 14px; padding:9px 19px; color:var(--accent); background:var(--card); border:1px solid var(--line); border-radius:12px; cursor:pointer; }
+    [hidden] { display:none !important; }
+    details { border-top:1px solid var(--line); margin-top:16px; padding-top:7px; color:var(--muted); font-size:14px; }
+    summary { min-height:44px; padding:12px 0; color:var(--ink); cursor:pointer; }
+    details p { margin:8px 0 14px; }
+    details strong { color:var(--ink); font-weight:550; }
+    .local-note { color:var(--muted); margin:19px 0 0; font-size:12px; }
+    noscript p { color:var(--warning); }
+    .pairing { border:1px solid var(--line); border-radius:17px; padding:20px; background:var(--card); }
+    .pairing p { color:var(--muted); font-size:14px; margin:0 0 18px; }
+    .pairing label { display:block; margin:15px 0 6px; font-size:14px; }
+    .pairing input { width:100%; min-height:48px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; color:var(--ink); background:var(--bg); font:inherit; }
+    .pairing input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .pairing .power { margin-top:22px; }
+    #pair-code { letter-spacing:5px; text-transform:uppercase; font-variant-numeric:tabular-nums; }
+    @media (max-width:350px) { main { padding-left:17px; padding-right:17px; } h1 { font-size:30px; } .level { gap:10px; padding-left:13px; padding-right:13px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand"><span class="mark" aria-hidden="true"></span>Overscan</div>
+      <h1 id="page-title">Pair your phone</h1>
+    </header>
+    <section class="pairing" id="pairing">
+      <p>On your TV, open Overscan → Help &amp; details → Home automation. Leave the six-character code on screen while you pair.</p>
+      <form id="pair-form">
+        <label for="pair-code">Code shown on the TV</label>
+        <input id="pair-code" name="code" maxlength="6" minlength="6" pattern="[A-Za-z0-9]{6}" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required>
+        <label for="pair-name">Phone name</label>
+        <input id="pair-name" name="name" maxlength="64" autocomplete="off" spellcheck="false" required>
+        <button class="power" id="pair-submit" type="submit">Pair this phone</button>
+      </form>
+      <p class="message" id="pair-message" role="status" aria-live="polite"></p>
+    </section>
+    <div id="controls" hidden>
+    <p class="connection" id="connection" data-on="false"><span class="dot" aria-hidden="true"></span><span id="status">Connecting to your TV…</span></p>
+    <button class="power" id="power" type="button" aria-pressed="false" disabled>Start sync</button>
+    <p class="message" id="message" role="status" aria-live="polite" aria-atomic="true">Getting your sync settings…</p>
+    <button class="retry" id="retry" type="button" hidden>Try again</button>
+    <h2 id="areas-title">Sync lights</h2>
+    <p class="hint" id="areas-hint">Choose which lights follow the picture. Changing this briefly reconnects sync.</p>
+    <section class="choices" id="areas" aria-labelledby="areas-title" aria-describedby="areas-hint areas-message" aria-busy="true"></section>
+    <p class="hint" id="areas-message" role="status">Loading sync lights…</p>
+    <h2 id="colour-title">Color style</h2>
+    <section class="choices" id="colours" aria-labelledby="colour-title" aria-busy="true"></section>
+    <h2 id="brightness-title">Brightness</h2>
+    <div class="intensity-card">
+      <div class="intensity-heading"><label for="intensity">Intensity</label><output id="intensity-value" for="intensity">—</output></div>
+      <input id="intensity" type="range" min="0" max="100" step="1" value="40" aria-describedby="intensity-note" disabled>
+      <div class="range-labels" aria-hidden="true"><span>Dark</span><span class="standard-marker" id="standard-marker">Standard</span><span>Boosted</span></div>
+      <p class="intensity-note" id="intensity-note">Choose a position on the intensity scale.</p>
+    </div>
+    <section class="levels" id="levels" aria-labelledby="brightness-title" aria-busy="true"></section>
+    <details>
+      <summary id="response-summary">Response</summary>
+      <p class="hint">Choose how changes in the picture reach your lights.</p>
+      <section class="choices" id="responses" aria-label="Sync response" aria-busy="true"></section>
+    </details>
+    </div>
+    <noscript><p>Enable JavaScript in your browser to control the lights.</p></noscript>
+    <details>
+      <summary>Keep this on your Home Screen</summary>
+      <p><strong>iPhone:</strong> Open this page in Safari, tap Share, then choose Add to Home Screen.</p>
+      <p><strong>Android:</strong> Open your browser’s menu and choose Add to Home screen.</p>
+    </details>
+    <p class="local-note">Use your home Wi-Fi with the TV turned on.</p>
+  </main>
+  <script src="/vendor/sha256.min.js" defer></script>
+  <script src="/auth.js" defer></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>

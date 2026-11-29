@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -15,9 +16,8 @@ namespace HueSyncProbe
     ///
     /// <c>GET /status</c> is unauthenticated and read-only. <c>POST /register</c>
     /// exchanges the code shown in Help &amp; details → Home automation for an API
-    /// key. <c>POST /start</c> and <c>POST /stop</c> need HTTP Digest
-    /// authentication (SHA-256) with the device's name as the username and that
-    /// key as the password, so the key never crosses the network. Tested on a
+    /// key over local HTTP. Starting, stopping and editing settings use HTTP Digest
+    /// (SHA-256) with the registered name and key. Tested on a
     /// TV: other devices reach it on an HDMI input, in other apps and in standby.
     ///
     /// The port is open only while it is in use: while a device is registered,
@@ -39,6 +39,8 @@ namespace HueSyncProbe
         private readonly ApiAccess _access;
         private readonly Func<string> _status;
         private readonly Func<bool, string> _setSync;
+        private readonly Func<string, string, string> _setSetting;
+        private readonly IPAddress _address;
         private readonly Action<string> _log;
         private readonly Timer _pairingCheck;
         private TcpListener _listener;
@@ -58,12 +60,15 @@ namespace HueSyncProbe
         /// <paramref name="setSync"/> turns sync on or off and returns null, or
         /// a reason it could not.
         /// </summary>
-        public LocalApi(int port, ApiAccess access, Func<string> status, Func<bool, string> setSync, Action<string> log)
+        public LocalApi(int port, ApiAccess access, Func<string> status, Func<bool, string> setSync,
+            Action<string> log, Func<string, string, string> setSetting = null, IPAddress address = null)
         {
             _port = port;
             _access = access;
             _status = status;
             _setSync = setSync;
+            _setSetting = setSetting;
+            _address = address ?? IPAddress.Any;
             _log = log ?? (_ => { });
             _pairingCheck = new Timer(_ => Refresh(), null, Timeout.Infinite, Timeout.Infinite);
         }
@@ -95,7 +100,7 @@ namespace HueSyncProbe
             TcpListener listener = null;
             try
             {
-                listener = new TcpListener(IPAddress.Any, _port);
+                listener = new TcpListener(_address, _port);
                 listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 listener.Start();
                 // Port 0 (tests) picks a free port once; later opens reuse it.
@@ -180,6 +185,31 @@ namespace HueSyncProbe
             if (request == null && problem == null) return;
             if (request == null) { Error(stream, problem == "too large" ? "413 Payload Too Large" : "400 Bad Request", problem); return; }
 
+            if (request.Headers.TryGetValue("Origin", out string origin))
+            {
+                var endpoint = (IPEndPoint)client.Client.LocalEndPoint;
+                request.Headers.TryGetValue("Host", out string host);
+                if (origin != "http://" + host || (host != endpoint.ToString()
+                    && !(IPAddress.IsLoopback(endpoint.Address) && host == "localhost:" + endpoint.Port)))
+                { Error(stream, "403 Forbidden", "use the TV's local address"); return; }
+            }
+            if (ServeAsset(stream, request)) return;
+            if (PhoneControls.IsSetting(request.Path))
+            {
+                if (request.Method != "POST") { NotAllowed(stream, "POST"); return; }
+                if (AuthorizedClient(stream, request) == null) return;
+                if (!request.Headers.TryGetValue("Content-Type", out string type) ||
+                    !string.Equals(type.Split(';')[0].Trim(), "application/json", StringComparison.OrdinalIgnoreCase))
+                { Error(stream, "415 Unsupported Media Type", "send application/json"); return; }
+                try
+                {
+                    string refused = _setSetting == null ? "settings unavailable" : _setSetting(request.Path, request.Body);
+                    if (refused != null) { Error(stream, "409 Conflict", refused); return; }
+                    Write(stream, "200 OK", _status());
+                }
+                catch (ConfigurationException ex) { Error(stream, "400 Bad Request", ex.Message); }
+                return;
+            }
             switch (request.Path)
             {
                 case "/status":
@@ -242,7 +272,7 @@ namespace HueSyncProbe
             }
         }
 
-        private void SetSync(NetworkStream stream, Request request, bool enabled)
+        private string AuthorizedClient(NetworkStream stream, Request request)
         {
             string header;
             request.Headers.TryGetValue("Authorization", out header);
@@ -255,8 +285,14 @@ namespace HueSyncProbe
                 Error(stream, "401 Unauthorized", header == null ? "authentication required"
                     : stale ? "nonce expired or already used; retry" : "wrong username or API key",
                     "WWW-Authenticate: " + _access.Challenge(stale) + "\r\n");
-                return;
             }
+            return client;
+        }
+
+        private void SetSync(NetworkStream stream, Request request, bool enabled)
+        {
+            string client = AuthorizedClient(stream, request);
+            if (client == null) return;
             string refused;
             try { refused = _setSync(enabled); }
             catch (Exception ex) { refused = "the TV service could not change sync (" + ex.GetType().Name + ")"; }
@@ -360,9 +396,36 @@ namespace HueSyncProbe
 
         private static void Write(NetworkStream stream, string status, string body, string extraHeaders = "")
         {
-            byte[] content = Encoding.UTF8.GetBytes(body);
+            WriteBytes(stream, status, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(body), extraHeaders);
+        }
+
+        private static bool ServeAsset(NetworkStream stream, Request request)
+        {
+            string name, type;
+            switch (request.Path)
+            {
+                case "/": name = "index.html"; type = "text/html; charset=utf-8"; break;
+                case "/app.js": case "/auth.js": case "/vendor/sha256.min.js":
+                    name = request.Path.Substring(1).Replace('/', '.'); type = "text/javascript"; break;
+                case "/icon.png": name = "icon.png"; type = "image/png"; break;
+                case "/manifest.webmanifest": name = "manifest.webmanifest"; type = "application/manifest+json"; break;
+                default: return false;
+            }
+            if (request.Method != "GET") { NotAllowed(stream, "GET"); return true; }
+            using (var resource = typeof(ApiAccess).Assembly.GetManifestResourceStream("TizenHueSync.Phone." + name))
+            using (var bytes = new MemoryStream())
+            {
+                if (resource == null) { Error(stream, "500 Internal Server Error", "phone asset missing"); return true; }
+                resource.CopyTo(bytes);
+                WriteBytes(stream, "200 OK", type, bytes.ToArray(), "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n");
+            }
+            return true;
+        }
+
+        private static void WriteBytes(NetworkStream stream, string status, string type, byte[] content, string extraHeaders)
+        {
             string head = "HTTP/1.1 " + status + "\r\n"
-                + "Content-Type: application/json; charset=utf-8\r\n"
+                + "Content-Type: " + type + "\r\nX-Content-Type-Options: nosniff\r\n"
                 + "Content-Length: " + content.Length.ToString(CultureInfo.InvariantCulture) + "\r\n"
                 + "Cache-Control: no-store\r\n"
                 + extraHeaders

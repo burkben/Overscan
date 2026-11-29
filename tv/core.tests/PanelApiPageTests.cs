@@ -144,7 +144,7 @@ namespace TizenHueSync.Core.Tests
             state.ApiCode = "K7Q2MX"; state.ApiAddress = "192.0.2.40";
             var shown = PanelScene.Create(nav, state);
             Assert.Equal("K 7 Q 2 M X", shown.Elements.Single(e => e.Id == "api-code").Text);
-            Assert.Equal("POST http://192.0.2.40:8765/register", shown.Elements.Single(e => e.Id == "api-register").Text);
+            Assert.Equal("http://192.0.2.40:8765", shown.Elements.Single(e => e.Id == "api-register").Text);
             Assert.Equal("Waiting for a device…", shown.Elements.Single(e => e.Id == "api-status").Text);
 
             state.ApiRegistered = "Home Assistant"; state.ApiClients = 1;

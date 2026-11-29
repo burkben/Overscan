@@ -58,9 +58,9 @@ namespace TizenHueSync.Panel
         internal static readonly string[] BrightnessChoices = BrightnessLevels.All;
         /// <summary>
         /// The level the lights should show while the brightness picker is open:
-        /// the highlighted one. Null on every other page. Never saved.
+        /// the highlighted preset. Null for a custom setting or any other page. Never saved.
         /// </summary>
-        public string BrightnessPreview { get { return Page == PanelPage.Brightness ? BrightnessChoices[BrightnessFocus] : null; } }
+        public string BrightnessPreview { get { return Page == PanelPage.Brightness && BrightnessFocus >= 0 ? BrightnessChoices[BrightnessFocus] : null; } }
         public int DetailFocus { get; private set; }
         public int HelpFocus { get; private set; }
         public int ResponseFocus { get; private set; }
@@ -123,7 +123,7 @@ namespace TizenHueSync.Panel
                 else if (HomeFocus == Brightness && key == PanelKey.Accept)
                 {
                     Page = PanelPage.Brightness;
-                    BrightnessFocus = Math.Max(0, Array.IndexOf(BrightnessChoices, state.Brightness.Selected));
+                    BrightnessFocus = Array.IndexOf(BrightnessChoices, state.Brightness.Selected);
                 }
                 else if (HomeFocus == Help && key == PanelKey.Accept) { Page = PanelPage.Help; HelpFocus = 0; }
             }
@@ -165,13 +165,29 @@ namespace TizenHueSync.Panel
                 if (vertical || horizontal)
                 {
                     int before = BrightnessFocus;
-                    BrightnessFocus = Clamp(BrightnessFocus + (key == PanelKey.Right || key == PanelKey.Up ? 1 : -1), BrightnessChoices.Length - 1);
+                    int step = key == PanelKey.Right || key == PanelKey.Up ? 1 : -1;
+                    if (BrightnessFocus < 0)
+                    {
+                        int intensity = BrightnessLevels.Intensity(state.Brightness.Selected);
+                        if (step > 0)
+                        {
+                            for (int i = 0; i < BrightnessChoices.Length; i++)
+                                if (BrightnessLevels.Intensity(BrightnessChoices[i]) > intensity) { BrightnessFocus = i; break; }
+                        }
+                        else
+                        {
+                            for (int i = BrightnessChoices.Length - 1; i >= 0; i--)
+                                if (BrightnessLevels.Intensity(BrightnessChoices[i]) < intensity) { BrightnessFocus = i; break; }
+                        }
+                    }
+                    else BrightnessFocus = Clamp(BrightnessFocus + step, BrightnessChoices.Length - 1);
                     // The lights show the highlighted level at once; nothing is saved.
                     if (BrightnessFocus != before) return new PanelAction(PanelActionKind.Preview);
                 }
                 else if (key == PanelKey.Accept && state.CanConfigure)
                 {
                     Page = PanelPage.Home;
+                    if (BrightnessFocus < 0) return new PanelAction(PanelActionKind.Preview);
                     return new PanelAction(PanelActionKind.Brightness, BrightnessChoices[BrightnessFocus]);
                 }
             }

@@ -50,6 +50,7 @@ namespace TizenHueSync.Panel
             _areas = areas;
             _reported = id;
             _reportedName = string.IsNullOrEmpty(name) ? "Entertainment area" : name;
+            if (_wanted == id) _wanted = null;
             // A refreshed list may remove a deleted area. Stop re-sending that
             // stale choice so the user can select an available replacement.
             if (_wanted != null && HasAreas && !Array.Exists(_areas, a => a.Id == _wanted)) _wanted = null;
