@@ -6,6 +6,7 @@ service. A separate NUI application provides the remote-controlled menu.
 ```mermaid
 flowchart LR
     Menu[Overscan menu] -->|AppControl| Runtime[TV service]
+    Phone[Phone controls] -->|Local HTTP| Runtime
     Capture[Native video capture] --> Slot[Latest frame]
     Slot --> Mapping[Color and light mapping]
     Mapping --> Sender[DTLS sender]
@@ -23,6 +24,7 @@ flowchart LR
 | `tv/service` | Tizen Preference, background workers and device capture |
 | `tv/ui` | NUI launcher and renderer |
 | `tv/shared` | Menu scene, remote navigation and AppControl protocol |
+| `tv/phone` | Local phone page embedded in the portable core |
 | `tv/core.tests` | Unit/integration tests, synthetic fixtures and frozen capture oracle |
 | `tv/ui.preview` | Exports shared layout geometry for desktop inspection |
 | `tv/build`, `tv/package.checks` | Private JSON assembly generation and packaged startup verification |
@@ -111,6 +113,19 @@ take it. The request carries only a generic `User-Agent`. The app cannot install
 packages itself; Apps2Samsung re-signs each release for the TV it installs on.
 
 ## Pairing, ownership and shutdown
+
+The service owns a bounded HTTP listener on port 9080 for phone controls. It
+passes one validated brightness, color, response or power change to the existing
+`NativeSyncService` setter under the runtime lock. Phone requests preserve the
+TV menu's hold and use the same Preference persistence. They neither launch the
+TV menu nor replace capture or streaming workers. Each callback checks display
+power, pairing context and the current runtime before applying a change.
+
+The listener serves one bounded connection at a time and closes with the service,
+before runtime shutdown takes its lock. Limits cover request headers/body, total
+read time and response writes. The credential-free API validates local Host and
+Origin and requires a custom header for mutations. Access is unauthenticated on
+the trusted home network, like the Python reference's local web controls.
 
 Setup discovers a bridge, pairs through the physical link button and saves the
 credentials and Entertainment area in this TV's Preference data. An incomplete

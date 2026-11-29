@@ -15,6 +15,16 @@ network. The app uses Hue's discovery service as a fallback and contacts the
 bridge directly for pairing, room selection and streaming. It does not send
 video frames to an external service or include analytics.
 
+While its TV service runs, Overscan serves phone controls over HTTP on port 9080.
+Any device that can reach that port can read sync status and change brightness,
+color style, response or sync on/off without a password. The API exposes no Hue
+credentials, pairing, reset or room selection. Use it on a trusted home network;
+do not forward the port to the internet. HTTP does not encrypt these controls.
+Literal local Host validation, same-origin checks, a custom mutation header and
+no CORS support prevent ordinary cross-origin browser requests; they do not
+authenticate other devices on the network. Requests have size/time bounds and
+the page loads its assets directly from the TV.
+
 While the menu is open, Overscan also reads this repository's list of releases
 from GitHub, at most once a day, so it can say when a newer version is
 available. That request carries nothing about you, your TV or your lights;

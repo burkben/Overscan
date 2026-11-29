@@ -24,8 +24,10 @@ namespace TizenHueSync.Panel
             string requestedBrightness = null, string reportedBrightness = null)
         {
             return version == PanelProtocol.Version && enabled == "true" && !string.IsNullOrEmpty(state) && state != "error"
-                && string.IsNullOrEmpty(warning) && requestedArea == reportedArea && requestedColour == reportedColour
-                && requestedResponse == reportedResponse && requestedBrightness == reportedBrightness;
+                && string.IsNullOrEmpty(warning) && requestedArea == reportedArea
+                && (requestedColour == null || requestedColour == reportedColour)
+                && (requestedResponse == null || requestedResponse == reportedResponse)
+                && (requestedBrightness == null || requestedBrightness == reportedBrightness);
         }
 
     }

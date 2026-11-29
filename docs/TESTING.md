@@ -1,3 +1,21 @@
+# Phone-control qualification
+
+The 1.2.8 candidate adds a local phone page for the existing Start/Stop,
+brightness, color and response controls. It preserves the standard `tizen50`
+package target, capture pipeline and service lifecycle.
+
+Host checks must cover every offered control through the real HTTP listener and
+native settings persistence, invalid/cross-origin requests, unavailable runtime,
+bounded input and shutdown, and TV menu acknowledgement after phone changes.
+Browser checks cover confirmed selections and power after reload, narrow phone
+layouts, offline/retry behavior, foreground refresh, the manifest and icon.
+
+Before qualifying this package on a TV, verify the page on the same home network,
+Start/Stop including actual light restoration, settings while viewing HDMI and
+built-in apps, alternating TV/phone changes, standby and wake, and a full restart.
+Check the home-screen shortcut in Safari and Android browsers. Host tests and
+checks of a separately customized package do not qualify this exact installer.
+
 # 1.2.5 qualification status
 
 1.2.5 changes three things in 1.2.4. It adds a Brightness setting with five levels on the main menu, screen capture now leaves the bottom edge out of the mapping when the room has no light along it, as the color sampler already did, and the menu says when a newer release is available. On November 21 the maintainer installed a 1.2.5 candidate on both Frames, the 2019 LS03R (Tizen 5.0) and the 2022 LS03B (Tizen 6.5): the brightness levels worked, and the bottom-edge change appeared to. Choosing a level in the menu changed nothing until the menu closed, because the menu holds the lights, so the picker now shows the highlighted level on the held lights. Later that day, with 1.2.5 on the 2019 Frame, the preview worked, and Technical details → Timings showed the update check reaching GitHub. Neither has been tried on the 2022 Frame. **The full device checklist has not been run.**

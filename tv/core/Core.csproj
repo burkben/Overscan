@@ -20,6 +20,12 @@
     <PackageReference Include="Portable.BouncyCastle" Version="1.9.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="..\phone\index.html" LogicalName="TizenHueSync.Phone.index.html" />
+    <EmbeddedResource Include="..\phone\manifest.webmanifest" LogicalName="TizenHueSync.Phone.manifest.webmanifest" />
+    <EmbeddedResource Include="..\ui\shared\res\tizenhuesync.png" LogicalName="TizenHueSync.Phone.icon.png" />
+  </ItemGroup>
+
   <Import Project="..\build\PrivateJson.targets" />
   <Import Project="..\build\PublicPaths.props" />
 

@@ -221,9 +221,13 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(ColourModes.Average, choice.Selected);
             request.Clear();
             choice.ReadStatus(ColourModes.Average);
-            choice.WriteRequest(request.Add); // BACK/retry repeats the latest choice
-            Assert.Equal(ColourModes.Average, request["colour_mode"]);
+            choice.WriteRequest(request.Add);
+            Assert.Empty(request);
             Assert.DoesNotContain("applying", choice.Label);
+            choice.ReadStatus(ColourModes.Dominant);
+            Assert.Equal(ColourModes.Dominant, choice.Selected);
+            choice.WriteRequest(request.Add);
+            Assert.Empty(request);
         }
     }
 }

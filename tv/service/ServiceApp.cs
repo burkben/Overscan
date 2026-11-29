@@ -16,6 +16,8 @@ namespace HueSyncProbe
         private readonly CancellationTokenSource _stop = new CancellationTokenSource();
         private volatile NativeRuntime _runtime;
         private PairingController _pairing;
+        private PhoneControlServer _phone;
+        private string _phoneReport = "";
         private readonly object _runtimeGate = new object();
         private NativeSyncService Sync { get { return _runtime?.Sync; } }
         private string _startupError = "";
@@ -52,6 +54,52 @@ namespace HueSyncProbe
                     AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName()).ToArray());
                 Log(_startupError);
             }
+            try
+            {
+                _phone = new PhoneControlServer(PhoneControl);
+                _phone.Start();
+                _phoneReport = "Phone control: http://<TV-IP>:" + _phone.Port + "/";
+                Log(_phoneReport);
+            }
+            catch (System.Net.Sockets.SocketException error)
+            {
+                _phone?.Dispose(); _phone = null;
+                _phoneReport = "Phone control unavailable: " + error.SocketErrorCode;
+                Log(_phoneReport);
+            }
+        }
+
+        private PhoneControlState PhoneControl(PhoneControlChange change)
+        {
+            lock (_runtimeGate)
+            {
+                var display = Tizen.System.Display.State;
+                if (_stop.IsCancellationRequested
+                    || display != Tizen.System.DisplayState.Normal && display != Tizen.System.DisplayState.Dim)
+                    return new PhoneControlState(false, null, false, "Turn on the TV to control sync.", "");
+                var setup = _pairing?.Status;
+                var sync = Sync;
+                if (setup == null || !_pairing.AllowsControls(setup.Context) || sync == null)
+                    return new PhoneControlState(false, null, false, "Finish setup in Overscan on the TV, then try again.", "");
+                if (change != null)
+                {
+                    if (change.Brightness != null) sync.SetBrightness(change.Brightness);
+                    if (change.ColourMode != null) sync.SetColourMode(change.ColourMode);
+                    if (change.ResponseMode != null) sync.SetResponseMode(change.ResponseMode);
+                    if (change.Enabled.HasValue) sync.SetEnabled(change.Enabled.Value);
+                }
+                bool holding = sync.Control.HoldUntil > MonotonicClock.Instance.Now;
+                string message = !string.IsNullOrEmpty(sync.Error) ? sync.Error
+                    : !sync.Control.Enabled ? sync.State == "off"
+                        ? "Sync is stopped. Your choices are saved for the next session."
+                        : "Sync is stopping and releasing the lights."
+                    : holding ? "Close Overscan on the TV to resume picture sync."
+                    : sync.State != "streaming" ? "Sync is enabled and waiting to send colors."
+                    : "";
+                return new PhoneControlState(true, sync.Control.Brightness, sync.Control.Enabled, message, sync.SettingsWarning,
+                    sync.Control.ColourMode, sync.Control.ResponseMode,
+                    sync.Control.Enabled && sync.State == "streaming" && sync.Receiving && !holding);
+            }
         }
 
         private void Log(string message)
@@ -64,8 +112,8 @@ namespace HueSyncProbe
         {
             base.OnAppControlReceived(e);
             ReceivedAppControl request = e.ReceivedAppControl;
-            // Only the bundled panel controls the stream. No LAN control
-            // endpoint and no credential-bearing AppControl messages exist.
+            // AppControl belongs to the bundled panel. The phone listener
+            // has a separate path into the same native sync controls.
             string error = "";
             try
             {
@@ -140,7 +188,8 @@ namespace HueSyncProbe
                     + (string.IsNullOrEmpty(sync?.StartupReport) ? "" : "\n" + sync.StartupReport)
                     + (edge.Length == 0 ? "" : "\n" + edge)
                     + (sampler.Length == 0 ? "" : "\n" + sampler)
-                    + "\n" + _updates.Report(PanelProtocol.Version), sync?.ShutdownReport,
+                    + "\n" + _updates.Report(PanelProtocol.Version)
+                    + "\n" + _phoneReport, sync?.ShutdownReport,
                 sync?.Control.ColourMode, sync?.AreaId, sync?.AreasJson, sync?.AreasError,
                 Volatile.Read(ref _areaRefresh) != 0, sync?.Control.ResponseMode
 #if CAPTURE_MEASUREMENT
@@ -188,6 +237,7 @@ namespace HueSyncProbe
 
         protected override void OnTerminate()
         {
+            _phone?.Dispose();
             _stop.Cancel(); _pairing?.Cancel();
             lock (_runtimeGate) _runtime?.Stop(false);
             base.OnTerminate();

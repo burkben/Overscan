@@ -401,6 +401,31 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void AcknowledgedMenuBrightnessFollowsLaterPhoneChoicesWithoutResending()
+        {
+            var choice = new PanelBrightnessChoice();
+            choice.ReadStatus(BrightnessLevels.Standard);
+            choice.Select(BrightnessLevels.Brightest);
+            choice.ReadStatus(BrightnessLevels.Brightest);
+            var request = new Dictionary<string, string>();
+            choice.WriteRequest(request.Add);
+            Assert.Empty(request);
+
+            choice.ReadStatus(BrightnessLevels.Dim);
+            Assert.Equal(BrightnessLevels.Dim, choice.Selected);
+            Assert.False(choice.Pending);
+            PanelCloseRequest.WriteClose(request.Add, 1, new PanelAreaChoice(), new PanelColourChoice(),
+                new PanelResponseChoice(), choice);
+            Assert.DoesNotContain("brightness", request.Keys);
+
+            choice.Select(BrightnessLevels.Brighter);
+            choice.ReadStatus(BrightnessLevels.Dim);
+            request.Clear();
+            choice.WriteRequest(request.Add);
+            Assert.Equal("brighter", request["brightness"]);
+        }
+
+        [Fact]
         public void TheStatusReplyAndTheCloseRequestCarryTheLevel()
         {
             var fields = new Dictionary<string, string>();
@@ -424,6 +449,8 @@ namespace TizenHueSync.Core.Tests
                 "average", "average", "fast", "fast", "dim", "dim"));
             Assert.False(PanelCloseRequest.StartWasAccepted(PanelProtocol.Version, "true", "streaming", "", "area", "area",
                 "average", "average", "fast", "fast", "dim", "standard"));
+            Assert.True(PanelCloseRequest.StartWasAccepted(PanelProtocol.Version, "true", "streaming", "", "area", "area",
+                "average", "average", "fast", "fast", null, "bright"));
         }
 
         private static PanelViewState Ready()

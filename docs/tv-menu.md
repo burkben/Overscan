@@ -42,6 +42,60 @@ show the highlighted level on the scene the menu is holding, so you can compare
 levels before saving; BACK returns them to the saved level. Changing the level
 does not restart the bridge session.
 
+## Phone controls
+
+Open Overscan once on the TV to start its service and finish pairing. While the
+TV is on, open `http://<TV-IP>:9080/` on a phone connected to the same home
+network. Find the TV's IP address in its network settings. The phone page offers
+Start/Stop sync, Average/Dominant color styles, the existing response modes, and
+Dim, Standard, Bright, Brighter and Brightest brightness. Choices apply through
+the same native controls and save on the TV. When sync is stopped, picture
+choices are saved for the next session. A persistence warning means a restart
+may lose the change.
+
+On iPhone, open the page in Safari and choose Share → Add to Home Screen. On
+Android, use the browser menu's Add to Home screen option. The shortcut connects
+directly to the TV; it needs no computer or cloud account. If the TV's IP changes,
+open its new address and replace the shortcut. The page is reachable while the
+Overscan service is running; open Overscan on the TV if a restart stopped it.
+
+The TV menu follows acknowledged phone choices instead of resending its old
+selections. Pending TV choices still retry until acknowledged. Start confirms
+color, response and brightness only when its request sends that choice, so a
+newer phone choice does not prevent returning to playback. Acknowledged TV power
+intent is retired too, so BACK preserves a later phone Start/Stop choice.
+
+Phone Start preserves a foreground TV menu's picture hold: close the TV menu to
+resume following the program. Stop uses the normal session cancellation and
+light-restoration path. Its reply acknowledges the saved off choice; bridge
+cleanup completes asynchronously. The phone page distinguishes enabled sync
+from active streaming with a fresh picture.
+
+Devices on the home network can use this local HTTP page without a password.
+It exposes sync controls and status, never Hue credentials or bridge settings.
+Host/Origin validation and a custom write header reject requests from other
+websites; no cross-origin access is supplied. See [security](../SECURITY.md).
+
+`GET /api/status` returns availability, brightness, color style, response mode,
+saved enabled state, a streaming/picture indication, messages and offered choices.
+Each POST accepts exactly one JSON field:
+
+| Endpoint | Field |
+| --- | --- |
+| `/api/brightness` | `brightness`: one of the five offered level names |
+| `/api/colour-mode` | `colour_mode`: `average` or `dominant` |
+| `/api/response-mode` | `response_mode`: `current`, `direct`, `output-clocked` or `fast` |
+| `/api/sync` | `enabled`: boolean |
+
+Every write requires `Content-Type: application/json` and `X-Overscan-Control: 1`.
+A response reports the applied value and any persistence warning. Writes return
+503 while the TV is in standby, the runtime is unavailable or pairing is changing.
+The page serializes writes, confirms selections from replies, and refreshes on
+returning to the foreground. A lost reply leaves the change unconfirmed until
+the next status read.
+
+## Other TV controls
+
 **Response experiment** offers Current (the earlier default), Direct and
 Output-clocked (the default for TVs without a saved choice).
 UP/DOWN highlights a mode, OK saves it and returns to the main menu, and BACK

@@ -149,6 +149,10 @@ namespace HueSyncProbe.Ui
                             return;
                         }
                         ReadStatus(reply);
+                        // Retire acknowledged power intent so BACK preserves a later phone change.
+                        if (_pendingPower < 0 && _requestPower >= 0 && _lastPower == _requestPower
+                            && Read(reply, "enabled") == (_requestPower == 1 ? "true" : "false"))
+                            _lastPower = _optimistic = -1;
                         _request = null; _requestPower = -1;
                         _reached = true; _connectionError = ""; _failedRequests = 0;
                         if (_pendingPower >= 0) _nextRequest = DateTime.MinValue;
@@ -242,11 +246,17 @@ namespace HueSyncProbe.Ui
                 var request = new AppControl { ApplicationId = ServiceAppId, Operation = AppControlOperations.Default };
                 _setup.WriteContext((key, value) => request.ExtraData.Add(key, value));
                 if (!_setup.Ready) request.ExtraData.Add("setup_cancel", "true");
-                PanelCloseRequest.WriteClose((key, value) => request.ExtraData.Add(key, value),
+                string wantedBrightness = null, wantedColour = null, wantedResponse = null;
+                PanelCloseRequest.WriteClose((key, value) =>
+                    {
+                        request.ExtraData.Add(key, value);
+                        if (key == "brightness") wantedBrightness = value;
+                        if (key == "colour_mode") wantedColour = value;
+                        if (key == "response_mode") wantedResponse = value;
+                    },
                     _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice);
                 // Capture the requested choices before a reply updates the list.
-                string wantedArea = _areaChoice.Selected, wantedColour = _colourChoice.Selected;
-                string wantedResponse = _responseChoice.Selected, wantedBrightness = _brightnessChoice.Selected;
+                string wantedArea = _areaChoice.Selected;
                 AppControl.SendLaunchRequest(request, (launch, reply, result) =>
                 {
                     if (closeId != _requestId || !_closing.IsRunning) return;

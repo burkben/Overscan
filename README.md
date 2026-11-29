@@ -32,11 +32,13 @@ and I only tested this with downlights, so I would love feedback and more test r
   follow the picture.
 - Includes a response setting for comparing how quickly and how smoothly the
   lights follow the picture. Output-clocked is the default.
+- Provides a [phone page](docs/tv-menu.md#phone-controls) for Start/Stop,
+  brightness, color style and response over home Wi-Fi, with a home-screen shortcut.
 - Lets you change bridges or rerun pairing from Help & details.
 
 ## Try it
 
-This is the **1.2.5 prerelease**. Build an installer using the
+This is the **1.2.8 prerelease**. Build an installer using the
 [build guide](docs/BUILDING.md), then follow the [installation and pairing
 guide](docs/INSTALL.md). Downloadable installers will be listed under
 [Releases](https://github.com/burkben/Overscan/releases) when available.

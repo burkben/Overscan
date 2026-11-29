@@ -166,6 +166,16 @@ namespace TizenHueSync.Core.Tests
             var service = new NativeSyncService(NativeOracle.Config(), frames, c => saved = c.Serialize());
             service.SetResponseMode(action.Value);
             Assert.Equal(action.Value, SyncConfiguration.Parse(saved).Tv.ResponseMode);
+            state.Response.ReadStatus(action.Value);
+            request.Clear();
+            state.Response.WriteRequest(request.Add);
+            Assert.Empty(request);
+            state.Response.ReadStatus(ResponseModes.Direct);
+            Assert.Equal(ResponseModes.Direct, state.Response.Selected);
+            state.Response.WriteRequest(request.Add);
+            Assert.Empty(request);
+            Assert.True(PanelCloseRequest.StartWasAccepted(PanelProtocol.Version, "true", "streaming", "",
+                "area", "area", null, ColourModes.Dominant, null, ResponseModes.Direct));
             Assert.Throws<ConfigurationException>(() => service.SetResponseMode("invalid"));
         }
 

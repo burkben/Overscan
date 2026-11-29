@@ -25,7 +25,11 @@ namespace TizenHueSync.Panel
             _wanted = mode;
         }
         public void ReadStatus(string mode)
-        { if (ColourModes.IsValid(mode)) _reported = mode; }
+        {
+            if (!ColourModes.IsValid(mode)) return;
+            _reported = mode;
+            if (_wanted == mode) _wanted = null;
+        }
         public void WriteRequest(Action<string, string> add)
         { if (_wanted != null) add("colour_mode", _wanted); }
     }
@@ -40,11 +44,16 @@ namespace TizenHueSync.Panel
             if (!ResponseModes.IsValid(mode)) throw new ArgumentException("Unknown response choice.");
             _wanted = mode;
         }
-        public void ReadStatus(string mode) { if (ResponseModes.IsValid(mode)) _reported = mode; }
+        public void ReadStatus(string mode)
+        {
+            if (!ResponseModes.IsValid(mode)) return;
+            _reported = mode;
+            if (_wanted == mode) _wanted = null;
+        }
         public void WriteRequest(Action<string, string> add) { if (_wanted != null) add("response_mode", _wanted); }
     }
 
-    /// <summary>The same latest-choice-wins contract for the brightness level.</summary>
+    /// <summary>Keep a brightness choice pending until acknowledged, then follow shared TV/phone state.</summary>
     internal sealed class PanelBrightnessChoice
     {
         private string _reported = BrightnessLevels.Default, _wanted;
@@ -55,7 +64,12 @@ namespace TizenHueSync.Panel
             if (!BrightnessLevels.IsValid(level)) throw new ArgumentException("Unknown brightness choice.");
             _wanted = level;
         }
-        public void ReadStatus(string level) { if (BrightnessLevels.IsValid(level)) _reported = level; }
+        public void ReadStatus(string level)
+        {
+            if (!BrightnessLevels.IsValid(level)) return;
+            _reported = level;
+            if (_wanted == level) _wanted = null;
+        }
         public void WriteRequest(Action<string, string> add) { if (_wanted != null) add("brightness", _wanted); }
     }
 }
