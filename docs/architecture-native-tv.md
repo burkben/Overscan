@@ -136,10 +136,13 @@ cannot run it. Only one TV should sync through a shared bridge at a time.
 
 ## Start at boot
 
-The service manifest sets `on-boot` and `auto-restart`, so the service runs after
-a full restart before anyone opens the menu. Samsung's store rejects these
-attributes; a sideloaded install accepts them. Tizen's launch-on-event cannot
-start an app at boot.
+The service manifest sets `on-boot` and `auto-restart`. Whether the service then
+starts at boot depends on the TV. On a 2023 S90C (Tizen 9) it runs after a full
+restart before anyone opens the menu. On a 2019 Frame (LS03R, Tizen 5.0) it
+doesn't, and the service, with the local API, starts once Overscan has been
+opened after power-on.
+Samsung's store rejects these attributes; a sideloaded install accepts them.
+Tizen's launch-on-event cannot start an app at boot.
 
 When Tizen starts the service at boot, sync left on in an earlier boot stays
 off, so a TV never starts lighting the room on its own at power-on; the menu or

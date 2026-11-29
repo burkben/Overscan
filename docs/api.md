@@ -2,10 +2,11 @@
 
 Overscan's TV service answers HTTP requests on port 8765 of the local network.
 Home Assistant or another app can use it to read the sync state and to start or
-stop sync while another input or app is on screen. The service starts at boot,
-so the API answers before anyone opens the menu (see
-[Start at boot](architecture-native-tv.md#start-at-boot)). When the service
-starts at boot, sync is off until the menu or `/start` turns it on.
+stop sync while another input or app is on screen. Whether the service starts
+at boot depends on the TV. Where it does, the API answers before anyone opens
+the menu; where it doesn't, the API answers once Overscan has been opened after
+power-on (see [Start at boot](architecture-native-tv.md#start-at-boot)). When
+the service starts at boot, sync is off until the menu or `/start` turns it on.
 
 The port is open only while it is in use: while at least one device is
 registered, or while **Help & details → Home automation** is open. On a TV that
@@ -116,7 +117,7 @@ curl --digest -u 'Home Assistant:<api_key>' -X POST http://<tv-address>:8765/sto
 
 | Status | Meaning |
 | --- | --- |
-| 200 | Done. Sync then connects as it does from the menu; `/status` shows its progress |
+| 200 | Done. Sync then connects as it does from the menu; `/status` shows its progress. While the Overscan menu is open on the TV, it holds the lights, so they follow the picture only once the menu closes |
 | 401 | Not signed, or a wrong username or key. `stale=true` in the challenge means the nonce expired or was already used: sign again with the new one |
 | 409 | Not possible now: setup isn't finished, no room is chosen, the TV can't be captured, or (for `/start`) the screen is off |
 
@@ -179,15 +180,16 @@ are registered.
 
 ## Tested
 
-The status endpoint and the start at boot were tested on one TV, connected by
-Ethernet:
+The status endpoint was tested on a 2023 S90C (Tizen 9), connected by Ethernet,
+and the start at boot also on a 2019 Frame (LS03R, Tizen 5.0):
 
-| Check | Result |
-| --- | --- |
-| Reply with the menu open, after it closes, with sync on and off, on an HDMI input, in a TV app | Works |
-| Reply in standby and after waking | Works |
-| Reply after a power cut, before opening Overscan | Works |
-| Same, with launch-on-event only and no on-boot | No reply |
+| Check | TV | Result |
+| --- | --- | --- |
+| Reply with the menu open, after it closes, with sync on and off, on an HDMI input, in a TV app | S90C | Works |
+| Reply in standby and after waking | S90C | Works |
+| Reply after a power cut, before opening Overscan | S90C | Works |
+| Reply after a power cut, before opening Overscan, with launch-on-event instead of on-boot | S90C | No reply |
+| Reply after a power cut, before opening Overscan | 2019 Frame | No reply |
 
 Registering a device and starting and stopping sync over the API have also been
 tested on a TV. The automated tests sign requests with .NET's own Digest client
