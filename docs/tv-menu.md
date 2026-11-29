@@ -18,12 +18,14 @@ choice does not change it until you confirm.
 | Room | Choose and confirm an Entertainment area from the paired bridge. |
 | Color | Choose and confirm Average or experimental Dominant. |
 | Brightness | Choose and confirm how bright the lights follow the picture: Dim, Standard, Bright, Brighter or Brightest. |
-| Help & details | Setup help, installed version and any newer release, Response experiment, Change bridge and Technical details. |
+| Help & details | Setup help, installed version and any newer release, Response experiment, Change bridge, Technical details and Home automation. |
 | Retry connection | Retry the TV service connection when it cannot be reached. |
 
 **BACK** cancels an unconfirmed picker. From Technical details it returns to Help;
 from Help it returns to the main menu. From the main menu it closes Overscan and
 releases the color hold, retaining whether sync was enabled or disabled.
+When the TV starts the Overscan service at power-on, sync is off even if it was
+on before; choose Start again to sync.
 
 Reopening Overscan pauses color changes while you choose. Start/Resume closes
 only after the service confirms; a failed confirmation leaves the menu open
@@ -57,6 +59,13 @@ GitHub at most once a day, and Technical details → Timings shows what it found
 Room, color, brightness and response preferences are saved separately on each TV. Changing rooms
 stops and restores the old room before starting the new one. TVs sharing a
 bridge must take turns syncing.
+
+**Home automation** shows a six-character code, the TV's address and how to
+register a device such as Home Assistant. The code works only while this page is
+open. BACK returns to Help and ends the code. The TV listens for these requests
+only while this page is open or a device is registered. **Forget devices**
+removes every registered device after a confirmation that defaults to keeping
+them. See the [local API](api.md).
 
 Use **Help & details → Change bridge → Stop & reset pairing** to run setup again.
 The confirmation defaults to keeping the current pairing. Reset is described in

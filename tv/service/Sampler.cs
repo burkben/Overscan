@@ -52,6 +52,11 @@ namespace HueSyncProbe
 
         public static void Stop() => _running = false;
 
+        // Set once the menu has been opened since the service started: the TV is
+        // up, so the color sampler may be loaded before sync is on.
+        static volatile bool _menuOpened;
+        public static void MenuOpened() => _menuOpened = true;
+
         // Written by the capture thread, read when the menu asks for its report.
         static volatile bool _captureBottom = true, _capturePublished;
 
