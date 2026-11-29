@@ -417,7 +417,7 @@ namespace HueSyncProbe
             {
                 if (resource == null) { Error(stream, "500 Internal Server Error", "phone asset missing"); return true; }
                 resource.CopyTo(bytes);
-                WriteBytes(stream, "200 OK", type, bytes.ToArray(), "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n");
+                WriteBytes(stream, "200 OK", type, bytes.ToArray(), "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\r\nX-Frame-Options: DENY\r\nReferrer-Policy: same-origin\r\n");
             }
             return true;
         }
