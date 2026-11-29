@@ -20,6 +20,15 @@
     <PackageReference Include="Portable.BouncyCastle" Version="1.9.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="..\phone\index.html" LogicalName="TizenHueSync.Phone.index.html" />
+    <EmbeddedResource Include="..\phone\app.js" LogicalName="TizenHueSync.Phone.app.js" />
+    <EmbeddedResource Include="..\phone\auth.js" LogicalName="TizenHueSync.Phone.auth.js" />
+    <EmbeddedResource Include="..\phone\vendor\sha256.min.js" LogicalName="TizenHueSync.Phone.vendor.sha256.min.js" />
+    <EmbeddedResource Include="..\phone\manifest.webmanifest" LogicalName="TizenHueSync.Phone.manifest.webmanifest" />
+    <EmbeddedResource Include="..\phone\icon.png" LogicalName="TizenHueSync.Phone.icon.png" />
+  </ItemGroup>
+
   <Import Project="..\build\PrivateJson.targets" />
   <Import Project="..\build\PublicPaths.props" />
 

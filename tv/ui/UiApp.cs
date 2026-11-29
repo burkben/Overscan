@@ -39,6 +39,10 @@ namespace HueSyncProbe.Ui
         private readonly PanelSetup _setup = new PanelSetup();
         private bool _refreshAreas = true, _areasLoading;
         private string _areasError = "";
+        private string _apiCode = "", _apiAddress = "", _apiRegistered = "";
+        private int _apiPort = 8765, _apiClients;
+        // A pending Forget devices request's ID, resent until a reply arrives; "" when none.
+        private string _apiForget = "";
 
         protected override void OnCreate()
         {
@@ -73,6 +77,7 @@ namespace HueSyncProbe.Ui
                 Areas = _areaChoice, Colours = _colourChoice, AreasLoading = _areasLoading,
                 Response = _responseChoice, Brightness = _brightnessChoice,
                 AreasError = _areasError, Startup = _startup, Shutdown = _shutdown, Stats = _stats, Capture = _capture, CaptureProblem = _captureProblem,
+                ApiCode = _apiCode, ApiAddress = _apiAddress, ApiRegistered = _apiRegistered, ApiPort = _apiPort, ApiClients = _apiClients,
                 Setup = _setup, LightColours = _lightColours.Current(MonotonicSeconds()), Sending = _sending, UpdateVersion = _update,
             };
         }
@@ -119,6 +124,11 @@ namespace HueSyncProbe.Ui
                 var request = new AppControl { ApplicationId = ServiceAppId, Operation = AppControlOperations.Default };
                 _setup.WriteRequest((key, value) => request.ExtraData.Add(key, value));
                 request.ExtraData.Add("hold_seconds", (_foreground ? HoldLeaseSeconds : 0).ToString(CultureInfo.InvariantCulture));
+                // Every poll from the Home automation page renews the code's short
+                // lease; any other request closes it.
+                request.ExtraData.Add("api_pairing", _foreground && _navigation.Page == PanelPage.Api ? "open" : "close");
+                string forget = _apiForget;
+                if (forget.Length > 0) request.ExtraData.Add("api_forget", forget);
                 if (_setup.Ready)
                 {
                     if (power >= 0) request.ExtraData.Add("enabled", power == 1 ? "true" : "false");
@@ -149,6 +159,10 @@ namespace HueSyncProbe.Ui
                             return;
                         }
                         ReadStatus(reply);
+                        if (_pendingPower < 0 && _requestPower >= 0 && _lastPower == _requestPower
+                            && Read(reply, "enabled") == (_requestPower == 1 ? "true" : "false"))
+                            _lastPower = _optimistic = -1;
+                        if (_apiForget == forget) _apiForget = "";
                         _request = null; _requestPower = -1;
                         _reached = true; _connectionError = ""; _failedRequests = 0;
                         if (_pendingPower >= 0) _nextRequest = DateTime.MinValue;
@@ -186,6 +200,11 @@ namespace HueSyncProbe.Ui
             _areaChoice.ReadStatus(Read(reply, "area_id"), _area, Read(reply, "areas"));
             _areasLoading = Read(reply, "areas_loading") == "true";
             _areasError = Read(reply, "areas_error");
+            _apiCode = Read(reply, "api_code");
+            _apiAddress = Read(reply, "api_address");
+            _apiRegistered = Read(reply, "api_registered");
+            if (!int.TryParse(Read(reply, "api_port"), NumberStyles.None, CultureInfo.InvariantCulture, out _apiPort)) _apiPort = 8765;
+            int.TryParse(Read(reply, "api_clients"), NumberStyles.None, CultureInfo.InvariantCulture, out _apiClients);
         }
 
         private void ClearBridgeIntents()
@@ -219,6 +238,7 @@ namespace HueSyncProbe.Ui
                 var request = new AppControl { ApplicationId = ServiceAppId, Operation = AppControlOperations.Default };
                 _setup.WriteContext((key, value) => request.ExtraData.Add(key, value));
                 if (!_setup.Ready) request.ExtraData.Add("setup_cancel", "true");
+                request.ExtraData.Add("api_pairing", "close");
                 PanelCloseRequest.WriteClose((key, value) => request.ExtraData.Add(key, value),
                     _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice);
                 AppControl.SendLaunchRequest(request);
@@ -242,11 +262,16 @@ namespace HueSyncProbe.Ui
                 var request = new AppControl { ApplicationId = ServiceAppId, Operation = AppControlOperations.Default };
                 _setup.WriteContext((key, value) => request.ExtraData.Add(key, value));
                 if (!_setup.Ready) request.ExtraData.Add("setup_cancel", "true");
-                PanelCloseRequest.WriteClose((key, value) => request.ExtraData.Add(key, value),
-                    _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice);
-                // Capture the requested choices before a reply updates the list.
-                string wantedArea = _areaChoice.Selected, wantedColour = _colourChoice.Selected;
-                string wantedResponse = _responseChoice.Selected, wantedBrightness = _brightnessChoice.Selected;
+                request.ExtraData.Add("api_pairing", "close");
+                string wantedArea = null, wantedColour = null, wantedResponse = null, wantedBrightness = null;
+                PanelCloseRequest.WriteClose((key, value) =>
+                {
+                    request.ExtraData.Add(key, value);
+                    if (key == "area_id") wantedArea = value;
+                    else if (key == "colour_mode") wantedColour = value;
+                    else if (key == "response_mode") wantedResponse = value;
+                    else if (key == "brightness") wantedBrightness = value;
+                }, _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice);
                 AppControl.SendLaunchRequest(request, (launch, reply, result) =>
                 {
                     if (closeId != _requestId || !_closing.IsRunning) return;
@@ -352,6 +377,7 @@ namespace HueSyncProbe.Ui
                     _setup.Request(action.Value, action.Parameter);
                     break;
                 case PanelActionKind.CancelSetup: _setup.Cancel(); break;
+                case PanelActionKind.ApiForget: _apiForget = Guid.NewGuid().ToString("N"); break;
             }
             if (action.Kind != PanelActionKind.None)
             {

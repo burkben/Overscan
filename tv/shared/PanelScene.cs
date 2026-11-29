@@ -111,6 +111,7 @@ namespace TizenHueSync.Panel
         public static PanelScene Create(PanelNavigation nav, PanelViewState state)
         {
             nav.UpdateSetup(state);
+            nav.ObserveApiState(state);
             var scene = new PanelScene();
             scene.Shell(nav, state);
             if (nav.Page == PanelPage.Home) scene.Home(nav, state);
@@ -119,6 +120,7 @@ namespace TizenHueSync.Panel
             else if (nav.Page == PanelPage.Help) scene.Help(nav, state);
             else if (nav.Page == PanelPage.Response) scene.Response(nav, state);
             else if (nav.Page == PanelPage.Brightness) scene.Brightness(nav, state);
+            else if (nav.Page == PanelPage.Api) scene.Api(nav, state);
             else if (nav.Page == PanelPage.Setup || nav.Page == PanelPage.ManualIp || nav.Page == PanelPage.Reset)
                 scene.Setup(nav, state);
             else scene.Details(nav, state);
@@ -219,9 +221,9 @@ namespace TizenHueSync.Panel
                 BrightnessHint(level), TileY + 2 * TilePitch, focus == PanelNavigation.Brightness);
             BrightnessMeter("brightness-meter", level, 1023, TileY + 2 * TilePitch + 26);
             int chipY = TileY + 3 * TilePitch;
-            Surface("experiment", 682, chipY, 116, 28, 8);
-            T("experiment-label", "EXPERIMENT", 692, chipY, 100, 28, 12, Accent, weight: 600);
-            T("response-badge", "Response · " + ResponseModes.Label(state.Response.Selected) + (state.Response.Pending ? " · Saving…" : ""), 810, chipY - 2, 398, 34, 16, Muted);
+            Button("phone-control", "Phone control", 682, chipY, 210, 44, focus == PanelNavigation.Phone);
+            T("response-badge", "Response · " + ResponseModes.Label(state.Response.Selected) + (state.Response.Pending ? " · Saving…" : ""),
+                910, chipY + 5, 298, 34, 14, Muted);
             FooterHints("vertical", "Choose", state.Enabled ? "TV · keeps syncing" : "TV");
             Surface("help", 1014, 638, 194, 44, 22, focus == PanelNavigation.Help);
             Glyph("help-icon", "home-syncoff", 9, 1030, 650, 20, 20);
@@ -247,7 +249,7 @@ namespace TizenHueSync.Panel
             bool focused, bool primary = false, bool enabled = true, string glyph = "", bool busy = false)
         {
             Surface(id, x, y, width, height, primary ? 22 : 18, focused,
-                !enabled ? "disabled" : primary ? "primary" : id == "reset-confirm" ? "danger" : "rest");
+                !enabled ? "disabled" : primary ? "primary" : id == "reset-confirm" || id == "api-forget-confirm" ? "danger" : "rest");
             if (primary && busy && focused)
             {
                 var halo = Elements.FirstOrDefault(element => element.Id == id + "-halo");
@@ -323,6 +325,8 @@ namespace TizenHueSync.Panel
         // Sub-line of the Home tile: what the level does, in a few words.
         internal static string BrightnessHint(string level)
         {
+            if (Array.IndexOf(PanelNavigation.BrightnessChoices, level) < 0)
+                return "Custom intensity · " + BrightnessLevels.Intensity(level) + " / " + BrightnessLevels.MaxIntensity;
             return level == BrightnessLevels.Dim ? "Half the light"
                 : level == BrightnessLevels.Bright ? "Lifts darker scenes"
                 : level == BrightnessLevels.Brighter ? "A stronger lift"
@@ -332,6 +336,9 @@ namespace TizenHueSync.Panel
         // so retuning BrightnessLevels cannot leave the menu describing old values.
         internal static string BrightnessDetail(string level)
         {
+            if (Array.IndexOf(PanelNavigation.BrightnessChoices, level) < 0)
+                return "Current intensity: " + BrightnessLevels.Intensity(level) + " / " + BrightnessLevels.MaxIntensity
+                    + ". Arrows choose a preset; OK keeps your custom setting.";
             string lift = "up to " + BrightnessLevels.Lift(level).ToString("0.#", CultureInfo.InvariantCulture) + "×";
             return level == BrightnessLevels.Dim ? "Half as much light as Standard, for a dark room."
                 : level == BrightnessLevels.Bright ? "Lifts darker scenes " + lift + ". Bright scenes barely change."
@@ -356,7 +363,13 @@ namespace TizenHueSync.Panel
         private void BrightnessMeter(string id, string level, int x, int y)
         {
             Surface(id, x, y, 120, 84, 12);
-            int chosen = Math.Max(0, Array.IndexOf(PanelNavigation.BrightnessChoices, level));
+            int chosen = Array.IndexOf(PanelNavigation.BrightnessChoices, level);
+            if (chosen < 0)
+            {
+                T(id + "-custom", BrightnessLevels.Intensity(level) + " / " + BrightnessLevels.MaxIntensity,
+                    x + 12, y + 23, 100, 40, 23, Accent, weight: 600);
+                return;
+            }
             for (int i = 0; i < PanelNavigation.BrightnessChoices.Length; i++)
             {
                 int height = 14 + i * 12;
@@ -385,7 +398,8 @@ namespace TizenHueSync.Panel
                 T(id + "-title", BrightnessLevels.Label(level), x + 16, 378, 180, 40, 24, font: PanelFont.Display, weight: focused ? 600 : 500);
                 if (state.Brightness.Selected == level) Chip(id + "-value", state.Brightness.Pending ? "Saving…" : "Current", x + 16, 426, 116);
             }
-            T("brightness-detail", BrightnessDetail(levels[nav.BrightnessFocus]), 72, 498, 1136, 40, 19, Muted);
+            T("brightness-detail", BrightnessDetail(nav.BrightnessFocus < 0 ? state.Brightness.Selected : levels[nav.BrightnessFocus]),
+                72, 498, 1136, 40, 19, Muted);
             if (!state.CanConfigure) Notice("brightness-note", "Finish setup to change the brightness. Open Help & details.", 72, 572, 1136, 44);
             else
             {
@@ -394,7 +408,8 @@ namespace TizenHueSync.Panel
                 T("legend-scenes", "Each card: a dark, a medium and a bright scene", 700, 575, 508, 36, 16, Muted, right: true);
             }
             // While sync runs, the scene the menu holds is shown at the highlighted level.
-            FooterHints("horizontal", "Save", "Cancel", BrightnessPreviewNote(state));
+            FooterHints("horizontal", nav.BrightnessFocus < 0 ? "Keep current" : "Save", "Cancel",
+                nav.BrightnessFocus < 0 ? "Custom intensity stays unchanged until you choose a preset" : BrightnessPreviewNote(state));
         }
         private void Response(PanelNavigation nav, PanelViewState state)
         {
@@ -441,10 +456,79 @@ namespace TizenHueSync.Panel
                 T("help-title-" + (i + 1), titles[i], x + 90, y + 12, 438, 38, 21, font: PanelFont.Display, weight: 600);
                 T("help-body-" + (i + 1), bodies[i], x + 90, y + 50, 438, 66, 17, Muted, single: false);
             }
-            Button("technical", "Technical details", 72, 497, 362, 62, nav.HelpFocus == 0);
-            Button("change-bridge", "Change bridge", 459, 497, 362, 62, nav.HelpFocus == 1);
-            Button("response", "Response experiment", 846, 497, 362, 62, nav.HelpFocus == 2);
+            Button("technical", "Technical details", 72, 497, 266, 62, nav.HelpFocus == 0);
+            Button("change-bridge", "Change bridge", 362, 497, 266, 62, nav.HelpFocus == 1);
+            Button("response", "Response experiment", 652, 497, 266, 62, nav.HelpFocus == 2);
+            Button("home-automation", "Home automation", 942, 497, 266, 62, nav.HelpFocus == 3);
             FooterHints("all", "Choose", "Main menu");
+        }
+        private void Api(PanelNavigation nav, PanelViewState state)
+        {
+            bool registered = nav.ApiRegisteredName.Length > 0;
+            PageHeading(registered ? "Device paired" : nav.ApiFromHome ? "Phone control" : "Home automation",
+                registered ? "Your device stays paired when you return to what you were watching."
+                    : "Keep this screen open while you enter the code on your device.");
+            bool code = state.ApiCode.Length > 0;
+            string url = "http://" + (state.ApiAddress.Length > 0 ? state.ApiAddress : "<this TV>") + ":" + state.ApiPort;
+            Surface("api-code-card", 72, 214, 552, 340);
+            Surface("api-steps-card", 656, 214, 552, 340);
+            if (registered)
+            {
+                Dot("api-status-dot", 100, 246, 14, Daylight);
+                T("api-status-label", "PAIRED DEVICE", 130, 236, 466, 34, 16, Daylight, weight: 600);
+                T("api-status", Short(nav.ApiRegisteredName, 38), 100, 290, 496, 104, 30,
+                    font: PanelFont.Display, weight: 600, single: false);
+                T("api-ready", "Press OK on your remote to keep watching.",
+                    100, 405, 496, 64, 20, Muted, single: false);
+                T("api-steps-title", "Pair another device (optional)", 680, 230, 504, 38, 21, font: PanelFont.Display, weight: 600);
+                T("api-code-label", "PAIRING CODE", 680, 288, 504, 30, 14, Muted, weight: 600);
+                T("api-code", code ? string.Join(" ", state.ApiCode.ToCharArray()) : "Getting a code…",
+                    680, 327, 504, 58, code ? 34 : 22, Accent, PanelFont.Mono, 600);
+                T("api-register", url, 680, 404, 504, 34, 19, Ink, PanelFont.Mono);
+                T("api-code-hint", "This code expires when you leave this screen.",
+                    680, 457, 504, 64, 17, Muted, single: false);
+            }
+            else
+            {
+                T("api-code-label", "PAIRING CODE", 100, 236, 496, 32, 15, Muted, weight: 600);
+                if (code) T("api-code", string.Join(" ", state.ApiCode.ToCharArray()), 100, 282, 496, 96, 64, Accent, PanelFont.Mono, 600);
+                else T("api-code", !state.Reached ? "Waiting for the TV service…" : "Getting a code…", 100, 306, 496, 48, 24, Muted);
+                T("api-code-hint", "Works only while this screen is open, and only once.", 100, 392, 496, 34, 17, Muted);
+                Rect("api-seam", 100, 446, 496, 1, Seam);
+                Dot("api-status-dot", 102, 474, 10, Accent);
+                Motion(PanelMotion.Blink);
+                T("api-status", "Waiting for a device…", 124, 462, 472, 36, 19);
+                T("api-steps-title", "On your device", 680, 230, 504, 38, 21, font: PanelFont.Display, weight: 600);
+                T("api-step-1", "1. On your home Wi-Fi, open this in a browser:", 680, 278, 504, 30, 17, Muted);
+                T("api-register", url, 680, 318, 504, 34, 20, Ink, PanelFont.Mono);
+                T("api-register-body", "2. Enter the code shown here to pair your phone.", 680, 370, 504, 32, 17, Muted);
+                T("api-step-2", "Optional: save the page to your Home Screen.", 680, 414, 504, 32, 17, Muted);
+                if (!nav.ApiFromHome)
+                {
+                    T("api-step-3", "Automations: POST /register with code + name.", 680, 454, 504, 28, 15, Muted);
+                    T("api-control", "Digest: POST /start · POST /stop", 680, 482, 504, 28, 15, Ink, PanelFont.Mono);
+                    T("api-auth", "user = returned username, password = API key", 680, 510, 504, 28, 14, Ink, PanelFont.Mono);
+                }
+            }
+            T("api-clients", state.ApiClients == 0 ? "No devices can control sync yet."
+                : state.ApiClients + (state.ApiClients == 1 ? " device can" : " devices can") + " control sync.", 124, 500, 472, 34, 17, Muted);
+            bool canForget = state.Reached && state.ApiClients > 0;
+            if (nav.ApiForgetConfirm)
+            {
+                T("api-forget-question", "Forget " + (state.ApiClients == 1 ? "the registered device" : "all " + state.ApiClients + " devices")
+                    + "? Each must register again.", 72, 574, 640, 40, 19, weight: 600);
+                Button("api-forget-cancel", "Keep devices", 760, 568, 210, 52, nav.ApiForgetFocus == 0);
+                Button("api-forget-confirm", "Forget all", 998, 568, 210, 52, nav.ApiForgetFocus == 1);
+                FooterHints("horizontal", "Confirm", "Cancel");
+            }
+            else
+            {
+                Button("api-back-tv", registered ? "Back to TV" : nav.ApiFromHome ? "Back to menu" : "Back to Help",
+                    72, 566, 532, 52, nav.ApiFocus == 0, true);
+                Button("api-forget", "Forget devices", 942, 566, 266, 52, nav.ApiFocus == 1 && canForget, enabled: canForget);
+                FooterHints("horizontal", "Choose", registered ? "TV" : nav.ApiFromHome ? "Menu" : "Help & details",
+                    nav.ApiFromHome || registered ? "" : "GET /status needs no key");
+            }
         }
         private void Details(PanelNavigation nav, PanelViewState state)
         {

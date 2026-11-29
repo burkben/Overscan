@@ -107,7 +107,7 @@ namespace TizenHueSync.Core
         [JsonProperty("colour_mode")] public string ColourMode { get; set; } = ColourModes.Average;
         private string _brightness = BrightnessLevels.Default;
         /// <summary>
-        /// A BrightnessLevels name, chosen in the TV menu. Separate from
+        /// A canonical BrightnessLevels preset or custom:N intensity. Separate from
         /// output.brightness, the Python service's 0..1 master scale, which
         /// still applies on top and cannot brighten.
         ///

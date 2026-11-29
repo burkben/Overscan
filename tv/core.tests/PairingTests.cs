@@ -56,7 +56,7 @@ namespace TizenHueSync.Core.Tests
             public Action<SyncConfiguration> SaveRunning;
             public Action StopAction;
             public Harness(TimeSpan? window = null) { Restart(window); }
-            public void Restart(TimeSpan? window = null)
+            public void Restart(TimeSpan? window = null, bool startOff = false)
             {
                 Store = new PairingStore(() => Saved, value =>
                 {
@@ -71,7 +71,7 @@ namespace TizenHueSync.Core.Tests
                     Events.Add("stop"); Stops++; StopAction?.Invoke();
                     if (Running != null) { Running.Output.Enabled = false; try { SaveRunning(Running); } catch { } }
                     return CanStop;
-                }, window);
+                }, window, startOff);
             }
             public async Task Send(string action, string value = null)
             {
@@ -103,6 +103,45 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(0, h.Starts); Assert.Null(h.Saved);
             Assert.False(h.Store.Load().Configuration.Output.Enabled);
             Assert.False(h.Controller.AllowsControls(h.Controller.Status.Context));
+        }
+
+        [Fact]
+        public async Task SyncLeftOnIsKeptAfterARestart()
+        {
+            var h = new Harness(); await h.Ready();
+            h.Running.Output.Enabled = true; h.SaveRunning(h.Running);
+            // The service ends without stopping sync, as after a crash.
+            h.Restart();
+            Assert.Equal(2, h.Starts);
+            Assert.True(h.Running.Output.Enabled);
+        }
+
+        [Fact]
+        public async Task SyncLeftOnCanBeHeldOff()
+        {
+            var h = new Harness(); await h.Ready();
+            h.Running.Output.Enabled = true; h.Running.Tv.ColourMode = ColourModes.Dominant;
+            h.SaveRunning(h.Running);
+            h.Restart(startOff: true);
+            Assert.Equal(2, h.Starts);
+            Assert.False(h.Running.Output.Enabled);
+            // Not saved: the caller may turn it back on.
+            Assert.True(h.Store.Load().Configuration.Output.Enabled);
+            Assert.True(h.Controller.TakeHeldOff());
+            Assert.False(h.Controller.TakeHeldOff());
+            // Other settings are kept.
+            Assert.Equal(ColourModes.Dominant, h.Running.Tv.ColourMode);
+            Assert.True(h.Controller.AllowsControls(h.Controller.Status.Context));
+        }
+
+        [Fact]
+        public async Task SyncLeftOffIsNotHeld()
+        {
+            var h = new Harness(); await h.Ready();
+            Assert.False(h.Store.Load().Configuration.Output.Enabled);
+            h.Restart(startOff: true);
+            Assert.False(h.Running.Output.Enabled);
+            Assert.False(h.Controller.TakeHeldOff());
         }
 
         [Fact]

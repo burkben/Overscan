@@ -12,6 +12,7 @@ used by this source snapshot; each linked license governs its own component.
 | [tizen-os-ambilight](https://github.com/exzos28/tizen-os-ambilight) by exzos | Adapted capture research/code and its derivatives | [Original MIT notice](LICENSE.upstream); also bundled as `res/licenses/tizen-os-ambilight.txt` |
 | [Json.NET](https://github.com/JamesNK/Newtonsoft.Json/tree/13.0.4) | 13.0.4, `netstandard2.0`, shipped as `TizenHueSync.Json.dll` | [MIT notice](tv/ui/res/licenses/Json.NET.txt) |
 | [Bouncy Castle C#](https://github.com/bcgit/bc-csharp/tree/release-1.9.0) | Portable.BouncyCastle 1.9.0, shipped as `BouncyCastle.Crypto.dll` | [Bouncy Castle license](tv/ui/res/licenses/BouncyCastle.txt), a permissive MIT-style license |
+| [js-sha256](https://github.com/emn178/js-sha256/tree/v0.11.1) | 0.11.1, phone Digest authentication | [MIT notice](tv/ui/res/licenses/js-sha256.txt); [source provenance](tv/phone/vendor/README.md) |
 
 Json.NET's assembly name and strong-name metadata are changed at build time to
 avoid binding to the TV's older Newtonsoft.Json assembly. Its implementation,

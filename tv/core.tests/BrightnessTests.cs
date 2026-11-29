@@ -397,7 +397,14 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(BrightnessLevels.Brightest, choice.Selected);
             choice.ReadStatus(BrightnessLevels.Brightest);
             Assert.False(choice.Pending);
+            request.Clear(); choice.WriteRequest(request.Add);
+            Assert.Empty(request);
+            choice.ReadStatus(BrightnessLevels.Dim);
+            choice.WriteRequest(request.Add);
+            Assert.Empty(request);
+            Assert.Equal(BrightnessLevels.Dim, choice.Selected);
             Assert.Throws<ArgumentException>(() => choice.Select("max"));
+
         }
 
         [Fact]
@@ -450,7 +457,7 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(new[] { 0, 1, 2, 3, 4, 5 }, new[] { PanelNavigation.Start, PanelNavigation.Room, PanelNavigation.Colour,
                 PanelNavigation.Help, PanelNavigation.Stop, PanelNavigation.Retry });
             var state = Ready(); state.Enabled = false; state.ServiceState = "off";
-            Assert.Equal(new[] { PanelNavigation.Start, PanelNavigation.Room, PanelNavigation.Colour, PanelNavigation.Brightness, PanelNavigation.Help },
+            Assert.Equal(new[] { PanelNavigation.Start, PanelNavigation.Room, PanelNavigation.Colour, PanelNavigation.Brightness, PanelNavigation.Phone, PanelNavigation.Help },
                 new PanelNavigation().HomeItems(state));
         }
 
@@ -517,13 +524,13 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
-        public void HomeStacksThreeTilesAndTheExperimentChipBetweenHeaderAndFooter()
+        public void HomeStacksThreeTilesAndPhoneControlBetweenHeaderAndFooter()
         {
             foreach (bool enabled in new[] { false, true })
             {
                 var state = Ready(); state.Enabled = enabled; state.ServiceState = enabled ? "streaming" : "off";
                 var nav = new PanelNavigation();
-                for (int focus = 0; focus < 6; focus++)
+                for (int focus = 0; focus < nav.HomeItems(state).Length; focus++)
                 {
                     var scene = PanelScene.Create(nav, state);
                     var tiles = new[] { "room", "colour", "brightness" }
@@ -531,9 +538,11 @@ namespace TizenHueSync.Core.Tests
                     Assert.All(tiles, t => { Assert.Equal(676, t.X); Assert.Equal(532, t.Width); Assert.Equal(136, t.Height); });
                     Assert.True(tiles[0].Y >= 96);                                             // clear of the header
                     for (int i = 1; i < tiles.Length; i++) Assert.Equal(18, tiles[i].Y - (tiles[i - 1].Y + 136));
-                    var chip = scene.Elements.Single(e => e.Id == "experiment-border");
-                    Assert.Equal(18, chip.Y - (tiles[2].Y + 136));
-                    Assert.True(chip.Y + chip.Height < scene.Elements.Single(e => e.Id == "footer-line").Y);
+                    var phone = scene.Elements.Single(e => e.Id == "phone-control-border");
+                    var response = scene.Elements.Single(e => e.Id == "response-badge");
+                    Assert.Equal(18, phone.Y - (tiles[2].Y + 136));
+                    Assert.True(phone.X + phone.Width <= response.X);
+                    Assert.True(phone.Y + phone.Height < scene.Elements.Single(e => e.Id == "footer-line").Y);
                     // Each tile keeps its text and flourish inside its own surface.
                     foreach (var tile in tiles)
                     {

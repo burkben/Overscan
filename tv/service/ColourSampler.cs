@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
-using Tizen.Applications;
 
 namespace HueSyncProbe
 {
@@ -20,14 +19,14 @@ namespace HueSyncProbe
     ///
     /// Out parameters go into a padded native buffer, not marshalled structs,
     /// so a larger firmware struct cannot overwrite managed memory. Until one
-    /// whole pass has returned, a stored marker names the native call in
+    /// whole pass has returned, SamplerGuard's marker names the native call in
     /// progress: if one ends the service, later starts leave the sampler alone.
     ///
     /// Each reading carries a fourth value after R, G and B, which other
-    /// projects on this interface name lowInputLagOnOff. Nonzero is taken to
-    /// mean the TV's Game Mode (low input lag) picture path; that reading is
-    /// not yet confirmed on a TV. Firmware that leaves the value out leaves
-    /// the padded buffer's zero there.
+    /// projects on this interface name lowInputLagOnOff. Nonzero means the
+    /// TV's Game Mode (low input lag) picture path: a 2023 S90C reports it
+    /// while showing a PS5 in Game Mode. Firmware that leaves the value out
+    /// leaves the padded buffer's zero there.
     /// </summary>
     internal sealed class ColourSampler
     {
@@ -39,7 +38,6 @@ namespace HueSyncProbe
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int PositionFunc(int slot, int x, int y);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int PixelFunc(int slot, IntPtr rgb);
 
-        const string MarkerKey = "huesync.sampler.guard", Done = "done";
         const string ConditionName = "_get_rgb_measure_condition", PositionName = "_set_rgb_measure_position",
             PixelName = "_get_rgb_measure_pixel";
         static readonly string[] Prefixes = { "ppi_ve", "ve", "cs_ve" };
@@ -96,7 +94,7 @@ namespace HueSyncProbe
             catch (Exception ex)
             {
                 // The service survived, so the marker must not read as a crash.
-                try { Preference.Set(MarkerKey, Done); } catch (Exception) { }
+                SamplerGuard.MarkDone();
                 status = "stopped while loading (" + ex.GetType().Name + ")";
                 return null;
             }
@@ -105,9 +103,9 @@ namespace HueSyncProbe
         private static ColourSampler LoadGuarded(out string status)
         {
             string earlier;
-            try { earlier = Preference.Contains(MarkerKey) ? Preference.Get<string>(MarkerKey) : null; }
+            try { earlier = SamplerGuard.Blocking(); }
             catch (Exception) { status = "its crash marker could not be read"; return null; }
-            if (earlier != null && earlier != Done)
+            if (earlier != null)
             {
                 status = "an earlier attempt ended the service at \"" + earlier + "\"; not retried";
                 return null;
@@ -131,13 +129,13 @@ namespace HueSyncProbe
             string used = null;
             foreach (string path in candidates)
             {
-                if (!Mark("dlopen " + Path.GetFileName(path))) { status = "its crash marker could not be written"; return null; }
+                if (!SamplerGuard.Mark("dlopen " + Path.GetFileName(path))) { status = "its crash marker could not be written"; return null; }
                 lib = dlopen(path, RTLD_NOW);
                 if (lib != IntPtr.Zero) { used = path; break; }
             }
             if (lib == IntPtr.Zero)
             {
-                Mark(Done);
+                SamplerGuard.MarkDone();
                 status = "libvideoenhance did not load (" + candidates.Count + " names tried)";
                 return null;
             }
@@ -156,7 +154,7 @@ namespace HueSyncProbe
             }
             if (prefix == null)
             {
-                Mark(Done);
+                SamplerGuard.MarkDone();
                 status = Path.GetFileName(used) + " does not export the sampler (cond/set/get" + exported + ")";
                 return null;
             }
@@ -166,7 +164,7 @@ namespace HueSyncProbe
             {
                 Zero(buffer);
                 var read = (ConditionFunc)Marshal.GetDelegateForFunctionPointer(condition, typeof(ConditionFunc));
-                if (!Mark(prefix + ConditionName)) { status = "its crash marker could not be written"; return null; }
+                if (!SamplerGuard.Mark(prefix + ConditionName)) { status = "its crash marker could not be written"; return null; }
                 int ret = read(buffer);
                 int slots = Marshal.ReadInt32(buffer, 0), blockWidth = Marshal.ReadInt32(buffer, 4),
                     blockHeight = Marshal.ReadInt32(buffer, 8), delay = Marshal.ReadInt32(buffer, 12),
@@ -176,7 +174,7 @@ namespace HueSyncProbe
                 if (ret != 0 || slots < 1 || slots > 64 || fullWidth < 16 || fullWidth > 8192
                     || fullHeight < 16 || fullHeight > 8192)
                 {
-                    Mark(Done);
+                    SamplerGuard.MarkDone();
                     status = "condition not usable (ret=" + ret + " " + description + ")";
                     return null;
                 }
@@ -192,7 +190,7 @@ namespace HueSyncProbe
         /// <summary>Points one slot at a block, in the sampler's own coordinates.</summary>
         internal int Set(int slot, int x, int y)
         {
-            if (!_setMarked) { _setMarked = true; if (!_proven) Mark(_prefix + PositionName); }
+            if (!_setMarked) { _setMarked = true; if (!_proven) SamplerGuard.Mark(_prefix + PositionName); }
             return _position(slot, x, y);
         }
 
@@ -202,7 +200,7 @@ namespace HueSyncProbe
         /// </summary>
         internal int Get(int slot, out int r, out int g, out int b)
         {
-            if (!_getMarked) { _getMarked = true; if (!_proven) Mark(_prefix + PixelName); }
+            if (!_getMarked) { _getMarked = true; if (!_proven) SamplerGuard.Mark(_prefix + PixelName); }
             Zero(_buffer);
             int ret = _pixel(slot, _buffer);
             r = Clamp(Marshal.ReadInt32(_buffer, 0)) >> 2;
@@ -217,13 +215,7 @@ namespace HueSyncProbe
         {
             if (_proven) return;
             _proven = true;
-            Mark(Done);
-        }
-
-        private static bool Mark(string step)
-        {
-            try { Preference.Set(MarkerKey, step); return true; }
-            catch (Exception) { return false; }
+            SamplerGuard.MarkDone();
         }
 
         private static void Zero(IntPtr buffer) { for (int i = 0; i < Pad; i += 4) Marshal.WriteInt32(buffer, i, 0); }

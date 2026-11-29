@@ -1,3 +1,28 @@
+# Paired phone-control qualification
+
+This candidate builds on the paired local API: the phone page and its settings
+use that listener and its existing registration and Digest authentication.
+Phone control uses the API branch's capture and startup behavior.
+
+Host checks must exercise the closed port before opt-in, temporary pairing-page
+access, registered-device access after restart, and closing after forgetting all
+devices. Check every settings route with unauthenticated, wrong-key, replayed,
+valid and malformed requests, plus existing Home Assistant Start/Stop behavior.
+Verify intensity persistence, TV-menu acknowledgements, and shared/excluded light
+restoration across area changes and failures.
+
+Browser checks use the real local API and pairing implementation. Cover wrong
+and expired codes, duplicate names, successful pairing, remembered credentials
+after reload, all controls, revoked credentials, offline recovery without
+replaying writes, narrow layouts, and locally bundled assets. Verify both
+Chromium and WebKit where available. Desktop WebKit is not iPhone Safari.
+
+Device qualification remains pending for this exact package: check installation,
+pairing and remembered access from Safari and its home-screen shortcut, controls
+while viewing HDMI and built-in apps, standby/wake, restart, area transitions,
+and light restoration. In overlapping Entertainment areas, watch the shared
+strip for a flash and check that the excluded lamp returns to its previous state.
+
 # 1.2.5 qualification status
 
 1.2.5 changes three things in 1.2.4. It adds a Brightness setting with five levels on the main menu, screen capture now leaves the bottom edge out of the mapping when the room has no light along it, as the color sampler already did, and the menu says when a newer release is available. On November 21 the maintainer installed a 1.2.5 candidate on both Frames, the 2019 LS03R (Tizen 5.0) and the 2022 LS03B (Tizen 6.5): the brightness levels worked, and the bottom-edge change appeared to. Choosing a level in the menu changed nothing until the menu closed, because the menu holds the lights, so the picker now shows the highlighted level on the held lights. Later that day, with 1.2.5 on the 2019 Frame, the preview worked, and Technical details → Timings showed the update check reaching GitHub. Neither has been tried on the 2022 Frame. **The full device checklist has not been run.**

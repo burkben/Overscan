@@ -15,6 +15,23 @@ network. The app uses Hue's discovery service as a fallback and contacts the
 bridge directly for pairing, room selection and streaming. It does not send
 video frames to an external service or include analytics.
 
+The phone page shares the local API's HTTP port 8765. Selecting **Phone control** on the TV’s main menu, or **Home automation** in
+Help & details, starts the listener and shows a pairing code. The
+port stays open while a device is registered or the TV shows the pairing page.
+Use **Forget devices** and leave the page to close the port.
+
+Pair on a trusted home network. The registration response carries the new device
+key over plain HTTP. The phone keeps it in this browser's local storage. Protect
+that browser profile. The TV stores a Digest hash that can sign requests for
+the device. Starting or stopping sync and changing any setting require SHA-256
+Digest authentication. HTTP traffic, including the page, scripts and request
+bodies, is visible to anyone able to intercept that connection.
+
+While the port is open, anyone on the network can read the sync status and the
+available Entertainment areas. A local device needs the code on the TV to
+register. The TV refuses names already in use. **Forget devices** revokes all
+registered devices. See the [local API guide](docs/api.md).
+
 While the menu is open, Overscan also reads this repository's list of releases
 from GitHub, at most once a day, so it can say when a newer version is
 available. That request carries nothing about you, your TV or your lights;
