@@ -45,7 +45,7 @@ namespace TizenHueSync.Core
                 try
                 {
                     string json = _read();
-                    var record = json == null ? new PairingRecord() : Decode(json);
+                    var record = json == null ? new PairingRecord() : Decode(json, true);
                     record.Validate();
                     _current = record;
                     return Copy(record);
@@ -79,10 +79,10 @@ namespace TizenHueSync.Core
         }
 
         internal static PairingRecord Copy(PairingRecord value) { return Decode(JsonConvert.SerializeObject(value)); }
-        private static PairingRecord Decode(string json)
+        private static PairingRecord Decode(string json, bool stored = false)
         {
-            return JsonConvert.DeserializeObject<PairingRecord>(json,
-                new JsonSerializerSettings { MaxDepth = 32, TypeNameHandling = TypeNameHandling.None })
+            return JsonConvert.DeserializeObject<PairingRecord>(json, stored ? SyncConfiguration.StoredSettings()
+                : new JsonSerializerSettings { MaxDepth = 32, TypeNameHandling = TypeNameHandling.None })
                 ?? throw new ConfigurationException("Saved pairing could not be read. Run setup again.");
         }
     }

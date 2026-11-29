@@ -112,6 +112,11 @@ namespace TizenHueSync.Panel
         {
             nav.UpdateSetup(state);
             var scene = new PanelScene();
+            if (nav.Page == PanelPage.Calibration)
+            {
+                scene.Calibration(nav, state);
+                return scene;
+            }
             scene.Shell(nav, state);
             if (nav.Page == PanelPage.Home) scene.Home(nav, state);
             else if (nav.Page == PanelPage.Areas) scene.Areas(nav, state);
@@ -441,9 +446,11 @@ namespace TizenHueSync.Panel
                 T("help-title-" + (i + 1), titles[i], x + 90, y + 12, 438, 38, 21, font: PanelFont.Display, weight: 600);
                 T("help-body-" + (i + 1), bodies[i], x + 90, y + 50, 438, 66, 17, Muted, single: false);
             }
-            Button("technical", "Technical details", 72, 497, 362, 62, nav.HelpFocus == 0);
-            Button("change-bridge", "Change bridge", 459, 497, 362, 62, nav.HelpFocus == 1);
-            Button("response", "Response experiment", 846, 497, 362, 62, nav.HelpFocus == 2);
+            Button("technical", "Technical details", 72, 497, 266, 62, nav.HelpFocus == 0);
+            Button("change-bridge", "Change bridge", 362, 497, 266, 62, nav.HelpFocus == 1);
+            Button("response", "Response experiment", 652, 497, 266, 62, nav.HelpFocus == 2);
+            Button("calibration", state.Calibration.Saved ? "Alignment saved" : "Strip calibration", 942, 497, 266, 62,
+                nav.HelpFocus == 3, enabled: state.CanConfigure && state.Calibration.Available);
             FooterHints("all", "Choose", "Main menu");
         }
         private void Details(PanelNavigation nav, PanelViewState state)

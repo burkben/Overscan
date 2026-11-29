@@ -4,9 +4,9 @@ using TizenHueSync.Core;
 namespace TizenHueSync.Panel
 {
     // Shared with laptop tests and the layout preview; no native UI dependency.
-    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness }
+    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness, Calibration }
     internal enum PanelKey { Up, Down, Left, Right, Accept, Back }
-    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview }
+    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview, CalibrationSave }
 
     internal sealed class PanelAction
     {
@@ -36,6 +36,7 @@ namespace TizenHueSync.Panel
         public PanelColourChoice Colours = new PanelColourChoice();
         public PanelResponseChoice Response = new PanelResponseChoice();
         public PanelBrightnessChoice Brightness = new PanelBrightnessChoice();
+        public PanelCalibration Calibration = new PanelCalibration();
         public PanelSetup Setup = new PanelSetup();
         public bool CanConfigure { get { return Reached && ServiceState != "error" && Setup.Ready; } }
         public bool CanStart { get { return CanConfigure && !Starting && !PowerPending && !CaptureUnavailable && !string.IsNullOrEmpty(Areas.Selected); } }
@@ -71,6 +72,7 @@ namespace TizenHueSync.Panel
             UpdateSetup(state);
             if (Page == PanelPage.Setup || Page == PanelPage.ManualIp || Page == PanelPage.Reset)
                 return HandleSetup(key, state);
+            if (Page == PanelPage.Calibration) return HandleCalibration(key, state);
             if (key == PanelKey.Back)
             {
                 if (Page == PanelPage.Home) return new PanelAction(PanelActionKind.Close);
@@ -167,7 +169,14 @@ namespace TizenHueSync.Panel
             }
             else if (Page == PanelPage.Help)
             {
-                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, 2);
+                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, 3);
+                else if (key == PanelKey.Accept && HelpFocus == 3)
+                {
+                    if (!state.CanConfigure || !state.Calibration.Available) return new PanelAction();
+                    state.Calibration.Begin();
+                    Page = PanelPage.Calibration; CalibrationFocus = 0; CalibrationSection = -1;
+                    return new PanelAction(PanelActionKind.Preview);
+                }
                 else if (key == PanelKey.Accept && HelpFocus == 2)
                 {
                     Page = PanelPage.Response;

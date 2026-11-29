@@ -191,6 +191,21 @@ Setup("reset_failed", message: "Sync is still shutting down. Your pairing was ke
 Setup("welcome"); Save("setup-after-reset");
 SaveScene("renderer-sandbox", PanelSandbox.Create());
 
+// The permanent strip screen uses the same profile, remote input and scene as the TV.
+state = new PanelViewState { Reached = true, Enabled = false, ServiceState = "streaming" };
+state.Areas.ReadStatus(area1, "TV area", "[{\"id\":\"" + area1 + "\",\"name\":\"TV area\"}]");
+var calibration = new TizenHueSync.Core.StripCalibration(area1, "00000000-0000-0000-0000-000000000010",
+    Enumerable.Range(0, 7).ToArray(), new[] { .56, .42, .28, .14, 0, .86, .72 });
+state.Calibration.ReadStatus(Newtonsoft.Json.JsonConvert.SerializeObject(calibration), true, area1);
+Open(PanelNavigation.Help);
+for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Down, state);
+Save("help-calibration-focus"); nav.Handle(PanelKey.Accept, state); Save("strip-calibration");
+nav.Handle(PanelKey.Right, state); nav.Handle(PanelKey.Down, state);
+nav.Handle(PanelKey.Right, state); Save("strip-calibration-section");
+nav.Handle(PanelKey.Down, state); nav.Handle(PanelKey.Accept, state); Save("strip-calibration-reversed");
+nav.Handle(PanelKey.Down, state); nav.Handle(PanelKey.Accept, state); Save("strip-calibration-saving");
+state.Error = "The entertainment area is already in use."; Save("strip-calibration-error");
+
 void Setup(string stage, bool busy = false, string message = "", int bridges = 0, int rooms = 0)
 {
     var fields = new System.Collections.Generic.Dictionary<string, string>

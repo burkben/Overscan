@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Net;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace TizenHueSync.Core
 {
@@ -23,14 +24,42 @@ namespace TizenHueSync.Core
         [JsonProperty("output")] public OutputSettings Output { get; set; } = new OutputSettings();
         [JsonProperty("tv")] public TvSettings Tv { get; set; } = new TvSettings();
 
-        public static SyncConfiguration Parse(string json)
+        public static SyncConfiguration Parse(string json) { return Parse(json, false); }
+
+        internal static SyncConfiguration ParseStored(string json) { return Parse(json, true); }
+
+        internal static JsonSerializerSettings StoredSettings()
+        {
+            var settings = new JsonSerializerSettings { MaxDepth = 32, TypeNameHandling = TypeNameHandling.None };
+            settings.Converters.Add(new StoredCalibrationConverter());
+            return settings;
+        }
+
+        private sealed class StoredCalibrationConverter : JsonConverter
+        {
+            public override bool CanConvert(Type type) { return type == typeof(StripCalibration); }
+            public override bool CanWrite { get { return false; } }
+            public override object ReadJson(JsonReader reader, Type type, object existing, JsonSerializer serializer)
+            {
+                // Recovery is restricted to an optional profile in persisted settings.
+                // Invalid outer JSON and required configuration still fail their owners.
+                JToken value = JToken.Load(reader);
+                try { return value.ToObject<StripCalibration>(); }
+                catch (JsonException) { return null; }
+                catch (ConfigurationException) { return null; }
+            }
+            public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+            { throw new NotSupportedException(); }
+        }
+
+        private static SyncConfiguration Parse(string json, bool stored)
         {
             if (string.IsNullOrWhiteSpace(json)) throw new ConfigurationException("Missing Hue configuration.");
             SyncConfiguration config;
             try
             {
-                config = JsonConvert.DeserializeObject<SyncConfiguration>(json,
-                    new JsonSerializerSettings { MaxDepth = 32, TypeNameHandling = TypeNameHandling.None });
+                config = JsonConvert.DeserializeObject<SyncConfiguration>(json, stored ? StoredSettings()
+                    : new JsonSerializerSettings { MaxDepth = 32, TypeNameHandling = TypeNameHandling.None });
             }
             catch (JsonException) { throw new ConfigurationException("Invalid Hue configuration JSON."); }
             if (config == null) throw new ConfigurationException("Missing Hue configuration.");
@@ -56,6 +85,7 @@ namespace TizenHueSync.Core
                 throw new ConfigurationException("tv.colour_mode must be average or dominant.");
             if (!ResponseModes.IsValid(Tv.ResponseMode))
                 throw new ConfigurationException("Choose Current, Direct or Output-clocked response.");
+            Tv.StripCalibration?.Validate();
             bool hasBridge = requirePairing || Bridge.Id != null || Bridge.Ip != null;
             bool hasKeys = requirePairing || Bridge.Username != null || Bridge.ClientKey != null;
             if (hasBridge && !IPAddress.TryParse(Bridge.Ip, out _))
@@ -103,6 +133,8 @@ namespace TizenHueSync.Core
 
     public sealed class TvSettings
     {
+        [JsonProperty("strip_calibration", NullValueHandling = NullValueHandling.Ignore)]
+        public StripCalibration StripCalibration { get; set; }
         [JsonProperty("response_mode")] public string ResponseMode { get; set; } = ResponseModes.Default;
         [JsonProperty("colour_mode")] public string ColourMode { get; set; } = ColourModes.Average;
         private string _brightness = BrightnessLevels.Default;

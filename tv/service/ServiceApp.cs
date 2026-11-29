@@ -107,6 +107,11 @@ namespace HueSyncProbe
                             sync?.PreviewBrightness(string.IsNullOrEmpty(preview) ? null : preview);
                             if (request.ExtraData.TryGet("areas_refresh", out string refresh) && refresh == "true") RefreshAreas();
                             if (request.ExtraData.TryGet("area_id", out string area)) sync?.SelectArea(area);
+                            bool previewStrip = request.ExtraData.TryGet("calibration_preview", out string calibrationPreview)
+                                && calibrationPreview == "true";
+                            if (previewStrip || sync?.CalibrationActive == true) sync?.PreviewCalibration(previewStrip);
+                            if (request.ExtraData.TryGet("calibration_save", out string calibration))
+                                sync?.SaveCalibration(calibration);
                         }
                     }
                 }
@@ -148,6 +153,9 @@ namespace HueSyncProbe
 #endif
                 , lightColours: sync?.LightColours, captureProblem: runtime?.CaptureHealth.Status,
                 brightness: sync?.Control.Brightness, updateVersion: _updates.NewerThan(PanelProtocol.Version));
+            string calibration = sync?.CalibrationJson;
+            if (!string.IsNullOrEmpty(calibration)) reply.ExtraData.Add("strip_calibration", calibration);
+            reply.ExtraData.Add("calibration_active", sync != null && sync.CalibrationActive ? "true" : "false");
             if (setup != null)
                 PanelProtocol.WriteSetup((key, value) => reply.ExtraData.Add(key, value), setup);
             request.ReplyToLaunchRequest(reply, AppControlReplyResult.Succeeded);
@@ -181,7 +189,7 @@ namespace HueSyncProbe
             if (runtime == null || Interlocked.CompareExchange(ref _areaRefresh, 1, 0) != 0) return;
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                try { runtime.Sync.RefreshAreas(runtime.Token); }
+                try { runtime.Sync.RefreshAreas(runtime.Token, Config.HorizontalZones, Config.VerticalZones); }
                 finally { Interlocked.Exchange(ref _areaRefresh, 0); }
             });
         }

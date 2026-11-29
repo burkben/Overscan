@@ -32,6 +32,8 @@ and I only tested this with downlights, so I would love feedback and more test r
   follow the picture.
 - Includes a response setting for comparing how quickly and how smoothly the
   lights follow the picture. Output-clocked is the default.
+- Lets you align a wrapped gradient strip under Help & details and save where
+  each section samples the picture.
 - Lets you change bridges or rerun pairing from Help & details.
 
 ## Try it

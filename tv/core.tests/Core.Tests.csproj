@@ -26,6 +26,8 @@
     <Compile Include="..\shared\PanelColourChoice.cs" Link="PanelColourChoice.cs" />
     <Compile Include="..\shared\PanelAreaChoice.cs" Link="PanelAreaChoice.cs" />
     <Compile Include="..\shared\PanelNavigation.cs" Link="PanelNavigation.cs" />
+    <Compile Include="..\shared\PanelCalibration.cs" Link="PanelCalibration.cs" />
+    <Compile Include="..\shared\PanelCalibrationScene.cs" Link="PanelCalibrationScene.cs" />
     <Compile Include="..\shared\PanelSetup.cs" Link="PanelSetup.cs" />
     <Compile Include="..\shared\PanelSetupNavigation.cs" Link="PanelSetupNavigation.cs" />
     <Compile Include="..\shared\PanelSetupScene.cs" Link="PanelSetupScene.cs" />

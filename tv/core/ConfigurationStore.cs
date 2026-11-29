@@ -29,7 +29,7 @@ namespace TizenHueSync.Core
                         var imported = SyncConfiguration.Parse(seed["configuration"]?.ToString());
                         if (stored != null)
                         {
-                            var previous = SyncConfiguration.Parse(stored["configuration"]?.ToString());
+                            var previous = SyncConfiguration.ParseStored(stored["configuration"]?.ToString());
                             imported.Output.Enabled = previous.Output.Enabled;
                             imported.Tv.ColourMode = previous.Tv.ColourMode;
                             imported.Tv.Brightness = previous.Tv.Brightness;
@@ -49,7 +49,7 @@ namespace TizenHueSync.Core
                     if (stored == null)
                         throw new ConfigurationException("No Hue configuration. Install a package provisioned with the Python pairing file.");
                     _revision = (string)stored["provisioning_id"];
-                    return SyncConfiguration.Parse(stored["configuration"]?.ToString());
+                    return SyncConfiguration.ParseStored(stored["configuration"]?.ToString());
                 }
                 catch (JsonException) { throw new ConfigurationException("Invalid saved Hue configuration."); }
             }
