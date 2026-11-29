@@ -107,8 +107,9 @@ namespace HueSyncProbe
                             sync?.PreviewBrightness(string.IsNullOrEmpty(preview) ? null : preview);
                             if (request.ExtraData.TryGet("areas_refresh", out string refresh) && refresh == "true") RefreshAreas();
                             if (request.ExtraData.TryGet("area_id", out string area)) sync?.SelectArea(area);
-                            request.ExtraData.TryGet("calibration_preview", out string calibrationPreview);
-                            sync?.PreviewCalibration(calibrationPreview == "true");
+                            bool previewStrip = request.ExtraData.TryGet("calibration_preview", out string calibrationPreview)
+                                && calibrationPreview == "true";
+                            if (previewStrip || sync?.CalibrationActive == true) sync?.PreviewCalibration(previewStrip);
                             if (request.ExtraData.TryGet("calibration_save", out string calibration))
                                 sync?.SaveCalibration(calibration);
                         }
