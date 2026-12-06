@@ -180,23 +180,25 @@ namespace HueSyncProbe
             if (request == null && problem == null) return;
             if (request == null) { Error(stream, problem == "too large" ? "413 Payload Too Large" : "400 Bad Request", problem); return; }
 
+            // Every endpoint is under /v1, so a later version can change one
+            // without breaking clients of this one.
             switch (request.Path)
             {
-                case "/status":
+                case "/v1/status":
                     if (request.Method != "GET") { NotAllowed(stream, "GET"); return; }
                     string body;
                     try { body = _status(); }
                     catch (Exception ex) { body = "{\"error\":" + Json(ex.GetType().Name) + "}"; }
                     Write(stream, "200 OK", body);
                     return;
-                case "/register":
+                case "/v1/register":
                     if (request.Method != "POST") { NotAllowed(stream, "POST"); return; }
                     Register(stream, request);
                     return;
-                case "/start":
-                case "/stop":
+                case "/v1/start":
+                case "/v1/stop":
                     if (request.Method != "POST") { NotAllowed(stream, "POST"); return; }
-                    SetSync(stream, request, request.Path == "/start");
+                    SetSync(stream, request, request.Path == "/v1/start");
                     return;
                 default:
                     Error(stream, "404 Not Found", "not found");

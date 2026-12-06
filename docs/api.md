@@ -6,7 +6,8 @@ stop sync while another input or app is on screen. Whether the service starts
 at boot depends on the TV. Where it does, the API answers before anyone opens
 the menu; where it doesn't, the API answers once Overscan has been opened after
 power-on (see [Start at boot](architecture-native-tv.md#start-at-boot)). When
-the service starts at boot, sync is off until the menu or `/start` turns it on.
+the service starts at boot, sync is off until the menu or `/v1/start` turns it
+on.
 
 The port is open only while it is in use: while at least one device is
 registered, or while **Help & details → Home automation** is open. On a TV that
@@ -16,12 +17,13 @@ closes it once the page is left.
 
 | Request | Authentication | Does |
 | --- | --- | --- |
-| `GET /status` | No | Reads the sync state |
-| `POST /register` | The code on the TV | Gives a device its API key |
-| `POST /start` | Digest: name and API key | Turns sync on |
-| `POST /stop` | Digest: name and API key | Turns sync off |
+| `GET /v1/status` | No | Reads the sync state |
+| `POST /v1/register` | The code on the TV | Gives a device its API key |
+| `POST /v1/start` | Digest: name and API key | Turns sync on |
+| `POST /v1/stop` | Digest: name and API key | Turns sync off |
 
-Every reply is JSON. Errors look like `{"error": "…"}`.
+Every endpoint is under `/v1`; the paths without it answer 404. Every reply is
+JSON. Errors look like `{"error": "…"}`.
 
 The TV answers one request at a time. A request may have up to 8 KB of headers
 and a 4 KB body, and must arrive within 5 seconds; otherwise the TV closes the
@@ -30,7 +32,7 @@ connection without replying.
 ## Status
 
 ```sh
-curl http://<tv-address>:8765/status
+curl http://<tv-address>:8765/v1/status
 ```
 
 ```json
@@ -56,7 +58,7 @@ contains no credentials or addresses.
 2. While the page is open, send the code and a name for the device:
 
    ```sh
-   curl -X POST http://<tv-address>:8765/register \
+   curl -X POST http://<tv-address>:8765/v1/register \
      -H 'Content-Type: application/json' \
      -d '{"code": "K7Q2MX", "name": "Home Assistant"}'
    ```
@@ -101,14 +103,14 @@ new key under the same name, forget all devices and register them again.
 
 ## Start and stop
 
-`/start` and `/stop` use HTTP Digest authentication (RFC 7616) with SHA-256.
-The username is the registered name and the password is the API key. The first
-request gets 401 with a challenge, and the client sends it again signed. The key
-itself is never sent.
+`/v1/start` and `/v1/stop` use HTTP Digest authentication (RFC 7616) with
+SHA-256. The username is the registered name and the password is the API key.
+The first request gets 401 with a challenge, and the client sends it again
+signed. The key itself is never sent.
 
 ```sh
-curl --digest -u 'Home Assistant:<api_key>' -X POST http://<tv-address>:8765/start
-curl --digest -u 'Home Assistant:<api_key>' -X POST http://<tv-address>:8765/stop
+curl --digest -u 'Home Assistant:<api_key>' -X POST http://<tv-address>:8765/v1/start
+curl --digest -u 'Home Assistant:<api_key>' -X POST http://<tv-address>:8765/v1/stop
 ```
 
 ```json
@@ -117,13 +119,14 @@ curl --digest -u 'Home Assistant:<api_key>' -X POST http://<tv-address>:8765/sto
 
 | Status | Meaning |
 | --- | --- |
-| 200 | Done. Sync then connects as it does from the menu; `/status` shows its progress. While the Overscan menu is open on the TV, it holds the lights, so they follow the picture only once the menu closes |
+| 200 | Done. Sync then connects as it does from the menu; `/v1/status` shows its progress. While the Overscan menu is open on the TV, it holds the lights, so they follow the picture only once the menu closes |
 | 401 | Not signed, or a wrong username or key. `stale=true` in the challenge means the nonce expired or was already used: sign again with the new one |
-| 409 | Not possible now: setup isn't finished, no room is chosen, the TV can't be captured, or (for `/start`) the screen is off |
+| 409 | Not possible now: setup isn't finished, no room is chosen, the TV can't be captured, or (for `/v1/start`) the screen is off |
 
-`/start` is refused while the TV's screen is off, so an automation can't light
-the room for a TV in standby. `/stop` always works. Where the TV doesn't report
-its screen state (`"screen":"unknown"`), `/start` isn't refused for it.
+`/v1/start` is refused while the TV's screen is off, so an automation can't
+light the room for a TV in standby. `/v1/stop` always works. Where the TV
+doesn't report its screen state (`"screen":"unknown"`), `/v1/start` isn't
+refused for it.
 
 The TV offers one challenge: `realm="Overscan"`, `qop="auth"`,
 `algorithm=SHA-256`. Each nonce lasts five minutes and accepts each request
@@ -140,13 +143,13 @@ such as Python's `urllib`, cannot sign in either.
 ```yaml
 rest_command:
   overscan_start:
-    url: http://<tv-address>:8765/start
+    url: http://<tv-address>:8765/v1/start
     method: POST
     authentication: digest
     username: Home Assistant
     password: !secret overscan_api_key
   overscan_stop:
-    url: http://<tv-address>:8765/stop
+    url: http://<tv-address>:8765/v1/stop
     method: POST
     authentication: digest
     username: Home Assistant
@@ -155,7 +158,7 @@ rest_command:
 sensor:
   - platform: rest
     name: Overscan sync
-    resource: http://<tv-address>:8765/status
+    resource: http://<tv-address>:8765/v1/status
     value_template: "{{ value_json.state }}"
     json_attributes: [enabled, receiving, area]
 ```
@@ -166,7 +169,7 @@ In `secrets.yaml`, `overscan_api_key: "<api_key>"`. An automation can then call
 ## Security
 
 The API uses plain HTTP on the local network. Anyone who can reach the TV can
-read `/status`. Digest keeps the key off the network, and nonces can't be
+read `/v1/status`. Digest keeps the key off the network, and nonces can't be
 reused, but the traffic itself is not encrypted. Someone who can read it sees
 which requests were sent. Someone who can also alter traffic between your device
 and the TV could change a request in transit. Use the API on a network you

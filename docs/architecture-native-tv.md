@@ -170,12 +170,12 @@ as `Sampler guard reset: …`.
 
 ## Local API
 
-The service answers HTTP on port 8765 of the local network. `GET /status` is
+The service answers HTTP on port 8765 of the local network. `GET /v1/status` is
 unauthenticated and read-only. A device registers with a six-character code that
 Help & details → Home automation shows only while that page is open, and gets
-its own API key. `POST /start` and `POST /stop` need HTTP Digest (SHA-256) with
-the name as the username and the key as the password, so the key never crosses
-the network. The TV stores the Digest hash, not the key. The port is open only
+its own API key. `POST /v1/start` and `POST /v1/stop` need HTTP Digest
+(SHA-256) with the name as the username and the key as the password, so the key
+never crosses the network. The TV stores the Digest hash, not the key. The port is open only
 while a device is registered or the Home automation page shows a code; a code
 left by a menu that ended without closing the page closes the port when its
 lease runs out. See [Local API](api.md).

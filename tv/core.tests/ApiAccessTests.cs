@@ -17,7 +17,7 @@ namespace TizenHueSync.Core.Tests
             return username;
         }
 
-        private static string Sign(ApiAccess access, string user, string key, string method = "POST", string uri = "/start", int count = 1)
+        private static string Sign(ApiAccess access, string user, string key, string method = "POST", string uri = "/v1/start", int count = 1)
         {
             return DigestTestClient.Header(user, key, method, uri, DigestTestClient.Nonce(access.Challenge()), count);
         }
@@ -85,7 +85,7 @@ namespace TizenHueSync.Core.Tests
         {
             var access = Access();
             string user = Registered(access, "Home Assistant", out string key);
-            Assert.Equal("Home Assistant", access.Authorize("POST", "/start", Sign(access, user, key), out bool stale));
+            Assert.Equal("Home Assistant", access.Authorize("POST", "/v1/start", Sign(access, user, key), out bool stale));
             Assert.False(stale);
         }
 
@@ -94,15 +94,15 @@ namespace TizenHueSync.Core.Tests
         {
             var access = Access();
             string user = Registered(access, "Home Assistant", out string key);
-            Assert.Null(access.Authorize("POST", "/start", Sign(access, user, key + "x"), out bool stale));
+            Assert.Null(access.Authorize("POST", "/v1/start", Sign(access, user, key + "x"), out bool stale));
             Assert.False(stale);
-            Assert.Null(access.Authorize("POST", "/start", Sign(access, "home assistant", key), out _));
-            Assert.Null(access.Authorize("POST", "/start", Sign(access, user, key, uri: "/stop"), out _));
-            Assert.Null(access.Authorize("POST", "/stop", Sign(access, user, key, uri: "/start"), out _));
-            Assert.Null(access.Authorize("POST", "/start", Sign(access, user, key, method: "GET"), out _));
-            Assert.Null(access.Authorize("POST", "/start", null, out _));
-            Assert.Null(access.Authorize("POST", "/start", "Bearer " + key, out _));
-            Assert.Null(access.Authorize("POST", "/start", "Basic SG9tZTprZXk=", out _));
+            Assert.Null(access.Authorize("POST", "/v1/start", Sign(access, "home assistant", key), out _));
+            Assert.Null(access.Authorize("POST", "/v1/start", Sign(access, user, key, uri: "/v1/stop"), out _));
+            Assert.Null(access.Authorize("POST", "/v1/stop", Sign(access, user, key, uri: "/v1/start"), out _));
+            Assert.Null(access.Authorize("POST", "/v1/start", Sign(access, user, key, method: "GET"), out _));
+            Assert.Null(access.Authorize("POST", "/v1/start", null, out _));
+            Assert.Null(access.Authorize("POST", "/v1/start", "Bearer " + key, out _));
+            Assert.Null(access.Authorize("POST", "/v1/start", "Basic SG9tZTprZXk=", out _));
         }
 
         [Theory]
@@ -119,9 +119,9 @@ namespace TizenHueSync.Core.Tests
             var access = Access();
             string user = Registered(access, "Home Assistant", out string key);
             string nonce = DigestTestClient.Nonce(access.Challenge());
-            string header = DigestTestClient.Header(user, key, "POST", "/start", nonce,
+            string header = DigestTestClient.Header(user, key, "POST", "/v1/start", nonce,
                 overrides: new Dictionary<string, string> { [name] = value });
-            Assert.Null(access.Authorize("POST", "/start", header, out _));
+            Assert.Null(access.Authorize("POST", "/v1/start", header, out _));
         }
 
         [Fact]
@@ -130,13 +130,13 @@ namespace TizenHueSync.Core.Tests
             var access = Access();
             string user = Registered(access, "Home Assistant", out string key);
             string nonce = DigestTestClient.Nonce(access.Challenge());
-            string first = DigestTestClient.Header(user, key, "POST", "/start", nonce, 1);
-            Assert.NotNull(access.Authorize("POST", "/start", first, out _));
+            string first = DigestTestClient.Header(user, key, "POST", "/v1/start", nonce, 1);
+            Assert.NotNull(access.Authorize("POST", "/v1/start", first, out _));
             // A captured request replayed: right key, used counter.
-            Assert.Null(access.Authorize("POST", "/start", first, out bool stale));
+            Assert.Null(access.Authorize("POST", "/v1/start", first, out bool stale));
             Assert.True(stale);
             // The same nonce with the next counter is fine, as clients do.
-            Assert.NotNull(access.Authorize("POST", "/stop", DigestTestClient.Header(user, key, "POST", "/stop", nonce, 2), out _));
+            Assert.NotNull(access.Authorize("POST", "/v1/stop", DigestTestClient.Header(user, key, "POST", "/v1/stop", nonce, 2), out _));
         }
 
         [Fact]
@@ -144,11 +144,11 @@ namespace TizenHueSync.Core.Tests
         {
             var access = Access();
             string user = Registered(access, "Home Assistant", out string key);
-            Assert.Null(access.Authorize("POST", "/start", DigestTestClient.Header(user, key, "POST", "/start", "made-up"), out bool stale));
+            Assert.Null(access.Authorize("POST", "/v1/start", DigestTestClient.Header(user, key, "POST", "/v1/start", "made-up"), out bool stale));
             Assert.True(stale);
             string nonce = DigestTestClient.Nonce(access.Challenge());
             _now += ApiAccess.NonceSeconds;
-            Assert.Null(access.Authorize("POST", "/start", DigestTestClient.Header(user, key, "POST", "/start", nonce), out stale));
+            Assert.Null(access.Authorize("POST", "/v1/start", DigestTestClient.Header(user, key, "POST", "/v1/start", nonce), out stale));
             Assert.True(stale);
             Assert.Contains("stale=true", access.Challenge(true));
         }
@@ -160,7 +160,7 @@ namespace TizenHueSync.Core.Tests
             string user = Registered(access, "Home Assistant", out string key);
             string oldest = DigestTestClient.Nonce(access.Challenge());
             for (int i = 0; i < ApiAccess.MaxNonces; i++) { _now += .001; access.Challenge(); }
-            Assert.Null(access.Authorize("POST", "/start", DigestTestClient.Header(user, key, "POST", "/start", oldest), out bool stale));
+            Assert.Null(access.Authorize("POST", "/v1/start", DigestTestClient.Header(user, key, "POST", "/v1/start", oldest), out bool stale));
             Assert.True(stale);
         }
 
@@ -175,7 +175,7 @@ namespace TizenHueSync.Core.Tests
             Assert.Null(user);
             Assert.Equal(1, access.ClientCount);
             Assert.Equal(code, access.Code); // not used up: try another name
-            Assert.NotNull(access.Authorize("POST", "/start", Sign(access, "Home Assistant", first), out _));
+            Assert.NotNull(access.Authorize("POST", "/v1/start", Sign(access, "Home Assistant", first), out _));
             Assert.Equal(ApiRegistration.Registered, access.Register(code, "Home Assistant 2", out _, out _));
         }
 
@@ -208,9 +208,9 @@ namespace TizenHueSync.Core.Tests
             Assert.NotEqual(one, two);
             var restarted = Access();
             Assert.Equal(2, restarted.ClientCount);
-            Assert.Equal("Home Assistant", restarted.Authorize("POST", "/start", Sign(restarted, "Home Assistant", one), out _));
-            Assert.Equal("Phone", restarted.Authorize("POST", "/start", Sign(restarted, "Phone", two), out _));
-            Assert.Null(restarted.Authorize("POST", "/start", Sign(restarted, "Phone", one), out _));
+            Assert.Equal("Home Assistant", restarted.Authorize("POST", "/v1/start", Sign(restarted, "Home Assistant", one), out _));
+            Assert.Equal("Phone", restarted.Authorize("POST", "/v1/start", Sign(restarted, "Phone", two), out _));
+            Assert.Null(restarted.Authorize("POST", "/v1/start", Sign(restarted, "Phone", one), out _));
         }
 
         [Fact]
@@ -256,9 +256,9 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(0, access.ClientCount);
             Assert.Equal("", access.LastRegistered);
             Assert.Equal("[]", _stored);
-            Assert.Null(access.Authorize("POST", "/start", DigestTestClient.Header("Home Assistant", one, "POST", "/start", nonce), out bool stale));
+            Assert.Null(access.Authorize("POST", "/v1/start", DigestTestClient.Header("Home Assistant", one, "POST", "/v1/start", nonce), out bool stale));
             Assert.False(stale);
-            Assert.Null(access.Authorize("POST", "/start", Sign(access, "Phone", two), out _));
+            Assert.Null(access.Authorize("POST", "/v1/start", Sign(access, "Phone", two), out _));
             Assert.Equal(0, Access().ClientCount); // also after a restart
             Registered(access, "Home Assistant", out _); // and devices can register again
             Assert.Equal(1, access.ClientCount);
@@ -273,7 +273,7 @@ namespace TizenHueSync.Core.Tests
             failing = true;
             Assert.False(access.ForgetAll());
             Assert.Equal(1, access.ClientCount);
-            Assert.NotNull(access.Authorize("POST", "/start", Sign(access, "Home Assistant", key), out _));
+            Assert.NotNull(access.Authorize("POST", "/v1/start", Sign(access, "Home Assistant", key), out _));
         }
 
         [Fact]

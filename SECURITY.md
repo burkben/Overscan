@@ -17,7 +17,7 @@ video frames to an external service or include analytics.
 
 The TV service answers HTTP on port 8765 of the local network, but only while a
 device is registered or Help & details → Home automation is open; otherwise
-nothing listens. `GET /status` needs no authentication. It returns the sync
+nothing listens. `GET /v1/status` needs no authentication. It returns the sync
 state and the Entertainment area name, but no credentials or addresses, and
 changes nothing. Starting and stopping sync needs an API key. A device gets its
 key with a code shown on the TV while Help & details → Home automation is open.

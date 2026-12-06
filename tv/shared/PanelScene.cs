@@ -470,11 +470,11 @@ namespace TizenHueSync.Panel
             T("api-steps-title", "On your device", 680, 230, 504, 38, 21, font: PanelFont.Display, weight: 600);
             string url = "http://" + (state.ApiAddress.Length > 0 ? state.ApiAddress : "<this TV>") + ":" + state.ApiPort;
             T("api-step-1", "1. Send the code and a name to", 680, 278, 504, 30, 17, Muted);
-            T("api-register", "POST " + url + "/register", 680, 308, 504, 30, 16, Ink, PanelFont.Mono);
+            T("api-register", "POST " + url + "/v1/register", 680, 308, 504, 30, 16, Ink, PanelFont.Mono);
             T("api-register-body", "{\"code\": \"…\", \"name\": \"Home Assistant\"}", 680, 338, 504, 30, 16, Ink, PanelFont.Mono);
             T("api-step-2", "2. Keep the username and API key it returns.", 680, 384, 504, 30, 17, Muted);
             T("api-step-3", "3. Start or stop sync with Digest authentication:", 680, 430, 504, 30, 17, Muted);
-            T("api-control", "POST /start · POST /stop", 680, 460, 504, 30, 16, Ink, PanelFont.Mono);
+            T("api-control", "POST /v1/start · POST /v1/stop", 680, 460, 504, 30, 16, Ink, PanelFont.Mono);
             T("api-auth", "user = name, password = API key", 680, 490, 504, 30, 16, Ink, PanelFont.Mono);
             bool canForget = state.Reached && state.ApiClients > 0;
             if (nav.ApiForgetConfirm)

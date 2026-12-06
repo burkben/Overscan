@@ -67,7 +67,7 @@ namespace TizenHueSync.Core.Tests
         private string RegisterKey(string name, out string key)
         {
             string code = _access.OpenPairing();
-            string response = Post("/register", "{\"code\":\"" + code + "\",\"name\":\"" + name + "\"}");
+            string response = Post("/v1/register", "{\"code\":\"" + code + "\",\"name\":\"" + name + "\"}");
             Assert.StartsWith("HTTP/1.1 200 OK\r\n", response);
             var body = JObject.Parse(Body(response));
             key = (string)body["api_key"];
@@ -86,13 +86,13 @@ namespace TizenHueSync.Core.Tests
         [Fact]
         public void GetStatusIsUnauthenticatedAndUnchanged()
         {
-            string response = Send("GET /status HTTP/1.1\r\nHost: tv\r\n\r\n");
+            string response = Send("GET /v1/status HTTP/1.1\r\nHost: tv\r\n\r\n");
             Assert.StartsWith("HTTP/1.1 200 OK\r\n", response);
             Assert.Contains("Content-Type: application/json; charset=utf-8\r\n", response);
             Assert.Contains("Content-Length: 15\r\n", response);
             Assert.Contains("Connection: close\r\n", response);
             Assert.Equal("{\"state\":\"off\"}", Body(response));
-            Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /status?x=1 HTTP/1.0\r\n\r\n"));
+            Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /v1/status?x=1 HTTP/1.0\r\n\r\n"));
         }
 
         [Fact]
@@ -100,7 +100,7 @@ namespace TizenHueSync.Core.Tests
         {
             foreach (string method in new[] { "HEAD", "POST" })
             {
-                string response = Send(method + " /status HTTP/1.1\r\n\r\n");
+                string response = Send(method + " /v1/status HTTP/1.1\r\n\r\n");
                 Assert.StartsWith("HTTP/1.1 405 Method Not Allowed\r\n", response);
                 Assert.Contains("Allow: GET\r\n", response);
             }
@@ -108,12 +108,16 @@ namespace TizenHueSync.Core.Tests
 
         [Theory]
         [InlineData("GET / HTTP/1.1", "404 Not Found")]
-        [InlineData("HEAD /status HTTP/1.1", "405 Method Not Allowed")]
-        [InlineData("POST /status HTTP/1.1", "405 Method Not Allowed")]
-        [InlineData("GET /register HTTP/1.1", "405 Method Not Allowed")]
-        [InlineData("GET /start HTTP/1.1", "405 Method Not Allowed")]
-        [InlineData("PUT /stop HTTP/1.1", "405 Method Not Allowed")]
-        [InlineData("GET /status", "400 Bad Request")]
+        [InlineData("GET /v1 HTTP/1.1", "404 Not Found")]
+        // The paths before /v1 are gone.
+        [InlineData("GET /status HTTP/1.1", "404 Not Found")]
+        [InlineData("POST /start HTTP/1.1", "404 Not Found")]
+        [InlineData("HEAD /v1/status HTTP/1.1", "405 Method Not Allowed")]
+        [InlineData("POST /v1/status HTTP/1.1", "405 Method Not Allowed")]
+        [InlineData("GET /v1/register HTTP/1.1", "405 Method Not Allowed")]
+        [InlineData("GET /v1/start HTTP/1.1", "405 Method Not Allowed")]
+        [InlineData("PUT /v1/stop HTTP/1.1", "405 Method Not Allowed")]
+        [InlineData("GET /v1/status", "400 Bad Request")]
         [InlineData("garbage", "400 Bad Request")]
         public void UnknownPathsMethodsAndRequestsAreRefused(string line, string status)
         {
@@ -125,7 +129,7 @@ namespace TizenHueSync.Core.Tests
         public void TheCodeShownOnTheTvBuysOneApiKey()
         {
             string code = _access.OpenPairing();
-            string response = Post("/register", "{\"code\":\"" + code.ToLowerInvariant() + "\",\"name\":\"Home Assistant\"}");
+            string response = Post("/v1/register", "{\"code\":\"" + code.ToLowerInvariant() + "\",\"name\":\"Home Assistant\"}");
             Assert.StartsWith("HTTP/1.1 200 OK\r\n", response);
             var body = JObject.Parse(Body(response));
             Assert.Equal("Home Assistant", (string)body["username"]);
@@ -133,7 +137,7 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(43, key.Length);
             Assert.DoesNotContain(key, _stored);
             // Single use.
-            Assert.StartsWith("HTTP/1.1 403 Forbidden\r\n", Post("/register", "{\"code\":\"" + code + "\",\"name\":\"Again\"}"));
+            Assert.StartsWith("HTTP/1.1 403 Forbidden\r\n", Post("/v1/register", "{\"code\":\"" + code + "\",\"name\":\"Again\"}"));
         }
 
         [Theory]
@@ -143,7 +147,7 @@ namespace TizenHueSync.Core.Tests
         public void RegistrationNeedsJsonAndTheCurrentCode(string body, string status)
         {
             _access.OpenPairing();
-            Assert.StartsWith("HTTP/1.1 " + status + "\r\n", Post("/register", body));
+            Assert.StartsWith("HTTP/1.1 " + status + "\r\n", Post("/v1/register", body));
             Assert.Equal(0, _access.ClientCount);
         }
 
@@ -154,7 +158,7 @@ namespace TizenHueSync.Core.Tests
             string code = _access.OpenPairing();
             _access.ClosePairing();
             _api.Refresh();
-            Assert.StartsWith("HTTP/1.1 403 Forbidden\r\n", Post("/register", "{\"code\":\"" + code + "\",\"name\":\"x\"}"));
+            Assert.StartsWith("HTTP/1.1 403 Forbidden\r\n", Post("/v1/register", "{\"code\":\"" + code + "\",\"name\":\"x\"}"));
         }
 
         [Fact]
@@ -171,7 +175,7 @@ namespace TizenHueSync.Core.Tests
             _api.Refresh();
             Assert.True(_api.Listening);
             Assert.Equal(port, _api.Port);
-            Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /status HTTP/1.1\r\n\r\n"));
+            Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /v1/status HTTP/1.1\r\n\r\n"));
         }
 
         [Fact]
@@ -249,7 +253,7 @@ namespace TizenHueSync.Core.Tests
         public void ABadNameKeepsTheCode()
         {
             string code = _access.OpenPairing();
-            Assert.StartsWith("HTTP/1.1 400 Bad Request\r\n", Post("/register", "{\"code\":\"" + code + "\",\"name\":\"a:b\"}"));
+            Assert.StartsWith("HTTP/1.1 400 Bad Request\r\n", Post("/v1/register", "{\"code\":\"" + code + "\",\"name\":\"a:b\"}"));
             Assert.Equal(code, _access.Code);
         }
 
@@ -258,7 +262,7 @@ namespace TizenHueSync.Core.Tests
         {
             RegisterKey("Home Assistant", out _);
             string code = _access.OpenPairing();
-            string response = Post("/register", "{\"code\":\"" + code + "\",\"name\":\"HOME ASSISTANT\"}");
+            string response = Post("/v1/register", "{\"code\":\"" + code + "\",\"name\":\"HOME ASSISTANT\"}");
             Assert.StartsWith("HTTP/1.1 400 Bad Request\r\n", response);
             Assert.Contains("already registered", (string)JObject.Parse(Body(response))["error"]);
             Assert.Equal(code, _access.Code);
@@ -268,7 +272,7 @@ namespace TizenHueSync.Core.Tests
         [Fact]
         public void StartAndStopAnswerWithADigestChallenge()
         {
-            foreach (string path in new[] { "/start", "/stop" })
+            foreach (string path in new[] { "/v1/start", "/v1/stop" })
             {
                 string response = Post(path);
                 Assert.StartsWith("HTTP/1.1 401 Unauthorized\r\n", response);
@@ -283,7 +287,7 @@ namespace TizenHueSync.Core.Tests
         public void AKeySentAsBearerIsRefused()
         {
             RegisterKey("Home Assistant", out string key);
-            Assert.StartsWith("HTTP/1.1 401 Unauthorized\r\n", Post("/start", authorization: "Bearer " + key));
+            Assert.StartsWith("HTTP/1.1 401 Unauthorized\r\n", Post("/v1/start", authorization: "Bearer " + key));
             Assert.Empty(_syncCalls);
         }
 
@@ -291,10 +295,10 @@ namespace TizenHueSync.Core.Tests
         public void ASignedRetryStartsAndStopsSync()
         {
             string user = RegisterKey("Home Assistant", out string key);
-            string started = SignedPost("/start", user, key);
+            string started = SignedPost("/v1/start", user, key);
             Assert.StartsWith("HTTP/1.1 200 OK\r\n", started);
             Assert.Equal("{\"enabled\":true}", Body(started));
-            Assert.Equal("{\"enabled\":false}", Body(SignedPost("/stop", user, key)));
+            Assert.Equal("{\"enabled\":false}", Body(SignedPost("/v1/stop", user, key)));
             Assert.Equal(new[] { true, false }, _syncCalls);
         }
 
@@ -302,10 +306,10 @@ namespace TizenHueSync.Core.Tests
         public void AReplayedRequestIsStale()
         {
             string user = RegisterKey("Home Assistant", out string key);
-            string nonce = DigestTestClient.Nonce(Challenge(Post("/start")));
-            string header = DigestTestClient.Header(user, key, "POST", "/start", nonce);
-            Assert.StartsWith("HTTP/1.1 200 OK\r\n", Post("/start", authorization: header));
-            string replay = Post("/start", authorization: header);
+            string nonce = DigestTestClient.Nonce(Challenge(Post("/v1/start")));
+            string header = DigestTestClient.Header(user, key, "POST", "/v1/start", nonce);
+            Assert.StartsWith("HTTP/1.1 200 OK\r\n", Post("/v1/start", authorization: header));
+            string replay = Post("/v1/start", authorization: header);
             Assert.StartsWith("HTTP/1.1 401 Unauthorized\r\n", replay);
             Assert.EndsWith(", stale=true", Challenge(replay));
             Assert.Single(_syncCalls);
@@ -315,8 +319,8 @@ namespace TizenHueSync.Core.Tests
         public void AWrongKeyGetsAFreshChallengeNotStale()
         {
             string user = RegisterKey("Home Assistant", out string key);
-            string nonce = DigestTestClient.Nonce(Challenge(Post("/start")));
-            string response = Post("/start", authorization: DigestTestClient.Header(user, key + "x", "POST", "/start", nonce));
+            string nonce = DigestTestClient.Nonce(Challenge(Post("/v1/start")));
+            string response = Post("/v1/start", authorization: DigestTestClient.Header(user, key + "x", "POST", "/v1/start", nonce));
             Assert.StartsWith("HTTP/1.1 401 Unauthorized\r\n", response);
             Assert.DoesNotContain("stale", Challenge(response));
             Assert.Empty(_syncCalls);
@@ -327,7 +331,7 @@ namespace TizenHueSync.Core.Tests
         {
             string user = RegisterKey("Home Assistant", out string key);
             _refuse = "choose a room in Overscan on the TV first";
-            string response = SignedPost("/start", user, key);
+            string response = SignedPost("/v1/start", user, key);
             Assert.StartsWith("HTTP/1.1 409 Conflict\r\n", response);
             Assert.Equal("choose a room in Overscan on the TV first", (string)JObject.Parse(Body(response))["error"]);
         }
@@ -341,10 +345,10 @@ namespace TizenHueSync.Core.Tests
             // every platform. (Windows curl hands Digest to SSPI, which has no SHA-256.)
             string user = RegisterKey(name, out string key);
             var uri = new Uri("http://127.0.0.1:" + _api.Port + "/");
-            Assert.Equal(System.Net.HttpStatusCode.OK, PostWithDotNet(new Uri(uri, "start"), user, key));
-            Assert.Equal(System.Net.HttpStatusCode.OK, PostWithDotNet(new Uri(uri, "stop"), user, key));
+            Assert.Equal(System.Net.HttpStatusCode.OK, PostWithDotNet(new Uri(uri, "v1/start"), user, key));
+            Assert.Equal(System.Net.HttpStatusCode.OK, PostWithDotNet(new Uri(uri, "v1/stop"), user, key));
             Assert.Equal(new[] { true, false }, _syncCalls);
-            Assert.Equal(System.Net.HttpStatusCode.Unauthorized, PostWithDotNet(new Uri(uri, "start"), user, key + "x"));
+            Assert.Equal(System.Net.HttpStatusCode.Unauthorized, PostWithDotNet(new Uri(uri, "v1/start"), user, key + "x"));
             Assert.Equal(2, _syncCalls.Count);
         }
 
@@ -361,9 +365,9 @@ namespace TizenHueSync.Core.Tests
         public void OversizedAndChunkedBodiesAreRefused()
         {
             Assert.StartsWith("HTTP/1.1 413 Payload Too Large\r\n",
-                Send("POST /register HTTP/1.1\r\nContent-Length: 999999\r\n\r\n"));
+                Send("POST /v1/register HTTP/1.1\r\nContent-Length: 999999\r\n\r\n"));
             Assert.StartsWith("HTTP/1.1 400 Bad Request\r\n",
-                Send("POST /register HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"));
+                Send("POST /v1/register HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"));
         }
 
         [Fact]
@@ -373,7 +377,7 @@ namespace TizenHueSync.Core.Tests
             string body = "{\"code\":\"" + code + "\",\"name\":\"Split\"}";
             using var client = new TcpClient("127.0.0.1", _api.Port) { ReceiveTimeout = 5000 };
             var stream = client.GetStream();
-            byte[] head = Encoding.ASCII.GetBytes("POST /register HTTP/1.1\r\nContent-Length: " + body.Length + "\r\n\r\n" + body.Substring(0, 5));
+            byte[] head = Encoding.ASCII.GetBytes("POST /v1/register HTTP/1.1\r\nContent-Length: " + body.Length + "\r\n\r\n" + body.Substring(0, 5));
             stream.Write(head, 0, head.Length);
             stream.Flush();
             System.Threading.Thread.Sleep(100);
@@ -389,7 +393,7 @@ namespace TizenHueSync.Core.Tests
         {
             using var silent = new TcpClient("127.0.0.1", _api.Port);
             var timer = System.Diagnostics.Stopwatch.StartNew();
-            Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /status HTTP/1.1\r\n\r\n"));
+            Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /v1/status HTTP/1.1\r\n\r\n"));
             Assert.InRange(timer.Elapsed.TotalSeconds, 4, 8);
         }
 
@@ -402,7 +406,7 @@ namespace TizenHueSync.Core.Tests
             var trickle = new System.Threading.Thread(() =>
             {
                 // A byte every 300 ms; the headers never end.
-                byte[] start = Encoding.ASCII.GetBytes("GET /status HTTP/1.1\r\nX-Slow: ");
+                byte[] start = Encoding.ASCII.GetBytes("GET /v1/status HTTP/1.1\r\nX-Slow: ");
                 try
                 {
                     stream.Write(start, 0, start.Length);
@@ -416,7 +420,7 @@ namespace TizenHueSync.Core.Tests
             catch (IOException) { /* reset instead of a clean close */ }
             double seconds = timer.Elapsed.TotalSeconds;
             Assert.InRange(seconds, 4.5, 8);
-            Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /status HTTP/1.1\r\n\r\n"));
+            Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /v1/status HTTP/1.1\r\n\r\n"));
         }
 
         [Fact]
@@ -424,7 +428,7 @@ namespace TizenHueSync.Core.Tests
         {
             Assert.Equal("API: port " + _api.Port + ", 0 devices registered", _api.Report);
             RegisterKey("Home Assistant", out _);
-            Send("GET /status HTTP/1.1\r\n\r\n");
+            Send("GET /v1/status HTTP/1.1\r\n\r\n");
             Assert.Equal("API: port " + _api.Port + ", 1 device registered", _api.Report);
             Assert.DoesNotContain("127.0.0.1", _api.Report);
         }
