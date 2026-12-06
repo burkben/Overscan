@@ -184,6 +184,21 @@ namespace HueSyncProbe
             Action<string, string> log, CancellationToken token, Func<bool> shouldCapture, CaptureHealth status)
         {
             _samplerOnly = true;
+            // A service started at boot reached the sampler before the TV was
+            // ready and ended inside it. Wait until the menu opens or sync is
+            // requested, by which time the TV is up. Loading on the menu lets it
+            // say before the first Start when this TV has no usable sampler.
+            if (!_colourSamplerTried)
+            {
+                bool waited = false;
+                while (_running && !token.IsCancellationRequested && !shouldCapture() && !_menuOpened)
+                {
+                    if (!waited) { waited = true; log("Sampler", "color sampler deferred until the menu opens or sync is on"); }
+                    status?.Paused();
+                    token.WaitHandle.WaitOne(250);
+                }
+                if (!_running || token.IsCancellationRequested) return;
+            }
             if (!_colourSamplerTried)
             {
                 _colourSamplerTried = true;

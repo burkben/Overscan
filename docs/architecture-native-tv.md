@@ -134,6 +134,52 @@ for the old workers to finish before forgetting pairing; failure retains the
 old data. Cleanup is best-effort if the bridge is unreachable, and power loss
 cannot run it. Only one TV should sync through a shared bridge at a time.
 
+## Start at boot
+
+The service manifest sets `on-boot` and `auto-restart`. Whether the service then
+starts at boot depends on the TV. On a 2023 S90C (Tizen 9) it runs after a full
+restart before anyone opens the menu. On a 2019 Frame (LS03R, Tizen 5.0) it
+doesn't, and the service, with the local API, starts once Overscan has been
+opened after power-on.
+Samsung's store rejects these attributes; a sideloaded install accepts them.
+Tizen's launch-on-event cannot start an app at boot.
+
+When Tizen starts the service at boot, sync left on in an earlier boot stays
+off, so a TV never starts lighting the room on its own at power-on; the menu or
+the local API turns it on. When the menu starts the service, sync keeps its
+saved value, as it does on TVs where the service doesn't start at boot. Each
+save with sync on notes the boot (the boot ID, or else the boot time), so when
+auto-restart starts the service again after a crash, sync that was turned on in
+the same boot stays on. Who started the service is known only from its first
+launch request, so sync left on in an earlier boot is held off until that
+request arrives, and resumes only if it came from the menu.
+
+On TVs where the color sampler is the picture source, the service waits until
+the menu opens or sync is on before calling the sampler. Loading it when the
+menu opens lets the menu say before the first Start when the TV has no usable
+sampler. One test start, made while the TV was still starting, ended the
+service inside the sampler's first call. That left
+the sampler's crash marker set, which disables the sampler for every later
+start and survives updates. The marker is therefore cleared when the service
+starts, at most once per boot. If the retried call ends the service again in
+the same boot, the marker stays until the next boot, so auto-restart cannot
+loop. A boot is recognized by the kernel's boot ID or, where that can't be
+read, by the boot time worked out from `/proc/uptime` and the clock. If
+neither can be read, the marker is left alone. Help & details shows the result
+as `Sampler guard reset: …`.
+
+## Local API
+
+The service answers HTTP on port 8765 of the local network. `GET /v1/status` is
+unauthenticated and read-only. A device registers with a six-character code that
+Help & details → Home automation shows only while that page is open, and gets
+its own API key. `POST /v1/start` and `POST /v1/stop` need HTTP Digest
+(SHA-256) with the name as the username and the key as the password, so the key
+never crosses the network. The TV stores the Digest hash, not the key. The port is open only
+while a device is registered or the Home automation page shows a code; a code
+left by a menu that ended without closing the page closes the port when its
+lease runs out. See [Local API](api.md).
+
 ## Runtime compatibility
 
 The UI/service target API 5. Core remains free of Tizen references. Json.NET is

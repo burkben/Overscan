@@ -42,13 +42,18 @@ namespace TizenHueSync.Core
         private EntertainmentArea[] _areas = new EntertainmentArea[0];
         private CancellationTokenSource _cancel;
         private string _lastRequest, _stage, _message = "";
-        private bool _busy, _resetting;
+        private bool _busy, _resetting, _heldOff;
         private volatile PairingStatus _status;
         public PairingStatus Status { get { return _status; } }
         public Task Work { get; private set; } = Task.CompletedTask;
 
+        /// <param name="startOff">
+        /// Start the runtime with sync off even if it is saved on, without saving
+        /// that; see <see cref="TakeHeldOff"/>. Otherwise sync keeps its saved value.
+        /// </param>
         public PairingController(PairingStore store, IHuePairingNetwork network,
-            Action<SyncConfiguration, Action<SyncConfiguration>> start, Func<bool> stop, TimeSpan? buttonWindow = null)
+            Action<SyncConfiguration, Action<SyncConfiguration>> start, Func<bool> stop, TimeSpan? buttonWindow = null,
+            bool startOff = false)
         {
             _store = store; _network = network; _start = start; _stop = stop;
             _buttonWindow = buttonWindow ?? TimeSpan.FromSeconds(30);
@@ -59,9 +64,23 @@ namespace TizenHueSync.Core
                 _message = "Saved setup could not be read. Find your bridge to set up again.";
             }
             _stage = SavedStage();
-            if (_record.Ready) StartRuntime();
+            if (_record.Ready)
+            {
+                if (startOff && _record.Configuration.Output.Enabled)
+                {
+                    _record.Configuration.Output.Enabled = false;
+                    _heldOff = true;
+                }
+                StartRuntime();
+            }
             Publish();
         }
+
+        /// <summary>
+        /// True once, when sync is saved on but this start held it off. The caller
+        /// may then turn it back on; otherwise it stays off until the next Start.
+        /// </summary>
+        public bool TakeHeldOff() { lock (_gate) { bool held = _heldOff; _heldOff = false; return held; } }
 
         public bool AllowsControls(string context)
         { lock (_gate) return !_busy && _stage == "ready" && context == _record.Context; }
