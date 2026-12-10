@@ -59,7 +59,7 @@ namespace HueSyncProbe
 #else
                         }, (kind, message) => log(kind + ": " + message), _stop.Token,
 #endif
-                            () => Sync.Control.Enabled && Sync.State != "error",
+                            () => Sync.Control.Enabled && !Sync.Standby && Sync.State != "error",
                             () => Sync.Control.ColourMode == ColourModes.Dominant, CaptureHealth,
                             Sync.NeedsBottomZones);
                     }

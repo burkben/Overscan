@@ -18,7 +18,7 @@ choice does not change it until you confirm.
 | Room | Choose and confirm an Entertainment area from the paired bridge. |
 | Color | Choose and confirm Average or experimental Dominant. |
 | Brightness | Choose and confirm how bright the lights follow the picture: Dim, Standard, Bright, Brighter or Brightest. |
-| Help & details | Setup help, installed version and any newer release, Response experiment, Change bridge and Technical details. |
+| Help & details | Setup help, installed version and any newer release, Response experiment, Change bridge, Technical details and the Resume on wake switch. |
 | Retry connection | Retry the TV service connection when it cannot be reached. |
 
 **BACK** cancels an unconfirmed picker. From Technical details it returns to Help;
@@ -48,13 +48,24 @@ UP/DOWN highlights a mode, OK saves it and returns to the main menu, and BACK
 cancels. The main menu shows the active mode. Changing it does not restart the
 bridge session.
 
+When the TV's screen turns off, Overscan releases the lights and restores
+their previous settings, as Stop does, so they can be used from the Hue app
+while the TV is off. Whether sync is on is not changed. **Help & details →
+Resume on wake** decides what happens when the TV turns back on. Off (the
+default), sync starts again the next time you open Overscan. On, it starts
+again by itself when the screen comes back. OK on the switch flips it; it is
+saved at once. Resume on wake needs the TV to keep Overscan's service running
+in standby, which depends on the TV; where it does not, open Overscan once
+after turning the TV on. A TV that does not report its screen state keeps
+syncing while it is off, as earlier versions did.
+
 When a newer release is ready, **Update available** appears beside Help &
 details, and Help & details names the version. To update, reinstall Overscan
 for Hue with Apps2Samsung; your pairing and settings are kept. Overscan cannot
 install updates itself. While the menu is open it reads the release list on
 GitHub at most once a day, and Technical details → Timings shows what it found.
 
-Room, color, brightness and response preferences are saved separately on each TV. Changing rooms
+Room, color, brightness, response and resume-on-wake preferences are saved separately on each TV. Changing rooms
 stops and restores the old room before starting the new one. TVs sharing a
 bridge must take turns syncing.
 
@@ -72,5 +83,8 @@ reports for it, how many points it reads and whether the bottom edge is read. Wh
 the sampler reports Game Mode (low input lag), Timings says so and how long
 it waits before each read: at least 35 ms, meant to stop the flicker Game Mode
 caused at the shorter wait.
+Timings also has a `TV screen:` line: the state the TV reports, how often the
+screen has turned off since the service started, or that this TV does not
+report it.
 Remove private details before including a report in an issue. See the
 [device checklist](TESTING.md) for checks beyond basic remote navigation.

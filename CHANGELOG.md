@@ -1,7 +1,26 @@
 # Changelog
 
-## Unreleased
+## 1.2.6 — Prerelease (not yet installed on a TV)
 
+- Overscan now releases the lights when the TV's screen turns off. Before,
+  sync kept the Entertainment area for as long as its service stayed running,
+  so the lights could not be controlled from the Hue app or a switch while
+  the TV was off. Asked for in [issue 17](https://github.com/burkben/Overscan/issues/17).
+  The lights go back to what they were before sync, as they do on Stop, and
+  the TV stops reading the picture until sync starts again.
+- New **Resume on wake** switch under **Help & details**, off by default. Off,
+  sync stays released after the TV turns back on until you open Overscan,
+  which is also when it started again on TVs that end the service in standby.
+  On, sync starts again by itself when the screen comes back, as asked in
+  [issue 6](https://github.com/burkben/Overscan/issues/6). It can only do that
+  while the TV keeps Overscan's service running through standby; a TV that
+  ends it still needs Overscan opened once. Stop still means stop: the screen
+  never changes whether sync is on.
+- Overscan asks for one more public privilege, `display`, to read whether the
+  screen is on. A TV that does not report it behaves as before, and
+  **Technical details → Timings** says so on a `TV screen:` line.
+- Host-tested only. Not yet run on a TV: whether each model reports the screen
+  turning off, how quickly, and what a Frame reports in Art Mode.
 - With Game Mode on, the color sampler gives each sample point at least 35 ms
   to settle before reading it, instead of the time the TV reports. Game Mode is
   read from a fourth value in each sampler reading (`lowInputLagOnOff`).

@@ -441,9 +441,16 @@ namespace TizenHueSync.Panel
                 T("help-title-" + (i + 1), titles[i], x + 90, y + 12, 438, 38, 21, font: PanelFont.Display, weight: 600);
                 T("help-body-" + (i + 1), bodies[i], x + 90, y + 50, 438, 66, 17, Muted, single: false);
             }
-            Button("technical", "Technical details", 72, 497, 362, 62, nav.HelpFocus == 0);
-            Button("change-bridge", "Change bridge", 459, 497, 362, 62, nav.HelpFocus == 1);
-            Button("response", "Response experiment", 846, 497, 362, 62, nav.HelpFocus == 2);
+            // Two rows of 54 share the space one row of 62 had above the footer.
+            Button("technical", "Technical details", 72, 487, 362, 54, nav.HelpFocus == 0);
+            Button("change-bridge", "Change bridge", 459, 487, 362, 54, nav.HelpFocus == 1);
+            Button("response", "Response experiment", 846, 487, 362, 54, nav.HelpFocus == 2);
+            Button("wake", "Resume on wake: " + (state.Wake.Selected ? "On" : "Off") + (state.Wake.Pending ? " — saving" : ""),
+                72, 553, 362, 54, nav.HelpFocus == 3, enabled: state.CanConfigure);
+            T("wake-hint", state.Wake.Selected
+                ? "Lights are released when the TV turns off. Sync starts again when it turns back on."
+                : "Lights are released when the TV turns off. Sync starts again when you open Overscan.",
+                459, 553, 749, 54, 17, Muted, single: false);
             FooterHints("all", "Choose", "Main menu");
         }
         private void Details(PanelNavigation nav, PanelViewState state)

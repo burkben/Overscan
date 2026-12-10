@@ -16,6 +16,7 @@ namespace HueSyncProbe
         private readonly CancellationTokenSource _stop = new CancellationTokenSource();
         private volatile NativeRuntime _runtime;
         private PairingController _pairing;
+        private ScreenWatch _screen;
         private readonly object _runtimeGate = new object();
         private NativeSyncService Sync { get { return _runtime?.Sync; } }
         private string _startupError = "";
@@ -39,6 +40,9 @@ namespace HueSyncProbe
             string stage = "creating settings store";
             try
             {
+                stage = "watching the screen state";
+                // Before the runtime exists: StartRuntime reads the first state.
+                _screen = new ScreenWatch(on => Sync?.ScreenChanged(on), Log);
                 stage = "starting on-TV setup";
                 _pairing = new PairingController(new PreferenceConfiguration().Store,
                     new HuePairingNetwork(), StartRuntime, StopRuntime);
@@ -90,6 +94,11 @@ namespace HueSyncProbe
                         if (_pairing.AllowsControls(context))
                         {
                             var sync = Sync;
+                            // A menu request with the screen on ends a standby left
+                            // from the last time the TV was off. Read the state now:
+                            // the menu can open before the next periodic check.
+                            _screen?.Check();
+                            sync?.MenuOpened();
                             if (request.ExtraData.TryGet("hold_seconds", out string hold)
                                 && double.TryParse(hold, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds))
                                 sync?.Hold(seconds);
@@ -101,6 +110,11 @@ namespace HueSyncProbe
                             if (request.ExtraData.TryGet("colour_mode", out string mode)) sync?.SetColourMode(mode);
                             if (request.ExtraData.TryGet("response_mode", out string response)) sync?.SetResponseMode(response);
                             if (request.ExtraData.TryGet("brightness", out string brightness)) sync?.SetBrightness(brightness);
+                            if (request.ExtraData.TryGet("resume_on_wake", out string wake))
+                            {
+                                if (wake != "true" && wake != "false") throw new ArgumentException();
+                                sync?.SetResumeOnWake(wake == "true");
+                            }
                             // Sent only while the menu's brightness picker is open. A request
                             // without it, including the close request, ends the preview.
                             request.ExtraData.TryGet("brightness_preview", out string preview);
@@ -140,6 +154,7 @@ namespace HueSyncProbe
                     + (string.IsNullOrEmpty(sync?.StartupReport) ? "" : "\n" + sync.StartupReport)
                     + (edge.Length == 0 ? "" : "\n" + edge)
                     + (sampler.Length == 0 ? "" : "\n" + sampler)
+                    + (_screen == null ? "" : "\n" + _screen.Report)
                     + "\n" + _updates.Report(PanelProtocol.Version), sync?.ShutdownReport,
                 sync?.Control.ColourMode, sync?.AreaId, sync?.AreasJson, sync?.AreasError,
                 Volatile.Read(ref _areaRefresh) != 0, sync?.Control.ResponseMode
@@ -147,7 +162,8 @@ namespace HueSyncProbe
                 , capture: runtime?.CaptureReport
 #endif
                 , lightColours: sync?.LightColours, captureProblem: runtime?.CaptureHealth.Status,
-                brightness: sync?.Control.Brightness, updateVersion: _updates.NewerThan(PanelProtocol.Version));
+                brightness: sync?.Control.Brightness, updateVersion: _updates.NewerThan(PanelProtocol.Version),
+                resumeOnWake: sync == null ? null : sync.ResumeOnWake ? "true" : "false");
             if (setup != null)
                 PanelProtocol.WriteSetup((key, value) => reply.ExtraData.Add(key, value), setup);
             request.ReplyToLaunchRequest(reply, AppControlReplyResult.Succeeded);
@@ -161,6 +177,8 @@ namespace HueSyncProbe
                 if (_runtime != null) throw new ConfigurationException("The previous sync is still stopping. Try reset again.");
                 _lastStats = "";
                 _runtime = new NativeRuntime(configuration, save, Log);
+                // A runtime created while the screen is off starts released.
+                if (_screen != null && _screen.Off) _runtime.Sync.ScreenChanged(false);
             }
         }
 
@@ -188,7 +206,7 @@ namespace HueSyncProbe
 
         protected override void OnTerminate()
         {
-            _stop.Cancel(); _pairing?.Cancel();
+            _stop.Cancel(); _pairing?.Cancel(); _screen?.Dispose();
             lock (_runtimeGate) _runtime?.Stop(false);
             base.OnTerminate();
         }

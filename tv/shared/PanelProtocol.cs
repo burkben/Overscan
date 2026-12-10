@@ -6,7 +6,7 @@ namespace TizenHueSync.Panel
     // the wire contract can be checked without loading native libraries.
     internal static class PanelProtocol
     {
-        public const string Version = "1.2.5";
+        public const string Version = "1.2.6";
 
         public static void WriteSetup(Action<string, string> add, TizenHueSync.Core.PairingStatus status)
         {
@@ -25,7 +25,7 @@ namespace TizenHueSync.Panel
             string startup = null, string shutdown = null, string colourMode = null,
             string areaId = null, string areas = null, string areasError = null, bool areasLoading = false, string responseMode = null,
             string capture = null, string lightColours = null, string captureProblem = null, string brightness = null,
-            string updateVersion = null)
+            string updateVersion = null, string resumeOnWake = null)
         {
             add("version", Version);
             add("enabled", enabled ? "true" : "false");
@@ -40,6 +40,8 @@ namespace TizenHueSync.Panel
             Optional(add, "colour_mode", colourMode);
             Optional(add, "response_mode", responseMode);
             Optional(add, "brightness", brightness);
+            // "true" or "false" once sync is set up; see TvSettings.ResumeOnWake.
+            Optional(add, "resume_on_wake", resumeOnWake);
             Optional(add, "area_id", areaId);
             Optional(add, "areas", areas);
             Optional(add, "areas_error", areasError);
