@@ -88,6 +88,8 @@ namespace TizenHueSync.Core.Tests
         [Fact]
         public void ALiftKeepsHueAndSaturationNeverClipsAndNeverDarkens()
         {
+            // Colours nearly black lose their colour first; they have their own tests below.
+            double ceiling = ToLinear(BrightnessLevels.DarkCeilingLevel / 255.0);
             var random = new Random(11);
             foreach (string level in Lifted)
             {
@@ -97,6 +99,7 @@ namespace TizenHueSync.Core.Tests
                     // Squaring favours the dark colours the lift acts on most.
                     double r = Math.Pow(random.NextDouble(), 2), g = Math.Pow(random.NextDouble(), 2), b = Math.Pow(random.NextDouble(), 2);
                     double peak = Math.Max(r, Math.Max(g, b));
+                    if (peak < ceiling) continue;
                     double r2 = r, g2 = g, b2 = b;
                     BrightnessLevels.Apply(ref r2, ref g2, ref b2, 1.0, lift);
                     double peak2 = Math.Max(r2, Math.Max(g2, b2));
@@ -134,6 +137,112 @@ namespace TizenHueSync.Core.Tests
             double r = 0, g = 0, b = 0;
             BrightnessLevels.Apply(ref r, ref g, ref b, 1.0, lift);
             Assert.Equal(new[] { 0.0, 0.0, 0.0 }, new[] { r, g, b });
+        }
+
+        private static double Y(double r, double g, double b) { return .283881 * r + .668433 * g + .047685 * b; }
+        private static double Saturation(double r, double g, double b)
+        {
+            double hi = Math.Max(r, Math.Max(g, b)), lo = Math.Min(r, Math.Min(g, b));
+            return hi > 0 ? (hi - lo) / hi : 0;
+        }
+
+        [Fact]
+        public void ANearlyBlackColourIsGreyBeforeALiftAndKeepsItsLuminance()
+        {
+            Assert.Equal(3.0, BrightnessLevels.DarkFloorLevel);
+            Assert.Equal(20.0, BrightnessLevels.DarkCeilingLevel);
+            foreach (double level in new[] { .5, 1.0, 2.0, 3.0 })
+            {
+                double peak = ToLinear(level / 255.0);
+                double r = peak, g = peak * .35, b = peak * .02, y = Y(r, g, b);
+                BrightnessLevels.FadeDarkColour(ref r, ref g, ref b);
+                Assert.Equal(y, r, 15); Assert.Equal(y, g, 15); Assert.Equal(y, b, 15);
+            }
+        }
+
+        [Fact]
+        public void ColourReturnsEvenlyBetweenTheFloorAndTheCeilingAndIsUntouchedAbove()
+        {
+            double previous = -1;
+            for (double level = 3; level <= 20; level += .5)
+            {
+                double peak = ToLinear(level / 255.0);
+                double r = peak, g = peak * .35, b = peak * .02, y = Y(r, g, b);
+                double r2 = r, g2 = g, b2 = b;
+                BrightnessLevels.FadeDarkColour(ref r2, ref g2, ref b2);
+                double keep = (level - 3) / 17;
+                Assert.Equal(y + (r - y) * keep, r2, 12);
+                Assert.Equal(y + (g - y) * keep, g2, 12);
+                Assert.Equal(y + (b - y) * keep, b2, 12);
+                // The luminance weights, shared with the gamut mapping, sum to
+                // 0.999999, so a grey's luminance is that share of the original's.
+                Assert.InRange(Y(r2, g2, b2) / y, 1 - 1.5e-6, 1 + 1e-12);
+                double saturation = Saturation(r2, g2, b2);
+                Assert.True(saturation >= previous - 1e-9, "level " + level);   // no step anywhere, including at the ceiling
+                previous = saturation;
+            }
+            Assert.Equal(Saturation(1, .35, .02), previous, 6);
+            var random = new Random(13);
+            double ceiling = ToLinear(20.0 / 255.0);
+            for (int i = 0; i < 2000; i++)
+            {
+                double r = random.NextDouble(), g = random.NextDouble(), b = random.NextDouble();
+                if (Math.Max(r, Math.Max(g, b)) < ceiling * 1.0000001) continue;
+                double r2 = r, g2 = g, b2 = b;
+                BrightnessLevels.FadeDarkColour(ref r2, ref g2, ref b2);
+                Assert.Equal(BitConverter.DoubleToInt64Bits(r), BitConverter.DoubleToInt64Bits(r2));
+                Assert.Equal(BitConverter.DoubleToInt64Bits(g), BitConverter.DoubleToInt64Bits(g2));
+                Assert.Equal(BitConverter.DoubleToInt64Bits(b), BitConverter.DoubleToInt64Bits(b2));
+            }
+        }
+
+        [Theory]
+        [InlineData(BrightnessLevels.Bright)]
+        [InlineData(BrightnessLevels.Brighter)]
+        [InlineData(BrightnessLevels.Brightest)]
+        public void ALiftedNearlyBlackColourIsNeverDarkerThanMeasuredAndNeverMoreColourful(string level)
+        {
+            double lift = BrightnessLevels.Lift(level);
+            var random = new Random(17);
+            double ceiling = ToLinear(20.0 / 255.0);
+            for (int i = 0; i < 2000; i++)
+            {
+                double r = random.NextDouble() * ceiling, g = random.NextDouble() * ceiling, b = random.NextDouble() * ceiling;
+                double r2 = r, g2 = g, b2 = b;
+                BrightnessLevels.Apply(ref r2, ref g2, ref b2, 1.0, lift);
+                Assert.True(Y(r2, g2, b2) >= Y(r, g, b) * (1 - 1e-12));
+                Assert.True(Saturation(r2, g2, b2) <= Saturation(r, g, b) + 1e-12);
+            }
+        }
+
+        [Fact]
+        public void DimAndStandardDoNotFadeDarkColours()
+        {
+            double r = .002, g = .0007, b = .00004;
+            BrightnessLevels.Apply(ref r, ref g, ref b, BrightnessLevels.Scale(BrightnessLevels.Dim), BrightnessLevels.Lift(BrightnessLevels.Dim));
+            Assert.Equal(new[] { .001, .00035, .00002 }, new[] { r, g, b });
+        }
+
+        /// <summary>
+        /// The picture in issue 6: a black sidebar with one small orange icon.
+        /// Dominant gives such a region the icon's hue at the region's mean
+        /// luminance, so the colour's strongest component is about the share of
+        /// the region the icon covers. What Bright then sends is worked out
+        /// here for several shares. The icon's actual share on that TV is not
+        /// known, so this shows what the floor does, not that it settles the report.
+        /// </summary>
+        [Theory]
+        [InlineData(.0005, 1.00)]   // level 2: grey
+        [InlineData(.0030, .40)]    // level 10: most of the colour gone
+        [InlineData(.0050, .15)]    // level 16
+        [InlineData(.0100, 0.0)]    // level 25: above the ceiling, unchanged
+        public void ASmallOrangeAccentInABlackRegionLosesColourUnderALiftOnlyWhileItIsNearlyBlack(double share, double leastLost)
+        {
+            double r = share, g = share * .35, b = share * .02, before = Saturation(r, g, b);
+            BrightnessLevels.Apply(ref r, ref g, ref b, 1.0, BrightnessLevels.Lift(BrightnessLevels.Bright));
+            double lost = 1 - Saturation(r, g, b) / before;
+            if (leastLost == 0) Assert.Equal(0.0, lost, 12);
+            else Assert.True(lost >= leastLost, "lost " + lost);
         }
 
         [Fact]

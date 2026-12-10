@@ -73,7 +73,7 @@ Save("details-connection");
 state.Startup = "Service load 1.2s; capture wait 0.1s\nLast start: bridge 0.7s, panel 3.0s, capture 0.0s, area read 0.1s, snapshot 0.2s, prepare 0.1s, area start 0.4s, DTLS 0.4s, first frame 0.0s"
     // A TV with both picture sources, in a room with no light along the bottom edge.
     + "\nScreen capture: bottom edge left out; no light sits along it"
-    + "\nColor sampler (copy-protected picture): libvideoenhance.so cs_ve slots=2 block=16x16 full=3840x2160 delay=20ms; 11 points, bottom edge not read"
+    + "\nColor sampler (copy-protected picture): libvideoenhance.so cs_ve slots=2 block=16x16 full=3840x2160 delay=20ms; 11 points, 4 spots each, bottom edge not read"
     + "\nUpdate check: up to date (newest release v1.2.4)";
 state.Shutdown = "Last stop: DTLS close 0.0s, area stop 1.1s, restore 0.2s";
 nav.Handle(PanelKey.Right, state);

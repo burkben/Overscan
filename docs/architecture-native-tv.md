@@ -146,6 +146,15 @@ screen is off never ends it, so a menu left open when the TV was switched off
 cannot light the room. An unreported state is ignored. None of this starts the
 service: a TV that ends it in standby resumes only once Overscan is opened.
 
+Before smoothing, every frame from either source passes a still-picture guard
+(`StillPictureGuard`). Once the zone colors have stayed within 0.02 (sRGB) of
+the previous frame for two seconds, a frame that differs is replaced by the
+still picture, for at most two frames in a row; Dominant color gets the still
+picture's palettes too. A third differing frame is followed and becomes the
+new picture, and a gap of more than a second between frames starts the guard
+again. It was added for a Frame whose light flashed in Art Mode (issue 16) and
+has not been run on a TV.
+
 ## Runtime compatibility
 
 The UI/service target API 5. Core remains free of Tizen references. Json.NET is

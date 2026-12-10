@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.7 — Prerelease (not yet installed on a TV)
 
 - **Help & details → Alternative video capture** is a new switch, off by
   default, including after an update. It is offered only on a TV where the
@@ -30,6 +30,48 @@
 - **Technical details → Timings** names the source and library that supplied the
   latest usable picture: standard screen capture, alternative video frames or
   the color sampler.
+- A brief flash away from a still picture no longer reaches the lights. On a
+  Frame in Art Mode (TQ55LS03HAUXXC, [issue 16](https://github.com/burkben/Overscan/issues/16)),
+  one light flashed blue for about a tenth of a second, two or three times a
+  second, over artwork that did not change and held no such blue. Once the
+  picture has been unchanged for two seconds, a frame that differs from it is
+  held back, for at most two frames in a row. If the picture is then back as
+  it was, the lights never saw the flash; if it still differs, it is a real
+  change and the lights follow it. A moving picture is not affected. The first
+  change after a still picture (leaving a pause, a menu or Art Mode) reaches
+  the lights two frames late, about 0.15 s with screen capture.
+  **Technical details → Timings** counts the flashes held back on a
+  `Still picture:` line.
+- Host-tested only, and written from the report's video. It is not known
+  which reading went wrong on that TV, so whether this steadies it is not
+  yet confirmed.
+- Bright, Brighter and Brightest no longer lift the color of a nearly black
+  region. Before the lift, a color whose strongest component is below sRGB
+  level 20 (of 255) loses part of its color, and all of it below level 3,
+  keeping its luminance. Those are the levels the Hue Sync desktop app was
+  found to use for the same purpose. Standard and Dim are unchanged. This
+  follows a report in [issue 6](https://github.com/burkben/Overscan/issues/6)
+  of a lamp lit yellow beside a black part of the picture, on Bright with the
+  Dominant color style, where Samsung's Hue Sync app left it unlit. Host tests
+  only: it has not been on a TV, the levels have not been tuned against lamps,
+  and whether it settles that report is not known.
+- The color sampler no longer reads each sample point at one fixed spot. Each
+  visit reads the next of four spots spread over the stretch of edge the point
+  stands for, and the point's color is the median of the four. Before, a small
+  bright detail that happened to sit under a spot colored about a fifth of
+  that edge. In [issue 6](https://github.com/burkben/Overscan/issues/6) an
+  S95D, which uses only the color sampler, lit the left of the room yellow on
+  a dark menu; judging by the photos, one spot sat on a small yellow rating
+  badge. The number of reads per frame is the same.
+- When the picture changes sharply, each point goes back to its latest read
+  alone, so cuts are followed as fast as before. A slow change is followed
+  about two visits later than before. Host-tested only: on a still picture
+  the colors hold steady, but how this looks on moving video on a TV has not
+  been checked.
+- This does not affect TVs that use screen capture. The Color setting still
+  has no effect while the color sampler is the picture source.
+- **Technical details → Timings** shows the spots per point, for example
+  `11 points, 4 spots each, bottom edge not read`.
 
 ## 1.2.6 — Prerelease (not yet installed on a TV)
 

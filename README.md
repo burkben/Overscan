@@ -38,7 +38,7 @@ and I only tested this with downlights, so I would love feedback and more test r
 
 ## Try it
 
-This is the **1.2.6 prerelease**. Build an installer using the
+This is the **1.2.7 prerelease**. Build an installer using the
 [build guide](docs/BUILDING.md), then follow the [installation and pairing
 guide](docs/INSTALL.md). Downloadable installers will be listed under
 [Releases](https://github.com/burkben/Overscan/releases) when available.

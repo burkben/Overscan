@@ -39,7 +39,8 @@ returns to the main menu, and BACK cancels. Standard is the default and sends
 the colors Overscan measures, as earlier versions did. Dim sends half the
 light. Bright, Brighter and Brightest lift darker scenes by up to 4, 10 and 25
 times and ease off as the picture gets brighter, so bright scenes barely
-change and colors keep their hue. The bars on each card compare the picture
+change and colors keep their hue. A nearly black part of the picture is lifted
+as grey, so a small colored detail in it does not color the light. The bars on each card compare the picture
 with the light for a dark, a medium and a bright scene. The strongest levels
 can make flicker in dark scenes more visible. While sync is on, your lights
 show the highlighted level on the scene the menu is holding, so you can compare
@@ -87,6 +88,9 @@ reports for it, how many points it reads and whether the bottom edge is read. Wh
 the sampler reports Game Mode (low input lag), Timings says so and how long
 it waits before each read: at least 35 ms, meant to stop the flicker Game Mode
 caused at the shorter wait.
+Once a brief flash away from a still picture has been held back from the
+lights, Timings shows a `Still picture:` line with how many.
+
 Timings also has a `TV screen:` line: the state the TV reports, how often the
 screen has turned off since the service started, or that this TV does not
 report it.

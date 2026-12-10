@@ -6,7 +6,7 @@ namespace TizenHueSync.Panel
     // the wire contract can be checked without loading native libraries.
     internal static class PanelProtocol
     {
-        public const string Version = "1.2.6";
+        public const string Version = "1.2.7";
 
         public static void WriteSetup(Action<string, string> add, TizenHueSync.Core.PairingStatus status)
         {

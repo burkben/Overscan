@@ -12,10 +12,10 @@ provisioning resource. Pairing and preferences stay on each TV across updates.
 
 1. Create an Entertainment area and position its compatible lights in the Hue
    phone app. Put the TV and bridge on the same network.
-2. Install a **copy** of `Overscan-1.2.6.tpk`. Apps2Samsung may delete
+2. Install a **copy** of `Overscan-1.2.7.tpk`. Apps2Samsung may delete
    the file it installs. This is a new app identity, separate from the private
    `org.tizenhuesync.ambilight` 7.x app. Stop sync in the old app first and launch **Overscan**. Check
-   **v1.2.6** on the new app's welcome screen or under Help & details.
+   **v1.2.7** on the new app's welcome screen or under Help & details.
    Updating an existing 1.0 installation keeps the same app identity and saved
    pairing; uninstalling is unnecessary.
 3. Choose **Find my bridge**, then highlight your bridge and press OK. Search

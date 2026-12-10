@@ -160,7 +160,7 @@ namespace HueSyncProbe
             var runtime = _runtime;
             var sync = runtime?.Sync;
             string effectiveError = error != "" ? error : _startupError != "" ? _startupError : sync?.Error;
-            string sampler = Sampler.SamplerReport, edge = Sampler.CaptureEdgeReport;
+            string sampler = Sampler.SamplerReport, edge = Sampler.CaptureEdgeReport, still = Sampler.StillPictureReport;
             // Without this key the menu does not show the switch.
             bool captureChoice = sync != null && Sampler.ScreenCaptureMissing;
             if (captureChoice) reply.ExtraData.Add("alternative_video_capture", sync.AlternativeVideoCapture ? "true" : "false");
@@ -177,6 +177,7 @@ namespace HueSyncProbe
                     + (string.IsNullOrEmpty(sync?.StartupReport) ? "" : "\n" + sync.StartupReport)
                     + (edge.Length == 0 ? "" : "\n" + edge)
                     + (sampler.Length == 0 ? "" : "\n" + sampler)
+                    + (still.Length == 0 ? "" : "\n" + still)
                     + (_screen == null ? "" : "\n" + _screen.Report)
                     + "\n" + _updates.Report(PanelProtocol.Version), sync?.ShutdownReport,
                 sync?.Control.ColourMode, sync?.AreaId, sync?.AreasJson, sync?.AreasError,

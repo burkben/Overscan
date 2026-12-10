@@ -34,6 +34,21 @@ namespace HueSyncProbe
     /// Mode), each slot is given at least ColourSampler.LowInputLagSettleMs
     /// before it is read: with Game Mode on, the lights flickered at the settle
     /// time the TV reports. Otherwise the TV's own settle time is kept.
+    ///
+    /// A point is not one fixed block. Each visit reads the next of
+    /// JitterSpots spots spread over the stretch of edge the point stands for,
+    /// and the point's colour is the median of the reads it holds, one per
+    /// spot. A fixed block that happened to sit on a small bright detail (a
+    /// rating badge in a menu, public issue 6) gave that detail's colour to a
+    /// fifth of an edge; now it is one read in four and the median drops it.
+    /// The number of reads per frame is unchanged.
+    ///
+    /// The median alone would follow a change only after about three visits.
+    /// So each read is compared with the last one at the same spot, which on
+    /// a still picture is identical however detailed the picture is. When
+    /// half or more of a frame's compared reads differ sharply the picture
+    /// has changed, and every point falls back to its latest read alone, as
+    /// before this change. A slow drift is followed about two visits late.
     /// </summary>
     static partial class Sampler
     {
@@ -45,6 +60,15 @@ namespace HueSyncProbe
         const int SamplePoints = 16;
         /// Top and bottom points sit inside the bars of a 2.39:1 picture (12.8% each).
         const double TopBottomInset = 0.15, SideInset = 0.04;
+        /// Spots each point is read at in turn; its colour is the median of them.
+        const int JitterSpots = 4;
+        /// How far in from the insets the spots reach, as a share of the picture.
+        const double TopBottomDepth = 0.12, SideDepth = 0.10;
+        /// Where each spot sits in its point's cell: along the edge (-0.5..0.5 of
+        /// the spacing between points) and inward (0..1 of the depth). No two
+        /// share a row or a column.
+        static readonly double[] JitterAlong = { -0.375, 0.125, -0.125, 0.375 };
+        static readonly double[] JitterInward = { 0.125, 0.625, 0.875, 0.375 };
         const int RoundFailuresBeforeRest = 24, RestSeconds = 30;
 
         static ColourSampler _colourSampler;
@@ -62,9 +86,18 @@ namespace HueSyncProbe
         static bool _layoutBottom = true;
         /// Whether the room needs the bottom edge of an h x v capture; set by Run.
         static Func<int, int, bool> _needsBottom = (h, v) => true;
-        static int[] _pointX, _pointY, _zoneBefore, _zoneAfter;
+        /// Block positions, JitterSpots per point: index point * JitterSpots + spot.
+        static int[] _pointX, _pointY;
+        static int[] _zoneBefore, _zoneAfter;
+        /// _pointLinear is each point's colour: the median of its spots in use.
         static double[] _zoneWeight, _pointLinear;
         static bool[] _pointValid;
+        /// The last read at every spot, kept to tell a changed picture from a
+        /// detailed one, and whether that read counts toward the point's colour.
+        static double[] _spotLinear;
+        static bool[] _spotRead, _spotUsed;
+        /// Per point: the spot the next visit reads, the one being read, and the last one read.
+        static int[] _pointNext, _pointSpot, _pointLatest;
 
         /// <summary>
         /// Publishes sampler frames for a while. True when the caller should go
@@ -98,7 +131,7 @@ namespace HueSyncProbe
                     _protectedActive = true;
                     _protectedEpisodes++;
                     _nextRound = 0;
-                    Array.Clear(_pointValid, 0, _pointValid.Length);
+                    ForgetReads();
                 }
                 int slots = Math.Min(sampler.Slots, 4);
                 int rounds = (_layoutPoints + slots - 1) / slots;
@@ -109,6 +142,7 @@ namespace HueSyncProbe
                     long started = Stopwatch.GetTimestamp();
                     // Read every point before the first frame; afterwards refresh half the ring per frame.
                     int pass = AllPointsValid() ? Math.Max(1, rounds / 2) : rounds;
+                    int compared = 0, changed = 0;
                     for (int n = 0; n < pass; n++)
                     {
                         int round = _nextRound;
@@ -118,7 +152,12 @@ namespace HueSyncProbe
                         for (int slot = 0; slot < slots; slot++)
                         {
                             int point = round + slot * rounds;
-                            if (point < _layoutPoints && sampler.Set(slot, _pointX[point], _pointY[point]) != 0) failed = true;
+                            if (point >= _layoutPoints) continue;
+                            int spot = _pointNext[point];
+                            _pointSpot[point] = spot;
+                            _pointNext[point] = (spot + 1) % JitterSpots;
+                            int at = point * JitterSpots + spot;
+                            if (sampler.Set(slot, _pointX[at], _pointY[at]) != 0) failed = true;
                         }
                         if (token.WaitHandle.WaitOne(sampler.SettleMs)) return true;
                         for (int slot = 0; slot < slots; slot++)
@@ -126,10 +165,8 @@ namespace HueSyncProbe
                             int point = round + slot * rounds;
                             if (point >= _layoutPoints) continue;
                             if (sampler.Get(slot, out int r, out int g, out int b) != 0) { failed = true; continue; }
-                            _pointLinear[point * 3] = Colour.SrgbToLinear((byte)r);
-                            _pointLinear[point * 3 + 1] = Colour.SrgbToLinear((byte)g);
-                            _pointLinear[point * 3 + 2] = Colour.SrgbToLinear((byte)b);
-                            _pointValid[point] = true;
+                            StoreRead(point, Colour.SrgbToLinear((byte)r), Colour.SrgbToLinear((byte)g),
+                                Colour.SrgbToLinear((byte)b), ref compared, ref changed);
                         }
                         if ((sampler.LowInputLag != 0) != _lowInputLagLogged)
                         {
@@ -146,6 +183,9 @@ namespace HueSyncProbe
                         return false;
                     }
                     sampler.Proven();
+                    // The picture changed under at least half of the reads that could
+                    // tell: follow it at once instead of waiting for the medians.
+                    if (compared >= 2 && changed * 2 >= compared) KeepLatestReadsOnly();
                     long returned = Stopwatch.GetTimestamp();
                     _lastPassMs = (returned - started) * 1000.0 / Stopwatch.Frequency;
                     if (AllPointsValid())
@@ -236,7 +276,9 @@ namespace HueSyncProbe
                 if (_colourSampler == null) return "Color sampler not in use: " + _colourSamplerStatus;
                 string text = "Color sampler (" + (_samplerOnly ? "no full-frame capture" : _usingAlternative ? "alternative video fallback" : "copy-protected picture") + "): "
                     + _colourSamplerStatus;
-                if (_pointX != null) text += "; " + _layoutPoints + " points" + (_layoutBottom ? "" : ", bottom edge not read");
+                if (_pointX != null)
+                    text += "; " + _layoutPoints + " points, " + JitterSpots + " spots each"
+                        + (_layoutBottom ? "" : ", bottom edge not read");
                 ColourSampler sampler = _colourSampler;
                 if (sampler != null && sampler.LowInputLag != 0)
                     text += "; Game Mode (low input lag " + sampler.LowInputLag + "), waiting " + sampler.SettleMs + " ms per read";
@@ -250,11 +292,85 @@ namespace HueSyncProbe
             return true;
         }
 
+        /// Starts every point again: no reads held, and the spots taken from the
+        /// first. Neighbouring points start on different spots, so they do not
+        /// all move the same way at once.
+        static void ForgetReads()
+        {
+            Array.Clear(_pointValid, 0, _pointValid.Length);
+            Array.Clear(_spotRead, 0, _spotRead.Length);
+            Array.Clear(_spotUsed, 0, _spotUsed.Length);
+            for (int point = 0; point < _pointNext.Length; point++)
+            {
+                _pointNext[point] = point % JitterSpots;
+                _pointLatest[point] = -1;
+            }
+        }
+
+        /// Keeps one read of <paramref name="point"/> at the spot it was pointed
+        /// at and works out the point's colour again. When that spot was read
+        /// before, the two reads are compared: <paramref name="compared"/> counts
+        /// the pair and <paramref name="changed"/> a sharp difference.
+        static void StoreRead(int point, double r, double g, double b, ref int compared, ref int changed)
+        {
+            int spot = _pointSpot[point], at = point * JitterSpots + spot, i = at * 3;
+            if (_spotRead[at])
+            {
+                compared++;
+                double delta = Math.Max(Math.Abs(LinearToSrgb(r) - LinearToSrgb(_spotLinear[i])),
+                    Math.Max(Math.Abs(LinearToSrgb(g) - LinearToSrgb(_spotLinear[i + 1])),
+                        Math.Abs(LinearToSrgb(b) - LinearToSrgb(_spotLinear[i + 2]))));
+                if (delta >= Config.SceneCutThreshold) changed++;
+            }
+            _spotLinear[i] = r; _spotLinear[i + 1] = g; _spotLinear[i + 2] = b;
+            _spotRead[at] = true;
+            _spotUsed[at] = true;
+            _pointLatest[point] = spot;
+            _pointValid[point] = true;
+            CombineSpots(point);
+        }
+
+        /// After a changed picture: every point's colour is its latest read alone.
+        /// The other reads stay as what was last seen at their spots.
+        static void KeepLatestReadsOnly()
+        {
+            for (int point = 0; point < _layoutPoints; point++)
+            {
+                for (int spot = 0; spot < JitterSpots; spot++)
+                    _spotUsed[point * JitterSpots + spot] = spot == _pointLatest[point];
+                CombineSpots(point);
+            }
+        }
+
+        /// The point's colour: per component, the median of its spots in use
+        /// (the mean of the middle two when their number is even).
+        static void CombineSpots(int point)
+        {
+            var values = new double[JitterSpots];
+            for (int component = 0; component < 3; component++)
+            {
+                int count = 0;
+                for (int spot = 0; spot < JitterSpots; spot++)
+                {
+                    int at = point * JitterSpots + spot;
+                    if (_spotUsed[at]) values[count++] = _spotLinear[at * 3 + component];
+                }
+                if (count == 0) return;
+                Array.Sort(values, 0, count);
+                _pointLinear[point * 3 + component] = (values[(count - 1) / 2] + values[count / 2]) / 2;
+            }
+        }
+
         /// Zone centres in the published order (top L-R, right T-B, bottom R-L,
         /// left B-T), a ring of sample points on some of them, and for every
         /// zone the two ring points it lies between. Without
         /// <paramref name="bottom"/>, the points that fall on bottom zones are
         /// left out of the ring; the others keep their places.
+        ///
+        /// Each point gets JitterSpots block positions. They spread along its
+        /// edge over the spacing between points, and inward from the inset by up
+        /// to TopBottomDepth or SideDepth, so no spot is nearer the screen's
+        /// edge than the single block used to be.
         static void Layout(ColourSampler sampler, int hc, int vc, bool bottom = true)
         {
             int zones = (hc + vc) * 2;
@@ -278,16 +394,33 @@ namespace HueSyncProbe
             for (int i = 0; i < vc; i++, zone++) { u[zone] = SideInset; v[zone] = 1 - TopBottomInset - (i + 0.5) / vc * span; }
 
             var pointZone = new int[points];
-            var pointX = new int[points];
-            var pointY = new int[points];
+            var pointX = new int[points * JitterSpots];
+            var pointY = new int[points * JitterSpots];
+            // The spacing between ring points, as a share of the width and of the height.
+            double cellU = (double)zones / ring / Math.Max(1, hc), cellV = (double)zones / ring / Math.Max(1, vc) * span;
             for (int p = 0; p < points; p++)
             {
                 int at = kept[p];
                 pointZone[p] = at;
-                pointX[p] = Clamp((int)(u[at] * sampler.FullWidth) - sampler.BlockWidth / 2, 0,
-                    Math.Max(0, sampler.FullWidth - sampler.BlockWidth));
-                pointY[p] = Clamp((int)(v[at] * sampler.FullHeight) - sampler.BlockHeight / 2, 0,
-                    Math.Max(0, sampler.FullHeight - sampler.BlockHeight));
+                bool top = at < hc, right = !top && at < bottomFrom, low = !top && !right && at < bottomTo;
+                for (int spot = 0; spot < JitterSpots; spot++)
+                {
+                    double along = JitterAlong[spot], inward = JitterInward[spot], su, sv;
+                    if (top || low)
+                    {
+                        su = Clamp(u[at] + along * cellU, SideInset, 1 - SideInset);
+                        sv = top ? TopBottomInset + inward * TopBottomDepth : 1 - TopBottomInset - inward * TopBottomDepth;
+                    }
+                    else
+                    {
+                        su = right ? 1 - SideInset - inward * SideDepth : SideInset + inward * SideDepth;
+                        sv = Clamp(v[at] + along * cellV, TopBottomInset, 1 - TopBottomInset);
+                    }
+                    pointX[p * JitterSpots + spot] = Clamp((int)(su * sampler.FullWidth) - sampler.BlockWidth / 2, 0,
+                        Math.Max(0, sampler.FullWidth - sampler.BlockWidth));
+                    pointY[p * JitterSpots + spot] = Clamp((int)(sv * sampler.FullHeight) - sampler.BlockHeight / 2, 0,
+                        Math.Max(0, sampler.FullHeight - sampler.BlockHeight));
+                }
             }
 
             var before = new int[zones];
@@ -321,6 +454,13 @@ namespace HueSyncProbe
             _pointX = pointX; _pointY = pointY; _zoneBefore = before; _zoneAfter = after; _zoneWeight = weight;
             _pointLinear = new double[points * 3];
             _pointValid = new bool[points];
+            _spotLinear = new double[points * JitterSpots * 3];
+            _spotRead = new bool[points * JitterSpots];
+            _spotUsed = new bool[points * JitterSpots];
+            _pointNext = new int[points];
+            _pointSpot = new int[points];
+            _pointLatest = new int[points];
+            ForgetReads();
             _layoutPoints = points;
             _layoutZones = zones;
             _layoutBottom = bottom;
@@ -345,6 +485,7 @@ namespace HueSyncProbe
                 targets[zone * 3 + 1] = colour.G;
                 targets[zone * 3 + 2] = colour.B;
             }
+            GuardStillPicture(targets, null);
             ApplyTemporalSmoothing(targets, packet);
             var raw = new byte[targets.Length];
             for (int i = 0; i < raw.Length; i++)

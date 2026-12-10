@@ -49,6 +49,10 @@ namespace HueSyncProbe
         static double[] _previousTargets;
         static DateTime _lastSmoothAt;
         static DateTime _fastSmoothUntil;
+        // Holds brief wrong readings of a still picture back from both sources.
+        static readonly StillPictureGuard _stillPicture = new StillPictureGuard();
+        static ColourPalette[] _stillPalettes;
+        static Func<double> _frameClock = () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
         public static void Stop() => _running = false;
 
@@ -92,6 +96,32 @@ namespace HueSyncProbe
                     : _captureBottom ? "Screen capture: bottom edge in use"
                     : "Screen capture: bottom edge left out; no light sits along it";
             }
+        }
+
+        /// <summary>
+        /// One line for Technical details → Timings once a flash away from a
+        /// still picture has been kept from the lights. Empty until then.
+        /// </summary>
+        internal static string StillPictureReport
+        {
+            get
+            {
+                long flashes = _stillPicture.Flashes;
+                return flashes == 0 ? "" : "Still picture: " + flashes + (flashes == 1 ? " brief flash" : " brief flashes")
+                    + " kept from the lights (" + _stillPicture.HeldFrames + " frames held)";
+            }
+        }
+
+        /// <summary>
+        /// Runs the still-picture guard on one frame's zone colours before
+        /// they are smoothed. A held frame also gets the still picture's
+        /// palettes, so Dominant color does not show the flash either.
+        /// </summary>
+        static void GuardStillPicture(double[] targets, ColourPalette[] palettes)
+        {
+            if (!_stillPicture.Filter(targets, _frameClock())) { _stillPalettes = palettes; return; }
+            if (palettes != null && _stillPalettes != null && _stillPalettes.Length == palettes.Length)
+                Array.Copy(_stillPalettes, palettes, palettes.Length);
         }
 
         /// <param name="publish">Takes the frame and whether lights may draw on its
@@ -462,6 +492,7 @@ namespace HueSyncProbe
                                   contentTop + (sourceZone + 1) * ch / vc, targets, zone, palettes, bt709);
             }
 
+            GuardStillPicture(targets, palettes);
             ApplyTemporalSmoothing(targets, packet);
             // Carry both responses from the same capture. Switching in the sender
             // cannot accidentally consume a frame processed in the old mode.
@@ -540,6 +571,8 @@ namespace HueSyncProbe
             _previousTargets = new double[zoneCount * 3];
             _lastSmoothAt = DateTime.MinValue;
             _fastSmoothUntil = DateTime.MinValue;
+            _stillPicture.Restart();
+            _stillPalettes = null;
         }
 
         /// Smooth in linear light so interpolation does not reintroduce the gamma bug.

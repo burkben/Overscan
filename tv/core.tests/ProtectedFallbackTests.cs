@@ -39,6 +39,8 @@ namespace TizenHueSync.Core.Tests
             public bool Fail, Throw;
             /// The fourth value of each reading (lowInputLagOnOff); 0 is a TV outside Game Mode.
             public int LowInputLag;
+            /// When set, the 10-bit R, G and B shown at a block position instead of the ramp.
+            public Func<int, int, int[]> Picture;
             public int Position(int slot, int x, int y)
             {
                 if (Throw) throw new InvalidOperationException("stand-in sampler call failed");
@@ -49,7 +51,8 @@ namespace TizenHueSync.Core.Tests
                 if (Fail) return -1;
                 // The interface reports 10-bit means. Grey passes gamut mapping unchanged.
                 int value = X[slot] * 1023 / FullWidth;
-                for (int channel = 0; channel < 3; channel++) Marshal.WriteInt32(rgb, channel * 4, value);
+                int[] shown = Picture == null ? new[] { value, value, value } : Picture(X[slot], Y[slot]);
+                for (int channel = 0; channel < 3; channel++) Marshal.WriteInt32(rgb, channel * 4, shown[channel]);
                 Marshal.WriteInt32(rgb, 12, LowInputLag);
                 return 0;
             }
@@ -180,11 +183,14 @@ namespace TizenHueSync.Core.Tests
             Assert.All(Enumerable.Range(1, 13), z => Assert.True(zone(z + 1) >= zone(z)));
             Assert.True(zone(14) - zone(1) > 150);
             // The corner zones blend toward the neighbouring edge, so they are left out.
-            Assert.All(Enumerable.Range(Hc + 1, Vc - 2), z => Assert.True(zone(z) > 235));
+            // Side spots reach up to 10% in from the 4% inset.
+            Assert.All(Enumerable.Range(Hc + 1, Vc - 2), z => Assert.True(zone(z) > 215));
             Assert.All(Enumerable.Range(Hc + Vc + 1, 13), z => Assert.True(zone(z + 1) <= zone(z)));
-            Assert.All(Enumerable.Range(Hc * 2 + Vc + 1, Vc - 2), z => Assert.True(zone(z) < 15));
-            // A zone that holds a sample point carries that sample: x=352 of 3840 is 93/1023, 23/255.
-            Assert.InRange(zone(1), 22, 24);
+            Assert.All(Enumerable.Range(Hc * 2 + Vc + 1, Vc - 2), z => Assert.True(zone(z) < 35));
+            // A zone that holds a sample point carries that point's one read so far.
+            // The first read of all is point 0, which sits on zone 1.
+            int first = (tv.PointsX[0] * 1023 / FullWidth) >> 2;
+            Assert.InRange(zone(1), first - 1, first + 1);
             Assert.All(Field<double[]>("_zoneWeight"), weight => Assert.InRange(weight, 0, 0.999999));
             Assert.Equal("done", Preference.Get<string>(Marker));
         }
@@ -199,6 +205,79 @@ namespace TizenHueSync.Core.Tests
             Assert.All(tv.PointsX, x => Assert.InRange(x, 0, FullWidth - Block));
             // A 2.39:1 film leaves bars over the top and bottom 12.8% of a 16:9 screen.
             Assert.All(tv.PointsY, y => Assert.InRange(y, (int)(FullHeight * 0.128), (int)(FullHeight * 0.872) - Block));
+        }
+
+        [Fact]
+        public void EachPointIsReadAtFourSpotsInTurnInsideItsOwnStretchOfEdge()
+        {
+            var tv = new FakeTv();
+            Fresh(tv);
+            // 16 reads, then 8 per frame: by the ninth frame every point has been read five times.
+            SamplerOnly(tv, done: r => r.Frames.Count >= 9);
+            var reads = tv.PointsX.Zip(tv.PointsY, (x, y) => (x, y)).ToList();
+            Assert.Equal(16 * 4, reads.Distinct().Count());
+            // The fifth visit to a point returns to its first spot: 2 slots, so 8 rounds a ring.
+            Assert.Equal(reads[0], reads[4 * 16]);
+            Assert.NotEqual(reads[0], reads[16]);
+            Assert.All(tv.PointsX, x => Assert.InRange(x, 0, FullWidth - Block));
+            Assert.All(tv.PointsY, y => Assert.InRange(y, (int)(FullHeight * 0.128), (int)(FullHeight * 0.872) - Block));
+            // Point 0 stands for the top edge's first fifth and stays in it.
+            Assert.All(Enumerable.Range(0, 5), visit => Assert.InRange(reads[visit * 16].x, 0, FullWidth / 5));
+        }
+
+        [Fact]
+        public void ASmallBrightDetailUnderOneSpotDoesNotColourTheEdge()
+        {
+            // Public issue 6: a yellow rating badge on a dark menu sat under one block.
+            var probe = new FakeTv();
+            Fresh(probe);
+            Follow(probe, stopAfterFrames: 1);
+            // The second round's first slot reads point 1, which sits on top zone 4.
+            int badgeX = probe.PointsX[2], badgeY = probe.PointsY[2];
+
+            var tv = new FakeTv();
+            tv.Picture = (x, y) => x == badgeX && y == badgeY ? new[] { 1023, 800, 0 } : new[] { 0, 0, 0 };
+            Fresh(tv);
+            Run run = SamplerOnly(tv, done: r => r.Frames.Count >= 12);
+
+            // With one read held, the badge is all the point knows.
+            Assert.True(run.Frames[0][4 * 3] > 200, "red=" + run.Frames[0][4 * 3]);
+            // From its third read on the median leaves the badge out, including
+            // each time its spot comes round again.
+            Assert.All(run.Frames.Skip(4), raw => Assert.All(raw, value => Assert.Equal(0, value)));
+            Assert.Contains(tv.PointsX.Zip(tv.PointsY, (x, y) => (x, y)).Skip(16), read => read == (badgeX, badgeY));
+        }
+
+        [Fact]
+        public void AStillDetailedPictureGivesTheSameColoursFrameAfterFrame()
+        {
+            var tv = new FakeTv();
+            // A checkerboard: neighbouring spots of one point see black or white.
+            tv.Picture = (x, y) => (x / 64 + y / 64) % 2 == 0 ? new[] { 1023, 1023, 1023 } : new[] { 0, 0, 0 };
+            Fresh(tv);
+            Run run = SamplerOnly(tv, done: r => r.Frames.Count >= 16);
+            // The spots do differ, or this would show nothing.
+            Assert.Contains(Enumerable.Range(1, 6), i => !run.Frames[i].SequenceEqual(run.Frames[0]));
+            // Once every spot has been read, nothing moves: no shimmer, and the
+            // detail is not mistaken for a changed picture.
+            Assert.All(run.Frames.Skip(8), raw => Assert.Equal(run.Frames[8], raw));
+        }
+
+        [Fact]
+        public void AChangedPictureIsFollowedAtOnce()
+        {
+            var tv = new FakeTv();
+            // Black for the first frame's 16 reads and ten more frames of 8, then white.
+            int changeAt = 16 + 10 * 8;
+            tv.Picture = (x, y) => tv.Sets > changeAt ? new[] { 1023, 1023, 1023 } : new[] { 0, 0, 0 };
+            Fresh(tv);
+            Run run = SamplerOnly(tv, done: r => r.Frames.Count >= 14);
+
+            Assert.All(run.Frames.Take(11), raw => Assert.All(raw, value => Assert.Equal(0, value)));
+            // Half the ring is read per frame, so two frames later every point has
+            // one white read. A median over four reads would still be black.
+            Assert.All(run.Frames[12], value => Assert.Equal(255, value));
+            Assert.All(run.Frames[13], value => Assert.Equal(255, value));
         }
 
         [Fact]
@@ -220,7 +299,7 @@ namespace TizenHueSync.Core.Tests
             Run run = Follow(tv, stopAfterFrames: 3);
 
             // 5 of the 16 points fall on bottom zones; the other 11 keep their places.
-            Assert.Equal(11, Field<int[]>("_pointX").Length);
+            Assert.Equal(11, Field<int>("_layoutPoints"));
             Assert.Equal(11, tv.PointsX.Zip(tv.PointsY, (x, y) => (x, y)).Take(11).Distinct().Count());
             // 6 rounds before the first frame (the last reads one point), then 3
             // rounds per frame.
@@ -242,7 +321,7 @@ namespace TizenHueSync.Core.Tests
             // right zone keeps the right side's colour, the lowest left zone the
             // left side's, instead of a blend between them.
             // Points sit on zones 23 (right) and 42 (left); 24 and 41 lie between them.
-            Assert.True(zone(23) > 235 && zone(42) < 15);
+            Assert.True(zone(23) > 215 && zone(42) < 35);
             Assert.Equal(zone(23), zone(24));
             Assert.Equal(zone(42), zone(41));
             // Unmeasured bottom zones copy the top zone above them.
@@ -282,11 +361,11 @@ namespace TizenHueSync.Core.Tests
 
             Fresh(tv);
             Follow(tv, stopAfterFrames: 1);
-            Assert.Equal("Color sampler (copy-protected picture): stand-in; 16 points", report());
+            Assert.Equal("Color sampler (copy-protected picture): stand-in; 16 points, 4 spots each", report());
 
             Fresh(tv, needsBottom: (h, v) => false);
             SamplerOnly(tv, done: r => r.Frames.Count >= 1);
-            Assert.Equal("Color sampler (no full-frame capture): stand-in; 11 points, bottom edge not read", report());
+            Assert.Equal("Color sampler (no full-frame capture): stand-in; 11 points, 4 spots each, bottom edge not read", report());
 
             Fresh(tv, samplerPresent: false);
             Assert.Equal("Color sampler not in use: none", report());
@@ -308,7 +387,7 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(minimum, sampler().SettleMs);
             Assert.Equal(1, on.Log.Count(line => line.Contains("low input lag")));
             Assert.Contains("Sampler: low input lag (Game Mode) reported (1); waiting " + minimum + " ms per read", on.Log);
-            Assert.Equal("Color sampler (copy-protected picture): stand-in; 16 points; Game Mode (low input lag 1), "
+            Assert.Equal("Color sampler (copy-protected picture): stand-in; 16 points, 4 spots each; Game Mode (low input lag 1), "
                 + "waiting " + minimum + " ms per read", report());
             // 8 rounds of 2 points before the first frame. The first round's reads are
             // what report Game Mode, so that round still waits the reported 10 ms;
@@ -319,7 +398,7 @@ namespace TizenHueSync.Core.Tests
             Run off = Follow(tv, stopAfterFrames: 1);
             Assert.Equal(10, sampler().SettleMs);
             Assert.Contains("Sampler: low input lag no longer reported; waiting 10 ms per read", off.Log);
-            Assert.Equal("Color sampler (copy-protected picture): stand-in; 16 points", report());
+            Assert.Equal("Color sampler (copy-protected picture): stand-in; 16 points, 4 spots each", report());
         }
 
         [Fact]
