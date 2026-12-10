@@ -447,10 +447,19 @@ namespace TizenHueSync.Panel
             Button("response", "Response experiment", 846, 487, 362, 54, nav.HelpFocus == 2);
             Button("wake", "Resume on wake: " + (state.Wake.Selected ? "On" : "Off") + (state.Wake.Pending ? " — saving" : ""),
                 72, 553, 362, 54, nav.HelpFocus == 3, enabled: state.CanConfigure);
-            T("wake-hint", state.Wake.Selected
+            // Offered only where standard screen capture did not load; elsewhere it would do
+            // nothing. It takes the middle of the second row, and the hint keeps the right.
+            bool capture = state.CaptureChoiceAvailable;
+            if (capture)
+                Button("alternative-capture", "Alternative video capture: " + (state.AlternativeCapture ? "On" : "Off"),
+                    459, 553, 362, 54, nav.HelpFocus == 4, enabled: state.CanConfigure);
+            T("wake-hint", capture
+                ? "Lights are released when the TV turns off. " + (state.Wake.Selected
+                    ? "Sync starts again when it turns back on." : "Sync starts again when you open Overscan.")
+                : state.Wake.Selected
                 ? "Lights are released when the TV turns off. Sync starts again when it turns back on."
                 : "Lights are released when the TV turns off. Sync starts again when you open Overscan.",
-                459, 553, 749, 54, 17, Muted, single: false);
+                capture ? 846 : 459, 553, capture ? 362 : 749, 54, capture ? 14 : 17, Muted, single: false);
             FooterHints("all", "Choose", "Main menu");
         }
         private void Details(PanelNavigation nav, PanelViewState state)

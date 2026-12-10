@@ -34,6 +34,7 @@ namespace HueSyncProbe.Ui
         private bool _exiting, _startOnClose;
         private PanelColourChoice _colourChoice = new PanelColourChoice();
         private PanelResponseChoice _responseChoice = new PanelResponseChoice();
+        private string _wantedCapture, _reportedCapture;
         private PanelBrightnessChoice _brightnessChoice = new PanelBrightnessChoice();
         private PanelWakeChoice _wakeChoice = new PanelWakeChoice();
         private PanelAreaChoice _areaChoice = new PanelAreaChoice();
@@ -73,6 +74,8 @@ namespace HueSyncProbe.Ui
                 ConnectionError = _connectionError, Error = _error, Warning = _warning,
                 Areas = _areaChoice, Colours = _colourChoice, AreasLoading = _areasLoading,
                 Response = _responseChoice, Brightness = _brightnessChoice, Wake = _wakeChoice,
+                AlternativeCapture = (_wantedCapture ?? _reportedCapture) == "true",
+                CaptureChoiceAvailable = !string.IsNullOrEmpty(_reportedCapture),
                 AreasError = _areasError, Startup = _startup, Shutdown = _shutdown, Stats = _stats, Capture = _capture, CaptureProblem = _captureProblem,
                 Setup = _setup, LightColours = _lightColours.Current(MonotonicSeconds()), Sending = _sending, UpdateVersion = _update,
             };
@@ -125,6 +128,7 @@ namespace HueSyncProbe.Ui
                     if (power >= 0) request.ExtraData.Add("enabled", power == 1 ? "true" : "false");
                     _colourChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
                     _responseChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
+                    if (_wantedCapture != null) request.ExtraData.Add("alternative_video_capture", _wantedCapture);
                     _brightnessChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
                     _wakeChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
                     // While the brightness picker is open the lights show its highlighted level.
@@ -185,6 +189,7 @@ namespace HueSyncProbe.Ui
             _colourChoice.ReadStatus(Read(reply, "colour_mode"));
             _responseChoice.ReadStatus(Read(reply, "response_mode"));
             _brightnessChoice.ReadStatus(Read(reply, "brightness"));
+            _reportedCapture = Read(reply, "alternative_video_capture");
             _wakeChoice.ReadStatus(Read(reply, "resume_on_wake"));
             _areaChoice.ReadStatus(Read(reply, "area_id"), _area, Read(reply, "areas"));
             _areasLoading = Read(reply, "areas_loading") == "true";
@@ -197,6 +202,7 @@ namespace HueSyncProbe.Ui
             _areaChoice = new PanelAreaChoice(); _colourChoice = new PanelColourChoice();
             _responseChoice = new PanelResponseChoice();
             _brightnessChoice = new PanelBrightnessChoice();
+            _wantedCapture = _reportedCapture = null;
             _wakeChoice = new PanelWakeChoice();
             _refreshAreas = true;
             _lightColours.Clear();
@@ -223,6 +229,7 @@ namespace HueSyncProbe.Ui
                 var request = new AppControl { ApplicationId = ServiceAppId, Operation = AppControlOperations.Default };
                 _setup.WriteContext((key, value) => request.ExtraData.Add(key, value));
                 if (!_setup.Ready) request.ExtraData.Add("setup_cancel", "true");
+                if (_setup.Ready && _wantedCapture != null) request.ExtraData.Add("alternative_video_capture", _wantedCapture);
                 PanelCloseRequest.WriteClose((key, value) => request.ExtraData.Add(key, value),
                     _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice, _wakeChoice);
                 AppControl.SendLaunchRequest(request);
@@ -246,6 +253,7 @@ namespace HueSyncProbe.Ui
                 var request = new AppControl { ApplicationId = ServiceAppId, Operation = AppControlOperations.Default };
                 _setup.WriteContext((key, value) => request.ExtraData.Add(key, value));
                 if (!_setup.Ready) request.ExtraData.Add("setup_cancel", "true");
+                if (_setup.Ready && _wantedCapture != null) request.ExtraData.Add("alternative_video_capture", _wantedCapture);
                 PanelCloseRequest.WriteClose((key, value) => request.ExtraData.Add(key, value),
                     _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice, _wakeChoice);
                 // Capture the requested choices before a reply updates the list.
@@ -271,7 +279,8 @@ namespace HueSyncProbe.Ui
                         if (PanelCloseRequest.StartWasAccepted(Read(reply, "version"), Read(reply, "enabled"),
                             Read(reply, "state"), Read(reply, "warning"), wantedArea, Read(reply, "area_id"),
                             wantedColour, Read(reply, "colour_mode"), wantedResponse, Read(reply, "response_mode"),
-                            wantedBrightness, Read(reply, "brightness"))) FinishClose();
+                            wantedBrightness, Read(reply, "brightness")) &&
+                            (_wantedCapture == null || string.IsNullOrEmpty(_reportedCapture) || _wantedCapture == _reportedCapture)) FinishClose();
                         else FailStart("Sync or a setting wasn't confirmed. Open Help & details before trying again.", true);
                     }
                     catch (Exception ex) { FailStart("Could not read the start reply (" + ex.GetType().Name + ")."); }
@@ -349,6 +358,7 @@ namespace HueSyncProbe.Ui
                 case PanelActionKind.Colour: _colourChoice.Select(action.Value); break;
                 case PanelActionKind.Response: _responseChoice.Select(action.Value); break;
                 case PanelActionKind.Brightness: _brightnessChoice.Select(action.Value); break;
+                case PanelActionKind.AlternativeCapture: _wantedCapture = action.Value; break;
                 case PanelActionKind.Wake: _wakeChoice.Select(action.Value == "true"); break;
                 case PanelActionKind.Preview: break; // only needs the request sent below
                 case PanelActionKind.RefreshAreas: _refreshAreas = true; break;
