@@ -10,6 +10,7 @@ used by this source snapshot; each linked license governs its own component.
 | --- | --- | --- |
 | Overscan | Application, menu, native Hue client and reference tests | [MIT](LICENSE); also bundled as `res/licenses/Overscan.txt` |
 | [tizen-os-ambilight](https://github.com/exzos28/tizen-os-ambilight) by exzos | Adapted capture research/code and its derivatives | [Original MIT notice](LICENSE.upstream); also bundled as `res/licenses/tizen-os-ambilight.txt` |
+| [TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight) by Ritwick Verma | Adapted video capture interface used by the opt-in alternative video capture | [MIT notice](tv/ui/res/licenses/TizenAmbilight.txt); also bundled as `res/licenses/TizenAmbilight.txt` |
 | [Json.NET](https://github.com/JamesNK/Newtonsoft.Json/tree/13.0.4) | 13.0.4, `netstandard2.0`, shipped as `TizenHueSync.Json.dll` | [MIT notice](tv/ui/res/licenses/Json.NET.txt) |
 | [Bouncy Castle C#](https://github.com/bcgit/bc-csharp/tree/release-1.9.0) | Portable.BouncyCastle 1.9.0, shipped as `BouncyCastle.Crypto.dll` | [Bouncy Castle license](tv/ui/res/licenses/BouncyCastle.txt), a permissive MIT-style license |
 

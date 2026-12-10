@@ -276,7 +276,7 @@ namespace HueSyncProbe.Ui
                             Read(reply, "state"), Read(reply, "warning"), wantedArea, Read(reply, "area_id"),
                             wantedColour, Read(reply, "colour_mode"), wantedResponse, Read(reply, "response_mode"),
                             wantedBrightness, Read(reply, "brightness")) &&
-                            (_wantedCapture == null || _wantedCapture == _reportedCapture)) FinishClose();
+                            (_wantedCapture == null || string.IsNullOrEmpty(_reportedCapture) || _wantedCapture == _reportedCapture)) FinishClose();
                         else FailStart("Sync or a setting wasn't confirmed. Open Help & details before trying again.", true);
                     }
                     catch (Exception ex) { FailStart("Could not read the start reply (" + ex.GetType().Name + ")."); }

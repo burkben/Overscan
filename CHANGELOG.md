@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- **Help & details → Alternative video capture** is a new switch, off by
+  default, including after an update. It is offered only on a TV where the
+  usual screen capture library or its capture entry point did not load, which
+  until now meant the color sampler was the only source. With the switch on,
+  Overscan reads 960×540 video frames through `secvideo_api_capture_video_main`
+  in `libvideo-capture`. Menus, refused reads and unsupported formats use the
+  color sampler, and video is tried again after two seconds. Contributed by
+  @galenthas ([pull request 11](https://github.com/burkben/Overscan/pull/11));
+  the capture interface is adapted from Ritwick Verma's MIT-licensed
+  [TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight), whose
+  notice ships in the installer.
+- It has been tested on one TV: a 2025 77-inch S95F (QE77S95FATXTK, Tizen 9,
+  firmware 1310.2) with a Partner certificate, on an earlier build of this
+  change. There the TV's YouTube app gave 960×540 frames, and Apple TV over HDMI
+  was refused and followed the color sampler. Over 20 seconds, video frames
+  gave 20.1 fresh samples a second against 15.9 from the color sampler, with a
+  median of 50.5 ms against 82.9 ms from the start of a read to the first Hue
+  send ([issue 7](https://github.com/burkben/Overscan/issues/7)). These are
+  software timings. Not yet tested: the switch and Timings wording as merged,
+  stopping or updating during a read, HDR, a Public certificate, and any other
+  TV.
+- The first video read after each service start is made under a stored marker.
+  If that read ends the service, later starts leave the video reader alone and
+  **Technical details → Timings** says so. Turning the switch off and on allows
+  one more try.
+- **Technical details → Timings** names the source and library that supplied the
+  latest usable picture: standard screen capture, alternative video frames or
+  the color sampler.
 - With Game Mode on, the color sampler gives each sample point at least 35 ms
   to settle before reading it, instead of the time the TV reports. Game Mode is
   read from a fourth value in each sampler reading (`lowInputLagOnOff`).

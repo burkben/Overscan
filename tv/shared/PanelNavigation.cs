@@ -168,10 +168,13 @@ namespace TizenHueSync.Panel
             }
             else if (Page == PanelPage.Help)
             {
-                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, 3);
+                // The alternative capture switch is shown only where the service offers it.
+                int lastHelp = state.CaptureChoiceAvailable ? 3 : 2;
+                if (HelpFocus > lastHelp) HelpFocus = lastHelp;
+                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, lastHelp);
                 else if (key == PanelKey.Accept && HelpFocus == 3)
                 {
-                    if (state.CanConfigure && state.CaptureChoiceAvailable)
+                    if (state.CanConfigure)
                         return new PanelAction(PanelActionKind.AlternativeCapture, state.AlternativeCapture ? "false" : "true");
                 }
                 else if (key == PanelKey.Accept && HelpFocus == 2)

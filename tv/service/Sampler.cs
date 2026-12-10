@@ -119,6 +119,7 @@ namespace HueSyncProbe
                 if (lib != IntPtr.Zero) { usedPath = p; break; }
             }
             IntPtr fn = lib == IntPtr.Zero ? IntPtr.Zero : dlsym(lib, "secvideo_api_capture_screen");
+            ScreenCaptureMissing = fn == IntPtr.Zero;
             if (fn == IntPtr.Zero)
             {
                 log("Sampler", lib == IntPtr.Zero ? "FAIL: libsec-video-capture not loadable"

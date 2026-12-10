@@ -444,8 +444,10 @@ namespace TizenHueSync.Panel
             Button("technical", "Technical details", 72, 497, 362, 62, nav.HelpFocus == 0);
             Button("change-bridge", "Change bridge", 459, 497, 362, 62, nav.HelpFocus == 1);
             Button("response", "Response experiment", 846, 497, 362, 62, nav.HelpFocus == 2);
-            Button("alternative-capture", "Alternative video capture: " + (state.AlternativeCapture ? "On" : "Off"),
-                72, 571, 560, 58, nav.HelpFocus == 3, enabled: state.CanConfigure && state.CaptureChoiceAvailable);
+            // Offered only where standard screen capture did not load; elsewhere it would do nothing.
+            if (state.CaptureChoiceAvailable)
+                Button("alternative-capture", "Alternative video capture: " + (state.AlternativeCapture ? "On" : "Off"),
+                    72, 571, 560, 58, nav.HelpFocus == 3, enabled: state.CanConfigure);
             FooterHints("all", "Choose", "Main menu");
         }
         private void Details(PanelNavigation nav, PanelViewState state)

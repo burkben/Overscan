@@ -37,18 +37,30 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
-        public void AlternativeCaptureOnlyChangesOnAnExplicitToggle()
+        public void AlternativeCaptureIsOfferedOnlyWhereTheServiceReportsItAndChangesOnAnExplicitToggle()
         {
+            Func<PanelNavigation, PanelViewState, bool> shown = (n, s) =>
+                PanelScene.Create(n, s).Elements.Any(e => e.Id == "alternative-capture-text");
             var state = Ready();
             var nav = Open(state, PanelNavigation.Help);
             for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Down, state);
-            Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Accept, state).Kind);
+            // Standard screen capture loaded: no switch, and focus stops on the last button shown.
+            Assert.Equal(2, nav.HelpFocus);
+            Assert.False(shown(nav, state));
             state.CaptureChoiceAvailable = true;
+            Assert.True(shown(nav, state));
+            Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Down, state).Kind);
+            Assert.Equal(3, nav.HelpFocus);
             var enable = nav.Handle(PanelKey.Accept, state);
             Assert.Equal(PanelActionKind.AlternativeCapture, enable.Kind);
             Assert.Equal("true", enable.Value);
             state.AlternativeCapture = true;
             Assert.Equal("false", nav.Handle(PanelKey.Accept, state).Value);
+            // No longer offered: OK cannot toggle it, and focus returns to a button that is shown.
+            state.CaptureChoiceAvailable = false;
+            Assert.NotEqual(PanelActionKind.AlternativeCapture, nav.Handle(PanelKey.Down, state).Kind);
+            Assert.Equal(2, nav.HelpFocus);
+            Assert.False(shown(nav, state));
         }
 
         [Fact]

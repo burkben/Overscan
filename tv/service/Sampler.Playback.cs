@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using Tizen.Applications;
 using TizenHueSync.Core;
 
 namespace HueSyncProbe
@@ -8,6 +9,70 @@ namespace HueSyncProbe
     {
         internal static volatile string LastSource;
         static volatile bool _usingAlternative;
+
+        /// <summary>
+        /// True when the standard screen capture library or its entry point did
+        /// not load. Only then can the alternative reader do anything, so only
+        /// then is its switch offered.
+        /// </summary>
+        internal static volatile bool ScreenCaptureMissing;
+
+        // The video call has only been tried on an S95F, and the guard bytes
+        // around its buffers are checked only after it returns. So, like the
+        // color sampler's first calls, the first call of each service start is
+        // made with a stored marker naming it. If the call ends the service,
+        // later starts find the marker and leave the reader alone until the
+        // switch is turned on again by hand.
+        const string VideoMarkerKey = "huesync.video.guard", VideoMarkerDone = "done";
+        const string VideoCallName = "secvideo_api_capture_video_main";
+        static bool _videoCallReturned;
+        static volatile string _videoGuardStatus = "";
+        static volatile int _videoRearmed;
+
+        /// <summary>Why the alternative reader is not in use; "" when nothing stopped it.</summary>
+        internal static string VideoGuardReport
+        {
+            get
+            {
+                string status = _videoGuardStatus;
+                return status.Length == 0 ? "" : "Alternative video capture not in use: " + status;
+            }
+        }
+
+        /// <summary>The switch was turned on by hand: allow one more guarded attempt.</summary>
+        internal static void RearmVideoReader()
+        {
+            try { Preference.Set(VideoMarkerKey, VideoMarkerDone); } catch (Exception) { }
+            _videoGuardStatus = "";
+            _videoRearmed++;
+        }
+
+        // False when the reader must be left alone; _videoGuardStatus then says why.
+        static bool MarkVideoCall()
+        {
+            if (_videoCallReturned) return true;
+            string earlier;
+            try { earlier = Preference.Contains(VideoMarkerKey) ? Preference.Get<string>(VideoMarkerKey) : null; }
+            catch (Exception) { _videoGuardStatus = "its crash marker could not be read"; return false; }
+            if (earlier != null && earlier != VideoMarkerDone)
+            {
+                _videoGuardStatus = "an earlier read ended the service at \"" + earlier
+                    + "\"; turn the switch off and on to try again";
+                return false;
+            }
+            try { Preference.Set(VideoMarkerKey, VideoCallName); }
+            catch (Exception) { _videoGuardStatus = "its crash marker could not be written"; return false; }
+            _videoGuardStatus = "";
+            return true;
+        }
+
+        // The call came back, or failed in managed code: the service survived it.
+        static void VideoCallReturned()
+        {
+            if (_videoCallReturned) return;
+            _videoCallReturned = true;
+            try { Preference.Set(VideoMarkerKey, VideoMarkerDone); } catch (Exception) { }
+        }
 
         internal static string SourceReport(bool enabled, bool receiving, bool menuOpen)
         {
@@ -51,6 +116,7 @@ namespace HueSyncProbe
             IPlaybackFrame frame = null;
             openFrame = openFrame ?? (() => new S95fFrame());
             var sources = new PlaybackSources();
+            int rearmed = _videoRearmed;
             string previousMode = null;
             bool Paused() => panelPaused != null && panelPaused();
             bool Active() => _running && !token.IsCancellationRequested && enabled() && !Paused() && (selected == null || selected());
@@ -59,6 +125,11 @@ namespace HueSyncProbe
             int Capture()
             {
                 if (!Active()) return PlaybackSources.Interrupted;
+                if (!MarkVideoCall())
+                {
+                    log("Sampler", VideoGuardReport);
+                    return PlaybackSources.Guarded;
+                }
                 double start = Now();
                 int rc;
                 try
@@ -72,6 +143,7 @@ namespace HueSyncProbe
                     log("Sampler", "S95F video provider unavailable: " + ex.GetType().Name);
                     return PlaybackSources.MissingProvider;
                 }
+                finally { VideoCallReturned(); }
                 double end = Now();
                 if (rc == PlaybackSources.BufferCheckFailed)
                 {
@@ -113,10 +185,16 @@ namespace HueSyncProbe
                 {
                     bool on = enabled(), paused = Paused();
                     if (!on) LastSource = null;
-                    if (!on || paused)
+                    if (!on || paused) _protectedActive = false;
+                    // Only sync being off means no picture is expected. While the
+                    // menu is open nothing is read, and a report already showing
+                    // must stay: CaptureHealth ignores captures taken under the menu.
+                    if (!on) health?.Paused();
+                    if (rearmed != _videoRearmed)
                     {
-                        _protectedActive = false;
-                        health?.Paused();
+                        // The switch was turned on again by hand: try the reader afresh.
+                        rearmed = _videoRearmed;
+                        sources = new PlaybackSources();
                     }
                     int wait = sources.Tick(on, paused, Now, Capture, Sample);
                     if (previousMode != sources.Mode)

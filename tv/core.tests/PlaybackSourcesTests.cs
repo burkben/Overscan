@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using HueSyncProbe;
+using Tizen.Applications;
 using Xunit;
 
 namespace TizenHueSync.Core.Tests
@@ -58,8 +59,8 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Theory]
-        [InlineData(-4, "edge colours (video refused)")]
-        [InlineData(PlaybackSources.UnsupportedLayout, "edge colours (unsupported frame format, retrying)")]
+        [InlineData(-4, "edge colors (video refused)")]
+        [InlineData(PlaybackSources.UnsupportedLayout, "edge colors (unsupported frame format, retrying)")]
         public void RepeatedVideoErrorsKeepEdgeSamplingAndPauseSuspendsBothSources(int reason, string status)
         {
             _result = reason;
@@ -93,9 +94,9 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Theory]
-        [InlineData(PlaybackSources.MissingProvider, "edge colours (video provider unavailable)")]
-        [InlineData(PlaybackSources.BufferCheckFailed, "edge colours (buffer check failed)")]
-        [InlineData(-9, "edge colours (video provider stopped: -9)")]
+        [InlineData(PlaybackSources.MissingProvider, "edge colors (video provider unavailable)")]
+        [InlineData(PlaybackSources.BufferCheckFailed, "edge colors (buffer check failed)")]
+        [InlineData(-9, "edge colors (video provider stopped: -9)")]
         public void FailedProviderStaysOnEdgesWithoutRepeatedCalls(int error, string status)
         {
             Tick(0);
@@ -135,9 +136,9 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(2, edges);
             Assert.Equal(1, opened);
             Assert.True(video.Closed);
-            Assert.Equal("Capture source: edge colour sampler", Sampler.SourceReport(true, true, false));
-            Assert.Equal("Capture source: edge colour sampler", Sampler.SourceReport(true, true, true));
-            Assert.Equal("Last capture source: edge colour sampler", Sampler.SourceReport(true, false, false));
+            Assert.Equal("Capture source: edge color sampler", Sampler.SourceReport(true, true, false));
+            Assert.Equal("Capture source: edge color sampler", Sampler.SourceReport(true, true, true));
+            Assert.Equal("Last capture source: edge color sampler", Sampler.SourceReport(true, false, false));
             Assert.Equal("Capture source: off", Sampler.SourceReport(false, false, false));
         }
 
@@ -158,8 +159,99 @@ namespace TizenHueSync.Core.Tests
                     return true;
                 }, (kind, message) => {}, cancel.Token, () => true, () => false, () => false, new CaptureHealth());
                 Assert.Equal(1, packets);
-                Assert.Equal("edge colour sampler", Sampler.LastSource);
+                Assert.Equal("edge color sampler", Sampler.LastSource);
             }
+        }
+
+        const string VideoMarker = "huesync.video.guard", VideoCall = "secvideo_api_capture_video_main";
+
+        /// <summary>A service start that has not yet made the video call.</summary>
+        static void FreshVideoGuard(string marker = null)
+        {
+            ProtectedFallbackTests.Field("_videoCallReturned", false);
+            ProtectedFallbackTests.Field("_videoGuardStatus", "");
+            if (marker == null) Preference.Remove(VideoMarker); else Preference.Set(VideoMarker, marker);
+        }
+
+        [Fact]
+        public void AnOpenMenuKeepsACaptureReportAndOnlySyncOffClearsIt()
+        {
+            ProtectedFallbackTests.Fresh(new ProtectedFallbackTests.FakeTv());
+            var health = new CaptureHealth(() => false);
+            health.Attempt(false, false, 0);
+            health.Attempt(false, false, CaptureHealth.ReportAfterSeconds + 1);
+            Assert.Equal(CaptureHealth.Rejected, health.Status);
+            var frame = new VideoStandIn(() => 0);
+            Action<bool> run = syncOn =>
+            {
+                using (var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(350)))
+                    Sampler.RunPlaybackFallback((h, v, rgb, palettes, raw, start, end, bottom) => true,
+                        (kind, message) => {}, cancel.Token, () => syncOn, () => true, () => false, health, () => frame);
+            };
+            // The menu is open with sync on: nothing is read, and the report stays.
+            run(true);
+            Assert.Equal(CaptureHealth.Rejected, health.Status);
+            run(false);
+            Assert.Equal("", health.Status);
+        }
+
+        [Fact]
+        public void TheFirstVideoCallIsMadeUnderACrashMarkerThatIsClearedWhenItReturns()
+        {
+            ProtectedFallbackTests.Fresh(new ProtectedFallbackTests.FakeTv());
+            FreshVideoGuard();
+            var during = new System.Collections.Generic.List<string>();
+            using (var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(4)))
+            {
+                var frame = new VideoStandIn(() => { during.Add(Preference.Get<string>(VideoMarker)); return 0; });
+                int videos = 0;
+                Sampler.RunPlaybackFallback((h, v, rgb, palettes, raw, start, end, bottom) =>
+                {
+                    if (++videos == 2) cancel.Cancel();
+                    return true;
+                }, (kind, message) => {}, cancel.Token, () => true, () => false, () => false, new CaptureHealth(), () => frame);
+            }
+            // Only the first call is marked; once it has returned the marker reads as done.
+            Assert.Equal(new[] { VideoCall, "done" }, during);
+            Assert.Equal("done", Preference.Get<string>(VideoMarker));
+            Assert.Equal("", Sampler.VideoGuardReport);
+        }
+
+        [Fact]
+        public void AVideoCallThatEndedTheServiceIsNotRetriedUntilTheSwitchIsTurnedOnAgain()
+        {
+            ProtectedFallbackTests.Fresh(new ProtectedFallbackTests.FakeTv());
+            // What an earlier service start left behind when the call never returned.
+            FreshVideoGuard(VideoCall);
+            int reads = 0, edges = 0, videos = 0;
+            string report = null;
+            var frame = new VideoStandIn(() => { reads++; return 0; });
+            using (var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+            {
+                Sampler.RunPlaybackFallback((h, v, rgb, palettes, raw, start, end, bottom) =>
+                {
+                    if (raw[0] == raw[1] && raw[1] == raw[2])
+                    {
+                        // The color sampler carries on while the reader is left alone.
+                        if (++edges == 1)
+                        {
+                            Assert.Equal(0, reads);
+                            Assert.Equal(VideoCall, Preference.Get<string>(VideoMarker));
+                            report = Sampler.VideoGuardReport;
+                            Sampler.RearmVideoReader();
+                        }
+                    }
+                    else { videos++; cancel.Cancel(); }
+                    return true;
+                }, (kind, message) => {}, cancel.Token, () => true, () => false, () => false, new CaptureHealth(), () => frame);
+            }
+            Assert.Equal("Alternative video capture not in use: an earlier read ended the service at \""
+                + VideoCall + "\"; turn the switch off and on to try again", report);
+            Assert.True(edges > 0);
+            Assert.Equal(1, videos);
+            Assert.Equal(1, reads);
+            Assert.Equal("", Sampler.VideoGuardReport);
+            Assert.Equal("done", Preference.Get<string>(VideoMarker));
         }
 
         sealed class VideoStandIn : IPlaybackFrame

@@ -4,9 +4,9 @@ The 1.2.0 menu uses warm focus lighting, room maps when channel positions are av
 
 Home focus follows **Start → Stop (when shown) → Retry (when shown) → Room → Color → Brightness → Help**. BACK while sync is enabled says **TV · keeps syncing**. Browsing a picker does not save until OK.
 
-**Help & details → Alternative video capture** is off by default. Overscan always tries its usual screen capture first. Turn this on to try video frames when that library or its capture entry point is missing. On the tested S95F, menus and refused video use the edge colour sampler. After a refusal or an unsupported format, Overscan checks for video again after two seconds.
+**Help & details → Alternative video capture** appears only on a TV where Overscan's usual screen capture library, or its capture entry point, did not load. It is off by default. Turn it on to try video frames instead. It has been tested on one TV, a 2025 S95F. There, menus and refused video use the color sampler. After a refusal or an unsupported format, Overscan checks for video again after two seconds. If the first video read after a service start ends the service, later starts leave the video reader alone and Timings says so; turning the switch off and on allows one more try.
 
-**Technical details → Timings** shows the saved alternative capture setting and which source and library supplied the latest usable picture. When the alternative reader pauses in the menu or samples have stopped, the report labels the last source.
+**Technical details → Timings** shows which source and library supplied the latest usable picture and, where the switch is offered, its saved setting. When the alternative reader pauses in the menu or samples have stopped, the report labels the last source.
 
 Under **Help & details → Response experiment**, choose Current, Direct, Output-clocked or **Fast (experimental)**. Output-clocked remains the default for TVs without a saved choice. Fast follows small changes sooner and may show more dark-scene noise; it does not increase source capture FPS. Three cards are visible; moving right reveals the fourth. Existing saved choices survive updates.
 
