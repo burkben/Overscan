@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Base manifest for the package. Root package id/version/api-version (5) are
      defined here; the referenced service project's manifest is merged in. -->
-<manifest xmlns="http://tizen.org/ns/packages" package="org.tizenhuesync.tv" version="1.2.5" api-version="5">
+<manifest xmlns="http://tizen.org/ns/packages" package="org.tizenhuesync.tv" version="1.2.6" api-version="5">
   <profile name="tv" />
   <ui-application appid="org.tizenhuesync.tv.ui"
                   exec="HueSyncProbeUi.dll"

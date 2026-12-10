@@ -27,6 +27,8 @@ and I only tested this with downlights, so I would love feedback and more test r
 - Pairs with your Hue Bridge on first launch and remembers the room on each TV.
 - Starts or resumes syncing with one remote action.
 - Restores the lights' previous settings when you stop.
+- Releases the lights when the TV's screen turns off, so they can be used from
+  the Hue app while the TV is off.
 - Offers Average color blending and an experimental Dominant color style.
 - Has a Brightness setting, from Dim to Brightest, for how strongly the lights
   follow the picture.
@@ -36,7 +38,7 @@ and I only tested this with downlights, so I would love feedback and more test r
 
 ## Try it
 
-This is the **1.2.5 prerelease**. Build an installer using the
+This is the **1.2.6 prerelease**. Build an installer using the
 [build guide](docs/BUILDING.md), then follow the [installation and pairing
 guide](docs/INSTALL.md). Downloadable installers will be listed under
 [Releases](https://github.com/burkben/Overscan/releases) when available.

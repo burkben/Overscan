@@ -221,6 +221,7 @@ namespace TizenHueSync.Core
             fresh.Configuration.Tv.ColourMode = _record.Configuration.Tv.ColourMode;
             fresh.Configuration.Tv.Brightness = _record.Configuration.Tv.Brightness;
             fresh.Configuration.Tv.AlternativeVideoCapture = _record.Configuration.Tv.AlternativeVideoCapture;
+            fresh.Configuration.Tv.ResumeOnWake = _record.Configuration.Tv.ResumeOnWake;
             try { _store.Save(fresh); }
             catch
             {

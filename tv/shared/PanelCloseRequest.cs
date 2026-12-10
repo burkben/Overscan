@@ -8,7 +8,7 @@ namespace TizenHueSync.Panel
         // depend on a later repaint/BACK to release the menu's colour hold.
         public static void WriteClose(Action<string, string> add, int power,
             PanelAreaChoice area, PanelColourChoice colour, PanelResponseChoice response = null,
-            PanelBrightnessChoice brightness = null)
+            PanelBrightnessChoice brightness = null, PanelWakeChoice wake = null)
         {
             add("hold_seconds", "0");
             if (power >= 0) add("enabled", power == 1 ? "true" : "false");
@@ -16,6 +16,7 @@ namespace TizenHueSync.Panel
             colour.WriteRequest(add);
             response?.WriteRequest(add);
             brightness?.WriteRequest(add);
+            wake?.WriteRequest(add);
         }
 
         public static bool StartWasAccepted(string version, string enabled, string state, string warning,

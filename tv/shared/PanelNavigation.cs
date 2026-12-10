@@ -6,7 +6,7 @@ namespace TizenHueSync.Panel
     // Shared with laptop tests and the layout preview; no native UI dependency.
     internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness }
     internal enum PanelKey { Up, Down, Left, Right, Accept, Back }
-    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview, AlternativeCapture }
+    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview, Wake, AlternativeCapture }
 
     internal sealed class PanelAction
     {
@@ -37,6 +37,7 @@ namespace TizenHueSync.Panel
         public PanelColourChoice Colours = new PanelColourChoice();
         public PanelResponseChoice Response = new PanelResponseChoice();
         public PanelBrightnessChoice Brightness = new PanelBrightnessChoice();
+        public PanelWakeChoice Wake = new PanelWakeChoice();
         public PanelSetup Setup = new PanelSetup();
         public bool CanConfigure { get { return Reached && ServiceState != "error" && Setup.Ready; } }
         public bool CanStart { get { return CanConfigure && !Starting && !PowerPending && !CaptureUnavailable && !string.IsNullOrEmpty(Areas.Selected); } }
@@ -169,13 +170,18 @@ namespace TizenHueSync.Panel
             else if (Page == PanelPage.Help)
             {
                 // The alternative capture switch is shown only where the service offers it.
-                int lastHelp = state.CaptureChoiceAvailable ? 3 : 2;
+                int lastHelp = state.CaptureChoiceAvailable ? 4 : 3;
                 if (HelpFocus > lastHelp) HelpFocus = lastHelp;
                 if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, lastHelp);
-                else if (key == PanelKey.Accept && HelpFocus == 3)
+                else if (key == PanelKey.Accept && HelpFocus == 4)
                 {
                     if (state.CanConfigure)
                         return new PanelAction(PanelActionKind.AlternativeCapture, state.AlternativeCapture ? "false" : "true");
+                }
+                // A switch, not a page: OK flips it and stays here.
+                else if (key == PanelKey.Accept && HelpFocus == 3)
+                {
+                    if (state.CanConfigure) return new PanelAction(PanelActionKind.Wake, state.Wake.Selected ? "false" : "true");
                 }
                 else if (key == PanelKey.Accept && HelpFocus == 2)
                 {

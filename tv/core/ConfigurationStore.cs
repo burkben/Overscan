@@ -34,6 +34,7 @@ namespace TizenHueSync.Core
                             imported.Tv.ColourMode = previous.Tv.ColourMode;
                             imported.Tv.Brightness = previous.Tv.Brightness;
                             imported.Tv.AlternativeVideoCapture = previous.Tv.AlternativeVideoCapture;
+                            imported.Tv.ResumeOnWake = previous.Tv.ResumeOnWake;
                             // A new private build must not reset the downstairs TV
                             // to the area selected in the laptop's pairing file.
                             if (previous.Tv.AreaSelectedOnTv

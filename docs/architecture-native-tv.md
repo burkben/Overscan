@@ -134,6 +134,18 @@ for the old workers to finish before forgetting pairing; failure retains the
 old data. Cleanup is best-effort if the bridge is unreachable, and power loss
 cannot run it. Only one TV should sync through a shared bridge at a time.
 
+The service reads Tizen's display state (`Tizen.System.Display`, which needs
+the public `display` privilege): from its change event, every five seconds,
+and on each menu request. When the screen turns off, the session is cancelled
+through the same path as Stop, so the area is stopped and the lights restored,
+and capture pauses. The saved power setting is not touched; the session state
+reads `standby`. With **Resume on wake** on (`tv.resume_on_wake`), the standby
+ends when the screen is reported on again. Off, it ends at the first menu
+request that arrives with the screen on. A menu request that arrives while the
+screen is off never ends it, so a menu left open when the TV was switched off
+cannot light the room. An unreported state is ignored. None of this starts the
+service: a TV that ends it in standby resumes only once Overscan is opened.
+
 ## Runtime compatibility
 
 The UI/service target API 5. Core remains free of Tizen references. Json.NET is

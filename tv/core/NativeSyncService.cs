@@ -52,6 +52,9 @@ namespace TizenHueSync.Core
         }
         private volatile BottomNeed _bottomNeed;
         private int _areaRevision;
+        // Guarded by _gate. _standby is also read without it by the loops.
+        private bool _screenOff;
+        private volatile bool _standby;
 
         public StreamControl Control { get; }
         public string State { get { return _state; } }
@@ -174,6 +177,70 @@ namespace TizenHueSync.Core
             _frames.Wake();
         }
 
+        /// <summary>
+        /// True from the moment the TV's screen turns off. The lights are
+        /// released and capture stops, but the saved on/off choice is kept.
+        /// It ends when the screen comes back if resume on wake is on, and
+        /// otherwise when the menu is next opened with the screen on.
+        /// </summary>
+        public bool Standby { get { return _standby; } }
+        public bool ResumeOnWake { get { lock (_gate) return _config.Tv.ResumeOnWake; } }
+
+        /// <summary>The platform reports the screen on or off. Repeats are ignored.</summary>
+        public void ScreenChanged(bool on)
+        {
+            CancellationTokenSource cancel = null;
+            lock (_gate)
+            {
+                if (on != _screenOff) return;
+                _screenOff = !on;
+                if (!on)
+                {
+                    _standby = true;
+                    _lightColours = null;
+                    cancel = _session;
+                    _log("TV screen off: releasing the lights.");
+                }
+                else
+                {
+                    if (_config.Tv.ResumeOnWake) _standby = false;
+                    _log(_standby ? "TV screen on: sync waits for the menu." : "TV screen on: resuming.");
+                }
+            }
+            // As in SetEnabled: never cancel while holding the gate.
+            try { cancel?.Cancel(); }
+            catch (ObjectDisposedException) { /* the session already ended */ }
+            _frames.Wake();
+        }
+
+        /// <summary>
+        /// The menu sent a request. With the screen on, that ends a standby
+        /// left over from the last time the TV was off. A request that
+        /// arrives while the screen is off (the menu was open when the TV was
+        /// switched off) must not light the room.
+        /// </summary>
+        public void MenuOpened()
+        {
+            lock (_gate)
+            {
+                if (_screenOff || !_standby) return;
+                _standby = false;
+            }
+            _frames.Wake();
+        }
+
+        public void SetResumeOnWake(bool resume)
+        {
+            lock (_gate)
+            {
+                if (resume == _config.Tv.ResumeOnWake) return;
+                _config.Tv.ResumeOnWake = resume;
+                _log("Resume on wake: " + (resume ? "on" : "off"));
+                try { _save(_config); _settingsWarning = ""; }
+                catch (Exception) { _settingsWarning = "The resume-on-wake choice could not be saved; a restart may reset it."; }
+            }
+        }
+
         public void SetEnabled(bool enabled)
         {
             CancellationTokenSource cancel = null;
@@ -292,10 +359,16 @@ namespace TizenHueSync.Core
                 int areaRevision = Volatile.Read(ref _areaRevision);
                 try
                 {
-                    SetState(Control.Enabled ? "waiting" : "off");
+                    string idle = IdleState();
+                    SetState(idle);
                     while (!token.IsCancellationRequested
-                        && (!Control.Enabled || !Receiving))
+                        && (!Control.Enabled || _standby || !Receiving))
+                    {
                         _clock.WaitUntil(_clock.Now + 0.25, token, _frames.Changed);
+                        // Stop, Start and the screen can each change what the wait is for.
+                        string now = IdleState();
+                        if (now != idle && !token.IsCancellationRequested) SetState(idle = now);
+                    }
                     token.ThrowIfCancellationRequested();
                     using (var session = CancellationTokenSource.CreateLinkedTokenSource(token))
                     {
@@ -304,7 +377,7 @@ namespace TizenHueSync.Core
                         {
                             _session = session;
                             areaId = _config.Area.Id;
-                            if (!Control.Enabled) session.Cancel();
+                            if (!Control.Enabled || _standby) session.Cancel();
                         }
                         try { RunSession(session.Token, areaId); attempt = 0; }
                         finally { lock (_gate) _session = null; }
@@ -478,6 +551,7 @@ namespace TizenHueSync.Core
             throw new DtlsException("Could not establish DTLS.");
         }
 
+        private string IdleState() { return !Control.Enabled ? "off" : _standby ? "standby" : "waiting"; }
         private void SetState(string state) { _state = state; _log("Hue: " + state); }
         private void Fail(string message) { _error = message; SetState("error"); _log(message); }
     }
