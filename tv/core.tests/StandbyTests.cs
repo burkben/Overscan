@@ -111,6 +111,49 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void SyncLeftOnWaitsForTheMenuWhenTheServiceStarts()
+        {
+            using (var rig = new Rig(6))
+            {
+                rig.Sync.ServiceStarted();
+                int startsBeforeMenu = -1; string state = null;
+                rig.Clock.At(3, () => { startsBeforeMenu = rig.Bridge.Count("start"); state = rig.Sync.State; });
+                rig.Clock.At(3.5, () => rig.Sync.MenuOpened());
+                rig.Run();
+                Assert.Equal(0, startsBeforeMenu);
+                Assert.Equal("standby", state);
+                Assert.Equal(1, rig.Bridge.Count("start"));
+                Assert.False(rig.Sync.Standby);
+                Assert.True(rig.Sync.Control.Enabled);
+                Assert.Equal(0, rig.Saves);
+            }
+        }
+
+        [Fact]
+        public void WithResumeOnWakeSyncLeftOnStartsWithTheService()
+        {
+            using (var rig = new Rig(4))
+            {
+                rig.Sync.SetResumeOnWake(true);
+                rig.Sync.ServiceStarted();
+                Assert.False(rig.Sync.Standby);
+                rig.Run();
+                Assert.Equal(1, rig.Bridge.Count("start"));
+            }
+        }
+
+        [Fact]
+        public void SyncLeftOffIsNotPutOnStandbyWhenTheServiceStarts()
+        {
+            using (var rig = new Rig(1))
+            {
+                rig.Sync.SetEnabled(false);
+                rig.Sync.ServiceStarted();
+                Assert.False(rig.Sync.Standby);
+            }
+        }
+
+        [Fact]
         public void ResumeOnWakeStartsAgainWhenTheScreenComesBack()
         {
             using (var rig = new Rig(10))

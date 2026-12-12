@@ -28,8 +28,6 @@ choice does not change it until you confirm.
 **BACK** cancels an unconfirmed picker. From Technical details it returns to Help;
 from Help it returns to the main menu. From the main menu it closes Overscan and
 releases the color hold, retaining whether sync was enabled or disabled.
-When the TV starts the Overscan service at power-on, sync is off even if it was
-on before; choose Start again to sync.
 
 Reopening Overscan pauses color changes while you choose. Start/Resume closes
 only after the service confirms; a failed confirmation leaves the menu open
@@ -65,6 +63,10 @@ saved at once. Resume on wake needs the TV to keep Overscan's service running
 in standby, which depends on the TV; where it does not, open Overscan once
 after turning the TV on. A TV that does not report its screen state keeps
 syncing while it is off, as earlier versions did.
+
+The same switch decides what happens when Overscan's service starts: at
+power-on on TVs that start it then, or after it ended. Off, sync that was on
+waits until you open Overscan; on, it starts with the service.
 
 When a newer release is ready, **Update available** appears beside Help &
 details, and Help & details names the version. To update, reinstall Overscan

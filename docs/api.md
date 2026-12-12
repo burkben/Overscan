@@ -6,8 +6,8 @@ stop sync while another input or app is on screen. Whether the service starts
 at boot depends on the TV. Where it does, the API answers before anyone opens
 the menu; where it doesn't, the API answers once Overscan has been opened after
 power-on (see [Start at boot](architecture-native-tv.md#start-at-boot)). When
-the service starts at boot, sync is off until the menu or `/v1/start` turns it
-on.
+the service starts, sync left on waits in `standby` until the menu opens,
+unless **Help & details → Resume on wake** is on.
 
 The port is open only while it is in use: while at least one device is
 registered, or while **Help & details → Home automation** is open. On a TV that
@@ -41,7 +41,7 @@ curl http://<tv-address>:8765/v1/status
 
 | Field | Meaning |
 | --- | --- |
-| `state` | The service state: for example `setup`, `off`, `waiting`, `connecting`, `streaming`, `restoring`, `retrying` or `error` |
+| `state` | The service state: for example `setup`, `off`, `standby`, `waiting`, `connecting`, `streaming`, `restoring`, `retrying` or `error` |
 | `enabled` | Whether sync is switched on |
 | `receiving` | Whether recent picture colors are arriving |
 | `area` | The Entertainment area's name |

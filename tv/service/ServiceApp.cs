@@ -30,7 +30,7 @@ namespace HueSyncProbe
         private string _apiAddress, _apiForgotten;
         private LaunchRecord _launches;
         private string _guardReset = "";
-        private string _boot;
+        private bool _serviceStarting;
         private const string UpdateKey = "huesync.update.v1";
         // Whether a newer release is out; see UpdateCheck. Asked only while the menu is open.
         private readonly UpdateCheck _updates = new UpdateCheck(
@@ -43,9 +43,8 @@ namespace HueSyncProbe
             // Before PairingController starts the runtime and its capture thread.
             // The service starts at boot (on-boot in the manifest) or when the menu
             // opens it, so this runs on both.
-            _boot = LaunchRecord.CurrentBoot();
             var outcome = SamplerGuard.Outcome.NothingToClear; string step = null; Exception failure = null;
-            try { outcome = SamplerGuard.ResetOncePerBoot(_boot, out step); }
+            try { outcome = SamplerGuard.ResetOncePerBoot(LaunchRecord.CurrentBoot(), out step); }
             catch (Exception ex) { failure = ex; }
             _guardReset = SamplerGuard.Describe(outcome, step, failure);
             Log(_guardReset + ".");
@@ -62,13 +61,14 @@ namespace HueSyncProbe
                 // Before the runtime exists: StartRuntime reads the first state.
                 _screen = new ScreenWatch(on => Sync?.ScreenChanged(on), Log);
                 stage = "starting on-TV setup";
-                // Sync left on in an earlier boot is held off, so a TV doesn't light
-                // the room on its own at power-on; the first launch request decides
-                // whether it resumes. Sync turned on in this boot stays on when the
-                // service starts again (auto-restart after a crash).
-                _pairing = new PairingController(new PreferenceConfiguration().Store,
-                    new HuePairingNetwork(), StartRuntime, StopRuntime,
-                    startOff: !LaunchRecord.SyncWasActiveIn(_boot));
+                // The runtime this starts follows resume on wake; see StartRuntime.
+                _serviceStarting = true;
+                try
+                {
+                    _pairing = new PairingController(new PreferenceConfiguration().Store,
+                        new HuePairingNetwork(), StartRuntime, StopRuntime);
+                }
+                finally { _serviceStarting = false; }
                 _loadTiming = "Service load " + StartupWatch.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture) + "s";
                 Log("Startup " + _loadTiming);
             }
@@ -140,14 +140,6 @@ namespace HueSyncProbe
             string error = "";
             try
             {
-                // Sync held off at service start resumes only when the menu started
-                // the service. A start by the system (at boot) leaves it off.
-                if (_pairing != null && _pairing.TakeHeldOff())
-                {
-                    bool menu = request.CallerApplicationId == UiAppId;
-                    if (menu) Sync?.SetEnabled(true);
-                    Log("Sync was left on in an earlier boot; " + (menu ? "resumed: the menu started the service." : "kept off: the service was not started by the menu."));
-                }
                 if (request.CallerApplicationId != UiAppId)
                     error = "The Hue service did not recognize its control panel. Restart the TV and reopen Overscan.";
                 else
@@ -301,14 +293,12 @@ namespace HueSyncProbe
                 _stop.Token.ThrowIfCancellationRequested();
                 if (_runtime != null) throw new ConfigurationException("The previous sync is still stopping. Try reset again.");
                 _lastStats = "";
-                // Each save with sync active notes this boot; see LaunchRecord.SyncWasActiveIn.
-                _runtime = new NativeRuntime(configuration, config =>
-                {
-                    save(config);
-                    if (config.Output.Enabled) LaunchRecord.SyncActiveIn(_boot);
-                }, Log);
+                _runtime = new NativeRuntime(configuration, save, Log);
                 // A runtime created while the screen is off starts released.
                 if (_screen != null && _screen.Off) _runtime.Sync.ScreenChanged(false);
+                // Sync left on before the service started (at power-on, or before a
+                // crash) waits for the menu unless resume on wake is on.
+                if (_serviceStarting) _runtime.Sync.ServiceStarted();
             }
         }
 

@@ -165,15 +165,12 @@ opened after power-on.
 Samsung's store rejects these attributes; a sideloaded install accepts them.
 Tizen's launch-on-event cannot start an app at boot.
 
-When Tizen starts the service at boot, sync left on in an earlier boot stays
-off, so a TV never starts lighting the room on its own at power-on; the menu or
-the local API turns it on. When the menu starts the service, sync keeps its
-saved value, as it does on TVs where the service doesn't start at boot. Each
-save with sync on notes the boot (the boot ID, or else the boot time), so when
-auto-restart starts the service again after a crash, sync that was turned on in
-the same boot stays on. Who started the service is known only from its first
-launch request, so sync left on in an earlier boot is held off until that
-request arrives, and resumes only if it came from the menu.
+Sync left on when the service starts, whether Tizen started it at boot,
+auto-restart started it again after a crash, or the menu opened it, follows
+**Resume on wake**. Off, the runtime starts in the same standby as after the
+screen turns off, so a TV doesn't light the room on its own at power-on; the
+first menu request with the screen on ends it. On, sync starts with the
+service. The saved choice is not changed.
 
 On TVs where the color sampler is the picture source, the service waits until
 the menu opens or sync is on before calling the sampler. Loading it when the

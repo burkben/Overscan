@@ -1,17 +1,14 @@
 using System;
 using System.Globalization;
-using Tizen.Applications;
 
 namespace HueSyncProbe
 {
     /// <summary>
     /// Records what started the service: the menu, or Tizen at boot through
-    /// the manifest's on-boot attribute (reported as "system"); and the boot
-    /// in which sync was last active.
+    /// the manifest's on-boot attribute (reported as "system").
     /// </summary>
     sealed class LaunchRecord
     {
-        internal const string SyncActiveBootKey = "huesync.sync.active-boot";
         private const string BootTimePrefix = "boot-time:";
         public const string LaunchOnEvent = "http://tizen.org/appcontrol/operation/launch_on_event";
         private const string SystemEventPrefix = "event://tizen.system.event.";
@@ -69,25 +66,6 @@ namespace HueSyncProbe
         }
 
         private string MenuName(string origin) { return origin == _menuId ? "the menu" : origin; }
-
-        /// <summary>
-        /// Notes that sync is active in <paramref name="boot"/> (a <see cref="CurrentBoot"/>).
-        /// Called after sync is saved active, so a failed note only leaves an older boot.
-        /// </summary>
-        public static void SyncActiveIn(string boot)
-        {
-            if (boot == null || SyncWasActiveIn(boot)) return;
-            try { Preference.Set(SyncActiveBootKey, boot); }
-            catch (Exception) { }
-        }
-
-        /// <summary>Whether sync was active in <paramref name="boot"/>; false when the boot is unknown.</summary>
-        public static bool SyncWasActiveIn(string boot)
-        {
-            if (boot == null) return false;
-            try { return Preference.Contains(SyncActiveBootKey) && Preference.Get<string>(SyncActiveBootKey) == boot; }
-            catch (Exception) { return false; }
-        }
 
         /// <summary>This boot: the kernel's boot ID, or else the boot time; null when neither can be read.</summary>
         public static string CurrentBoot() { return GetBootId() ?? GetBootTime(); }
