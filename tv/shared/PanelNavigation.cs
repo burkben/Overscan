@@ -32,7 +32,7 @@ namespace TizenHueSync.Panel
         public string UpdateVersion = "";
         public bool AlternativeCapture = false, CaptureChoiceAvailable = false;
         public bool Sending = false;
-        // Home automation: the code is "" unless the service holds one open for this page.
+        // External access: the code is "" unless the service holds one open for this page.
         public string ApiCode = "", ApiAddress = "", ApiRegistered = "";
         public int ApiPort = 8765, ApiClients = 0;
         public int DetailTabs { get { return Capture.Length > 0 ? 4 : 3; } }
@@ -66,7 +66,7 @@ namespace TizenHueSync.Panel
         public int DetailFocus { get; private set; }
         public int HelpFocus { get; private set; }
         public int ResponseFocus { get; private set; }
-        // Home automation: confirming Forget devices; focus 0 keeps them, 1 forgets.
+        // External access: confirming Forget devices; focus 0 keeps them, 1 forgets.
         public bool ApiForgetConfirm { get; private set; }
         public int ApiForgetFocus { get; private set; }
         internal static readonly string[] Responses = { ResponseModes.Current, ResponseModes.Direct, ResponseModes.OutputClocked, ResponseModes.Fast };
@@ -229,7 +229,7 @@ namespace TizenHueSync.Panel
         }
 
         /// <summary>
-        /// The Home automation page's own keys; null leaves BACK to the common
+        /// The External access page's own keys; null leaves BACK to the common
         /// handling, which closes the page and its code. While confirming, BACK
         /// only cancels, so the code stays open.
         /// </summary>

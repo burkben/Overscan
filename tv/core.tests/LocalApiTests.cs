@@ -25,7 +25,7 @@ namespace TizenHueSync.Core.Tests
             _access = new ApiAccess(() => _stored, value => _stored = value, () => _now);
             _api = new LocalApi(0, _access, () => "{\"state\":\"off\"}", enabled => { lock (_syncCalls) _syncCalls.Add(enabled); return _refuse; }, null);
             Assert.False(_api.Listening);
-            // As when Home automation is open on the TV.
+            // As when External access is open on the TV.
             _access.OpenPairing();
             _api.Refresh();
             Assert.True(_api.Listening);
@@ -170,7 +170,7 @@ namespace TizenHueSync.Core.Tests
             Assert.False(_api.Listening);
             Assert.Equal("API: off; no device registered", _api.Report);
             Assert.ThrowsAny<SocketException>(() => new TcpClient("127.0.0.1", port).Dispose());
-            // Opening Home automation again opens the same port.
+            // Opening External access again opens the same port.
             _access.OpenPairing();
             _api.Refresh();
             Assert.True(_api.Listening);

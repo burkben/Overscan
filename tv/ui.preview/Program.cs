@@ -62,7 +62,7 @@ nav.Handle(PanelKey.Up, state);
 Save("response-current");
 Open(PanelNavigation.Help);
 nav.Handle(PanelKey.Right, state); nav.Handle(PanelKey.Right, state); nav.Handle(PanelKey.Right, state);
-Save("help-home-automation");
+Save("help-external-access");
 nav.Handle(PanelKey.Accept, state);
 Save("api-getting-code");
 state.ApiCode = "K7Q2MX"; state.ApiAddress = "192.0.2.40";

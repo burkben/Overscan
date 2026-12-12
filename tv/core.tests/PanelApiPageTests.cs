@@ -4,7 +4,7 @@ using Xunit;
 
 namespace TizenHueSync.Core.Tests
 {
-    /// <summary>Help &amp; details → Home automation.</summary>
+    /// <summary>Help &amp; details → External access.</summary>
     public class PanelApiPageTests
     {
         private static PanelViewState Ready()
@@ -125,7 +125,7 @@ namespace TizenHueSync.Core.Tests
             nav.Handle(PanelKey.Accept, state);
             Assert.Equal(PanelPage.Response, nav.Page);
             var help = PanelScene.Create(OpenHelp(state), state);
-            var buttons = new[] { "technical", "change-bridge", "response", "home-automation" }
+            var buttons = new[] { "technical", "change-bridge", "response", "external-access" }
                 .Select(id => help.Elements.Single(e => e.Id == id + "-border")).ToArray();
             for (int i = 1; i < buttons.Length; i++) Assert.True(buttons[i].X >= buttons[i - 1].X + buttons[i - 1].Width);
             Assert.True(buttons[3].X + buttons[3].Width <= 1208);

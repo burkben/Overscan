@@ -446,7 +446,7 @@ namespace TizenHueSync.Panel
             Button("technical", "Technical details", 72, 487, 266, 54, nav.HelpFocus == 0);
             Button("change-bridge", "Change bridge", 362, 487, 266, 54, nav.HelpFocus == 1);
             Button("response", "Response experiment", 652, 487, 266, 54, nav.HelpFocus == 2);
-            Button("home-automation", "Home automation", 942, 487, 266, 54, nav.HelpFocus == 3);
+            Button("external-access", "External access", 942, 487, 266, 54, nav.HelpFocus == 3);
             Button("wake", "Resume on wake: " + (state.Wake.Selected ? "On" : "Off") + (state.Wake.Pending ? " — saving" : ""),
                 72, 553, 362, 54, nav.HelpFocus == 4, enabled: state.CanConfigure);
             // Offered only where standard screen capture did not load; elsewhere it would do
@@ -466,7 +466,7 @@ namespace TizenHueSync.Panel
         }
         private void Api(PanelNavigation nav, PanelViewState state)
         {
-            PageHeading("Home automation", "Let Home Assistant or another app start and stop sync on this TV.");
+            PageHeading("External access", "Let Home Assistant or another app start and stop sync on this TV.");
             bool code = state.ApiCode.Length > 0;
             Surface("api-code-card", 72, 214, 552, 340);
             T("api-code-label", "PAIRING CODE", 100, 236, 496, 32, 15, Muted, weight: 600);

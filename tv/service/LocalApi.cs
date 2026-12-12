@@ -14,14 +14,14 @@ namespace HueSyncProbe
     /// The TV's local HTTP API on port 8765, for home automation.
     ///
     /// <c>GET /status</c> is unauthenticated and read-only. <c>POST /register</c>
-    /// exchanges the code shown in Help &amp; details → Home automation for an API
+    /// exchanges the code shown in Help &amp; details → External access for an API
     /// key. <c>POST /start</c> and <c>POST /stop</c> need HTTP Digest
     /// authentication (SHA-256) with the device's name as the username and that
     /// key as the password, so the key never crosses the network. Tested on a
     /// TV: other devices reach it on an HDMI input, in other apps and in standby.
     ///
     /// The port is open only while it is in use: while a device is registered,
-    /// or while Home automation shows a code. On a TV that never pairs a device,
+    /// or while External access shows a code. On a TV that never pairs a device,
     /// nothing listens.
     /// </summary>
     sealed class LocalApi : IDisposable
@@ -239,7 +239,7 @@ namespace HueSyncProbe
                     Error(stream, "500 Internal Server Error", "the TV could not save the key; try again");
                     return;
                 default:
-                    Error(stream, "403 Forbidden", "wrong or expired code; open Help & details → Home automation on the TV");
+                    Error(stream, "403 Forbidden", "wrong or expired code; open Help & details → External access on the TV");
                     return;
             }
         }

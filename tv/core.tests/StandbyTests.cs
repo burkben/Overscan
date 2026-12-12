@@ -318,7 +318,7 @@ namespace TizenHueSync.Core.Tests
 
             var scene = PanelScene.Create(nav, state);
             int footer = scene.Elements.Single(e => e.Id == "footer-line").Y;
-            string[] controls = { "technical", "change-bridge", "response", "home-automation", "wake" };
+            string[] controls = { "technical", "change-bridge", "response", "external-access", "wake" };
             foreach (string id in controls)
             {
                 var border = scene.Elements.Single(e => e.Id == id + "-border");

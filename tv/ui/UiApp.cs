@@ -128,7 +128,7 @@ namespace HueSyncProbe.Ui
                 var request = new AppControl { ApplicationId = ServiceAppId, Operation = AppControlOperations.Default };
                 _setup.WriteRequest((key, value) => request.ExtraData.Add(key, value));
                 request.ExtraData.Add("hold_seconds", (_foreground ? HoldLeaseSeconds : 0).ToString(CultureInfo.InvariantCulture));
-                // Every poll from the Home automation page renews the code's short
+                // Every poll from the External access page renews the code's short
                 // lease; any other request closes it.
                 request.ExtraData.Add("api_pairing", _foreground && _navigation.Page == PanelPage.Api ? "open" : "close");
                 string forget = _apiForget;

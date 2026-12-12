@@ -10,7 +10,7 @@ the service starts, sync left on waits in `standby` until the menu opens or
 `/v1/start` is sent, unless **Help & details → Resume on wake** is on.
 
 The port is open only while it is in use: while at least one device is
-registered, or while **Help & details → Home automation** is open. On a TV that
+registered, or while **Help & details → External access** is open. On a TV that
 has never registered a device, nothing listens on port 8765 until that page is
 opened, and the port closes again when the page closes. Forgetting all devices
 closes it once the page is left.
@@ -53,7 +53,7 @@ contains no credentials or addresses.
 
 ## Register a device
 
-1. On the TV, open Overscan → **Help & details → Home automation**. The page
+1. On the TV, open Overscan → **Help & details → External access**. The page
    shows a six-character code and the TV's address.
 2. While the page is open, send the code and a name for the device:
 
@@ -92,7 +92,7 @@ Each device gets its own 256-bit key. Keys survive updates and restarts.
 
 ## Forget devices
 
-**Forget devices** on the Home automation page removes every registered device.
+**Forget devices** on the External access page removes every registered device.
 Their keys stop working at once, and each device must register again with a new
 code. The button is disabled while no device is registered. OK asks to confirm.
 **Keep devices** is focused first; move RIGHT to **Forget all** and press OK.

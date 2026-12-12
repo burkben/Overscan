@@ -22,7 +22,7 @@ choice does not change it until you confirm.
 | Room | Choose and confirm an Entertainment area from the paired bridge. |
 | Color | Choose and confirm Average or experimental Dominant. |
 | Brightness | Choose and confirm how bright the lights follow the picture: Dim, Standard, Bright, Brighter or Brightest. |
-| Help & details | Setup help, installed version and any newer release, Response experiment, Change bridge, Technical details, Home automation and the Resume on wake switch. |
+| Help & details | Setup help, installed version and any newer release, Response experiment, Change bridge, Technical details, External access and the Resume on wake switch. |
 | Retry connection | Retry the TV service connection when it cannot be reached. |
 
 **BACK** cancels an unconfirmed picker. From Technical details it returns to Help;
@@ -78,7 +78,7 @@ Room, color, brightness, response and resume-on-wake preferences are saved separ
 stops and restores the old room before starting the new one. TVs sharing a
 bridge must take turns syncing.
 
-**Home automation** shows a six-character code, the TV's address and how to
+**External access** shows a six-character code, the TV's address and how to
 register a device such as Home Assistant. The code works only while this page is
 open. BACK returns to Help and ends the code. The TV listens for these requests
 only while this page is open or a device is registered. **Forget devices**

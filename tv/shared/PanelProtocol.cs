@@ -56,7 +56,7 @@ namespace TizenHueSync.Panel
         }
 
         /// <summary>
-        /// Home automation. The code is present only while the menu's page holds
+        /// External access. The code is present only while the menu's page holds
         /// it open; the address is this TV's, for the registration URL.
         /// </summary>
         public static void WriteApi(Action<string, string> add, string code, string address, int port,
