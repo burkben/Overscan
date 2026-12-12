@@ -52,7 +52,7 @@ namespace HueSyncProbe
             return caller;
         }
 
-        /// <summary>One line for Help &amp; details.</summary>
+        /// <summary>One line for Help.</summary>
         public string Summary
         {
             get

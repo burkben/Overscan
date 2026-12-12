@@ -4,7 +4,7 @@ using TizenHueSync.Core;
 namespace TizenHueSync.Panel
 {
     // Shared with laptop tests and the layout preview; no native UI dependency.
-    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness, Api }
+    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness, Api, Settings }
     internal enum PanelKey { Up, Down, Left, Right, Accept, Back }
     internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview, Wake, AlternativeCapture, ApiPairing, ApiForget }
 
@@ -52,8 +52,9 @@ namespace TizenHueSync.Panel
         public PanelPage Page { get; private set; }
         public int HomeFocus { get; private set; }
         // Identities, not positions: HomeItems gives the order. Brightness was
-        // added after the others and sits between Color and Help.
-        public const int Start = 0, Room = 1, Colour = 2, Help = 3, Stop = 4, Retry = 5, Brightness = 6;
+        // added after the others and sits between Color and Settings; Settings
+        // sits before Help, as their buttons do in the footer.
+        public const int Start = 0, Room = 1, Colour = 2, Help = 3, Stop = 4, Retry = 5, Brightness = 6, Settings = 7;
         public int ColourFocus { get; private set; }
         public int BrightnessFocus { get; private set; }
         /// <summary>Dimmest first, left to right: RIGHT is brighter.</summary>
@@ -65,6 +66,12 @@ namespace TizenHueSync.Panel
         public string BrightnessPreview { get { return Page == PanelPage.Brightness ? BrightnessChoices[BrightnessFocus] : null; } }
         public int DetailFocus { get; private set; }
         public int HelpFocus { get; private set; }
+        // Help: Technical details, Change bridge.
+        public const int HelpDetails = 0, HelpChangeBridge = 1;
+        public int SettingsFocus { get; private set; }
+        // Settings, top to bottom. Alternative capture is shown only where the
+        // service offers it, so it stays last.
+        public const int SettingsResponse = 0, SettingsApi = 1, SettingsWake = 2, SettingsCapture = 3;
         public int ResponseFocus { get; private set; }
         // External access: confirming Forget devices; focus 0 keeps them, 1 forgets.
         public bool ApiForgetConfirm { get; private set; }
@@ -86,7 +93,8 @@ namespace TizenHueSync.Panel
                 bool api = Page == PanelPage.Api;
                 // Leaving the brightness picker ends its preview at once.
                 bool previewing = Page == PanelPage.Brightness;
-                Page = Page == PanelPage.Details || Page == PanelPage.Response || api ? PanelPage.Help : PanelPage.Home;
+                Page = Page == PanelPage.Response || api ? PanelPage.Settings
+                    : Page == PanelPage.Details ? PanelPage.Help : PanelPage.Home;
                 if (api) return new PanelAction(PanelActionKind.ApiPairing, "close");
                 if (previewing) return new PanelAction(PanelActionKind.Preview);
                 return new PanelAction(PanelActionKind.None);
@@ -127,7 +135,8 @@ namespace TizenHueSync.Panel
                     Page = PanelPage.Brightness;
                     BrightnessFocus = Math.Max(0, Array.IndexOf(BrightnessChoices, state.Brightness.Selected));
                 }
-                else if (HomeFocus == Help && key == PanelKey.Accept) { Page = PanelPage.Help; HelpFocus = 0; }
+                else if (HomeFocus == Help && key == PanelKey.Accept) { Page = PanelPage.Help; HelpFocus = HelpDetails; }
+                else if (HomeFocus == Settings && key == PanelKey.Accept) { Page = PanelPage.Settings; SettingsFocus = SettingsResponse; }
             }
             else if (Page == PanelPage.Areas)
             {
@@ -179,39 +188,40 @@ namespace TizenHueSync.Panel
             }
             else if (Page == PanelPage.Help)
             {
-                // Row 1: Technical details, Change bridge, Response experiment, Home
-                // automation. Row 2: Resume on wake, then the alternative capture
-                // switch, shown only where the service offers it.
-                int lastHelp = state.CaptureChoiceAvailable ? 5 : 4;
-                if (HelpFocus > lastHelp) HelpFocus = lastHelp;
-                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, lastHelp);
-                else if (key == PanelKey.Accept && HelpFocus == 5)
-                {
-                    if (state.CanConfigure)
-                        return new PanelAction(PanelActionKind.AlternativeCapture, state.AlternativeCapture ? "false" : "true");
-                }
-                // A switch, not a page: OK flips it and stays here.
-                else if (key == PanelKey.Accept && HelpFocus == 4)
-                {
-                    if (state.CanConfigure) return new PanelAction(PanelActionKind.Wake, state.Wake.Selected ? "false" : "true");
-                }
-                else if (key == PanelKey.Accept && HelpFocus == 3)
-                {
-                    Page = PanelPage.Api;
-                    ApiForgetConfirm = false;
-                    return new PanelAction(PanelActionKind.ApiPairing, "open");
-                }
-                else if (key == PanelKey.Accept && HelpFocus == 2)
-                {
-                    Page = PanelPage.Response;
-                    ResponseFocus = Math.Max(0, Array.IndexOf(Responses, state.Response.Selected));
-                }
-                else if (key == PanelKey.Accept && HelpFocus == 1)
+                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, HelpChangeBridge);
+                else if (key == PanelKey.Accept && HelpFocus == HelpChangeBridge)
                 { Page = PanelPage.Reset; ResetFocus = 0; }
                 else if (key == PanelKey.Accept)
                 {
                     Page = PanelPage.Details;
                     DetailFocus = state.Error.Length + state.ConnectionError.Length + state.Warning.Length + state.AreasError.Length + state.CaptureProblem.Length > 0 ? 2 : 0;
+                }
+            }
+            else if (Page == PanelPage.Settings)
+            {
+                int last = state.CaptureChoiceAvailable ? SettingsCapture : SettingsWake;
+                if (SettingsFocus > last) SettingsFocus = last;
+                if (vertical || horizontal) SettingsFocus = Clamp(SettingsFocus + direction, last);
+                else if (key == PanelKey.Accept && SettingsFocus == SettingsResponse)
+                {
+                    Page = PanelPage.Response;
+                    ResponseFocus = Math.Max(0, Array.IndexOf(Responses, state.Response.Selected));
+                }
+                else if (key == PanelKey.Accept && SettingsFocus == SettingsApi)
+                {
+                    Page = PanelPage.Api;
+                    ApiForgetConfirm = false;
+                    return new PanelAction(PanelActionKind.ApiPairing, "open");
+                }
+                // Switches, not pages: OK flips one and stays here.
+                else if (key == PanelKey.Accept && SettingsFocus == SettingsWake)
+                {
+                    if (state.CanConfigure) return new PanelAction(PanelActionKind.Wake, state.Wake.Selected ? "false" : "true");
+                }
+                else if (key == PanelKey.Accept && SettingsFocus == SettingsCapture)
+                {
+                    if (state.CanConfigure)
+                        return new PanelAction(PanelActionKind.AlternativeCapture, state.AlternativeCapture ? "false" : "true");
                 }
             }
             else if (Page == PanelPage.Response)
@@ -259,7 +269,7 @@ namespace TizenHueSync.Panel
             var items = new System.Collections.Generic.List<int> { Start };
             if (ShowsStop(state)) items.Add(Stop);
             if (ShowsRetry(state)) items.Add(Retry);
-            items.Add(Room); items.Add(Colour); items.Add(Brightness); items.Add(Help);
+            items.Add(Room); items.Add(Colour); items.Add(Brightness); items.Add(Settings); items.Add(Help);
             return items.ToArray();
         }
         internal int FocusedHomeItem(PanelViewState state)

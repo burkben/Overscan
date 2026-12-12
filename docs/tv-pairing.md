@@ -15,7 +15,7 @@ provisioning resource. Pairing and preferences stay on each TV across updates.
 2. Install a **copy** of `Overscan-1.2.7.tpk`. Apps2Samsung may delete
    the file it installs. This is a new app identity, separate from the private
    `org.tizenhuesync.ambilight` 7.x app. Stop sync in the old app first and launch **Overscan**. Check
-   **v1.2.7** on the new app's welcome screen or under Help & details.
+   **v1.2.7** on the new app's welcome screen or under Help.
    Updating an existing 1.0 installation keeps the same app identity and saved
    pairing; uninstalling is unnecessary.
 3. Choose **Find my bridge**, then highlight your bridge and press OK. Search
@@ -44,7 +44,7 @@ client. No Hue account password or credentials need to be typed on the remote.
 
 ## Change bridge or rerun pairing
 
-Open **Help & details → Change bridge**. **Keep current pairing** is focused
+Open **Help → Change bridge**. **Keep current pairing** is focused
 first. Choose **Stop & reset pairing** to confirm.
 
 ![Reset confirmation layout](images/tv-reset-pairing-1.2.0.png)

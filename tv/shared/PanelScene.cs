@@ -120,6 +120,7 @@ namespace TizenHueSync.Panel
             else if (nav.Page == PanelPage.Response) scene.Response(nav, state);
             else if (nav.Page == PanelPage.Brightness) scene.Brightness(nav, state);
             else if (nav.Page == PanelPage.Api) scene.Api(nav, state);
+            else if (nav.Page == PanelPage.Settings) scene.Settings(nav, state);
             else if (nav.Page == PanelPage.Setup || nav.Page == PanelPage.ManualIp || nav.Page == PanelPage.Reset)
                 scene.Setup(nav, state);
             else scene.Details(nav, state);
@@ -140,17 +141,17 @@ namespace TizenHueSync.Panel
             else if (!state.Reached)
             {
                 eyebrow = "TV CONNECTION"; title = state.ConnectionError.Length == 0 ? "Getting ready…" : "Can't reach the\nTV service.";
-                body = state.ConnectionError.Length == 0 ? "Starting the app. You can browse Help." : "Use Retry connection or open Help & details.";
+                body = state.ConnectionError.Length == 0 ? "Starting the app. You can browse Help." : "Use Retry connection or open Help.";
                 color = Amber; titleY = 181; bodyY = 323; buttonY = 402;
             }
             else if (state.ServiceState == "error")
-            { eyebrow = "SETUP NEEDED"; title = "Let's get you\nconnected."; body = "Open Help & details for setup and the error report."; color = Amber; }
+            { eyebrow = "SETUP NEEDED"; title = "Let's get you\nconnected."; body = "Open Help for setup and the error report."; color = Amber; }
             else if (restore)
             { eyebrow = state.Enabled ? "CHANGING ROOMS" : "STOPPING SYNC"; title = "Returning your\nlights."; body = state.Enabled ? "Restoring the previous room's lights." : "Restoring their previous settings."; titleY = 199; bodyY = 347; buttonY = 466; }
             else if (string.IsNullOrEmpty(state.Areas.Selected))
             { eyebrow = "CHOOSE A ROOM"; title = "Which lights\nshall we use?"; body = "Open Room to choose this TV's lights."; color = Accent; }
             else if (state.CaptureUnavailable)
-            { eyebrow = "CAPTURE UNAVAILABLE"; title = "This TV can't\nbe captured."; body = "Its software doesn't let Overscan read the screen. See Help & details."; color = Amber; }
+            { eyebrow = "CAPTURE UNAVAILABLE"; title = "This TV can't\nbe captured."; body = "Its software doesn't let Overscan read the screen. See Help."; color = Amber; }
             else if (state.Enabled && state.ServiceState == "retrying")
             {
                 eyebrow = busy ? "BRIDGE BUSY" : "BRIDGE CONNECTION";
@@ -170,7 +171,7 @@ namespace TizenHueSync.Panel
             else Glyph("state-symbol", "home-syncoff", 1, 82, orbY + 10, 18, 18);
             T("status-label", eyebrow, 124, orbY + 2, 480, 34, 15, color, weight: 600);
             Heading("status-title", title, 72, titleY, 532, 140, !state.Reached ? 40.5f : 43.5f);
-            if (state.Warning.Length > 0) Notice("save-warning", "A setting wasn't saved. Open Help & details.", 72, bodyY, 532, 60);
+            if (state.Warning.Length > 0) Notice("save-warning", "A setting wasn't saved. Open Help.", 72, bodyY, 532, 60);
             else T("status-body", body, 72, bodyY, 532, 56, 21, Muted, single: false);
             if (state.Enabled && !state.Starting && !restore && !busy && state.LightColours.Length > 0)
             {
@@ -224,12 +225,15 @@ namespace TizenHueSync.Panel
             T("experiment-label", "EXPERIMENT", 692, chipY, 100, 28, 12, Accent, weight: 600);
             T("response-badge", "Response · " + ResponseModes.Label(state.Response.Selected) + (state.Response.Pending ? " · Saving…" : ""), 810, chipY - 2, 398, 34, 16, Muted);
             FooterHints("vertical", "Choose", state.Enabled ? "TV · keeps syncing" : "TV");
-            Surface("help", 1014, 638, 194, 44, 22, focus == PanelNavigation.Help);
-            Glyph("help-icon", "home-syncoff", 9, 1030, 650, 20, 20);
-            T("help-text", "Help & details", 1060, 641, 142, 38, 17, weight: focus == PanelNavigation.Help ? 600 : 500);
+            Surface("settings", 940, 638, 140, 44, 22, focus == PanelNavigation.Settings);
+            Glyph("settings-icon", "home-syncoff", 10, 956, 650, 20, 20);
+            T("settings-text", "Settings", 986, 641, 86, 38, 17, weight: focus == PanelNavigation.Settings ? 600 : 500);
+            Surface("help", 1096, 638, 112, 44, 22, focus == PanelNavigation.Help);
+            Glyph("help-icon", "home-syncoff", 9, 1112, 650, 20, 20);
+            T("help-text", "Help", 1142, 641, 58, 38, 17, weight: focus == PanelNavigation.Help ? 600 : 500);
             if (state.Warning.Length > 0) Dot("help-warning", 1192, 645, 8, Amber);
-            // The details, and how to install it, are under Help & details.
-            if (state.Reached && state.UpdateVersion.Length > 0) Chip("update", "Update available", 826, 645, 172, Daylight);
+            // The details, and how to install it, are under Help.
+            if (state.Reached && state.UpdateVersion.Length > 0) Chip("update", "Update available", 752, 645, 172, Daylight);
         }
 
         // Three 136 px tiles 18 px apart, then the experiment chip, centred as
@@ -277,7 +281,7 @@ namespace TizenHueSync.Panel
             string notice = !state.Reached ? "Waiting for the TV service. BACK returns to Retry connection."
                 : state.AreasLoading ? "Refreshing the list from your Hue Bridge…"
                 : state.AreasError.Length > 0 ? "Couldn't load areas. Check the bridge connection, then select Refresh rooms."
-                : !state.CanConfigure ? "Finish setup before choosing an area. See Help & details."
+                : !state.CanConfigure ? "Finish setup before choosing an area. See Help."
                 : !state.Areas.HasAreas ? "No usable areas found. Create an Entertainment area in the Hue app, then refresh." : "";
             PageHeading("Choose your room", notice.Length == 0 ? "Entertainment areas from your Hue Bridge · Saved for this TV." : "");
             if (notice.Length > 0) Notice("notice", notice, 72, 164, 1136, 46);
@@ -318,7 +322,7 @@ namespace TizenHueSync.Panel
                 else if (i == 1) Chip(id + "-experiment", "Experimental", x + 374, 462, 154, Daylight);
                 T(id + "-hint", i == 0 ? "Blends nearby colors for a softer look." : "Picks a stronger local color.", x + 23, 504, 506, 38, 19, Muted);
             }
-            if (!state.CanConfigure) Notice("colour-note", "Finish setup to apply a style. Open Help & details.", 72, 572, 1136, 44);
+            if (!state.CanConfigure) Notice("colour-note", "Finish setup to apply a style. Open Help.", 72, 572, 1136, 44);
             FooterHints("horizontal", "Save", "Cancel", "Browsing changes nothing until you press OK");
         }
         // Sub-line of the Home tile: what the level does, in a few words.
@@ -387,7 +391,7 @@ namespace TizenHueSync.Panel
                 if (state.Brightness.Selected == level) Chip(id + "-value", state.Brightness.Pending ? "Saving…" : "Current", x + 16, 426, 116);
             }
             T("brightness-detail", BrightnessDetail(levels[nav.BrightnessFocus]), 72, 498, 1136, 40, 19, Muted);
-            if (!state.CanConfigure) Notice("brightness-note", "Finish setup to change the brightness. Open Help & details.", 72, 572, 1136, 44);
+            if (!state.CanConfigure) Notice("brightness-note", "Finish setup to change the brightness. Open Help.", 72, 572, 1136, 44);
             else
             {
                 Rect("legend-picture", 74, 586, 18, 12, "4A4456"); T("legend-picture-label", "The picture", 104, 575, 130, 36, 16, Muted);
@@ -424,7 +428,7 @@ namespace TizenHueSync.Panel
         private void Help(PanelNavigation nav, PanelViewState state)
         {
             bool update = state.UpdateVersion.Length > 0;
-            PageHeading("Help & details", "Overscan v" + PanelProtocol.Version + (update
+            PageHeading("Help", "Overscan v" + PanelProtocol.Version + (update
                 ? " · v" + state.UpdateVersion + " is available: reinstall Overscan for Hue with Apps2Samsung. Settings are kept."
                 : " · Free & open source"), update ? Daylight : Muted);
             string[] titles = { !state.CanConfigure ? "Getting started" : "Lights aren't following?", "Sharing a Hue Bridge?", "After an update", "New or reset bridge?" };
@@ -442,27 +446,49 @@ namespace TizenHueSync.Panel
                 T("help-title-" + (i + 1), titles[i], x + 90, y + 12, 438, 38, 21, font: PanelFont.Display, weight: 600);
                 T("help-body-" + (i + 1), bodies[i], x + 90, y + 50, 438, 66, 17, Muted, single: false);
             }
-            // Two rows of 54 share the space one row of 62 had above the footer.
-            Button("technical", "Technical details", 72, 487, 266, 54, nav.HelpFocus == 0);
-            Button("change-bridge", "Change bridge", 362, 487, 266, 54, nav.HelpFocus == 1);
-            Button("response", "Response experiment", 652, 487, 266, 54, nav.HelpFocus == 2);
-            Button("external-access", "External access", 942, 487, 266, 54, nav.HelpFocus == 3);
-            Button("wake", "Resume on wake: " + (state.Wake.Selected ? "On" : "Off") + (state.Wake.Pending ? " — saving" : ""),
-                72, 553, 362, 54, nav.HelpFocus == 4, enabled: state.CanConfigure);
-            // Offered only where standard screen capture did not load; elsewhere it would do
-            // nothing. It takes the middle of the second row, and the hint keeps the right.
-            bool capture = state.CaptureChoiceAvailable;
-            if (capture)
-                Button("alternative-capture", "Alternative video capture: " + (state.AlternativeCapture ? "On" : "Off"),
-                    459, 553, 362, 54, nav.HelpFocus == 5, enabled: state.CanConfigure);
-            T("wake-hint", capture
-                ? "Lights are released when the TV turns off. " + (state.Wake.Selected
-                    ? "Sync starts again when it turns back on." : "Sync starts again when you open Overscan.")
-                : state.Wake.Selected
-                ? "Lights are released when the TV turns off. Sync starts again when it turns back on."
-                : "Lights are released when the TV turns off. Sync starts again when you open Overscan.",
-                capture ? 846 : 459, 553, capture ? 362 : 749, 54, capture ? 14 : 17, Muted, single: false);
-            FooterHints("all", "Choose", "Main menu");
+            Button("technical", "Technical details", 72, 497, 556, 62, nav.HelpFocus == PanelNavigation.HelpDetails);
+            Button("change-bridge", "Change bridge", 652, 497, 556, 62, nav.HelpFocus == PanelNavigation.HelpChangeBridge);
+            FooterHints("horizontal", "Choose", "Main menu");
+        }
+        private void Settings(PanelNavigation nav, PanelViewState state)
+        {
+            PageHeading("Settings", "Saved on this TV. OK opens a page or flips a switch.");
+            int focus = nav.SettingsFocus;
+            string response = state.Response.Selected;
+            SettingsRow("response", "Response experiment", "How closely the lights follow the picture. Compare with Average color.",
+                state.Response.Pending ? "Saving…" : response == ResponseModes.Fast ? "Fast" : ResponseModes.Label(response),
+                SettingsY, focus == PanelNavigation.SettingsResponse, true);
+            SettingsRow("external-access", "External access", "Let Home Assistant or another app start and stop sync on this TV.",
+                !state.Reached ? "" : state.ApiClients == 0 ? "No devices" : state.ApiClients + (state.ApiClients == 1 ? " device" : " devices"),
+                SettingsY + SettingsPitch, focus == PanelNavigation.SettingsApi, true);
+            SettingsRow("wake", "Resume on wake", "Lights are released when the TV turns off. Sync starts again when "
+                + (state.Wake.Selected ? "it turns back on." : "you open Overscan."),
+                state.Wake.Pending ? "Saving…" : state.Wake.Selected ? "On" : "Off",
+                SettingsY + 2 * SettingsPitch, focus == PanelNavigation.SettingsWake, false, state.CanConfigure);
+            // Offered only where standard screen capture did not load; elsewhere it would do nothing.
+            if (state.CaptureChoiceAvailable)
+                SettingsRow("alternative-capture", "Alternative video capture",
+                    "Reads video frames where screen capture didn't load; the color sampler fills the gaps.",
+                    state.AlternativeCapture ? "On" : "Off",
+                    SettingsY + 3 * SettingsPitch, focus == PanelNavigation.SettingsCapture, false, state.CanConfigure);
+            FooterHints("vertical", "Choose", "Main menu");
+        }
+
+        // Four 92 px rows 12 px apart, between the heading and the footer line.
+        internal const int SettingsY = 212, SettingsPitch = 104;
+
+        /// <summary>One Settings row: a page shows its value and ›, a switch shows On or Off.</summary>
+        private void SettingsRow(string id, string title, string hint, string value, int y, bool focused, bool page, bool enabled = true)
+        {
+            Surface(id, 72, y, 1136, 92, 20, focused, enabled ? "rest" : "disabled");
+            T(id + "-title", title, 100, y + 12, 780, 38, 22, enabled ? Ink : Dim, PanelFont.Display, focused ? 600 : 500);
+            T(id + "-hint", hint, 100, y + 50, 780, 30, 16, Muted);
+            if (page)
+            {
+                T(id + "-value", value, 900, y + 8, 230, 76, 18, Muted, right: true);
+                T(id + "-arrow", "›", 1150, y + 16, 30, 76, 32, focused ? Accent : Muted);
+            }
+            else Chip(id + "-value", value, 1076, y + 31, 104, value == "On" ? Accent : Muted);
         }
         private void Api(PanelNavigation nav, PanelViewState state)
         {
@@ -504,7 +530,7 @@ namespace TizenHueSync.Panel
             else
             {
                 Button("api-forget", "Forget devices", 72, 568, 266, 52, canForget, enabled: canForget);
-                FooterHints("", canForget ? "Forget devices" : "", "Help & details", "GET /status needs no key");
+                FooterHints("", canForget ? "Forget devices" : "", "Settings", "GET /v1/status needs no key");
             }
         }
         private void Details(PanelNavigation nav, PanelViewState state)
@@ -577,7 +603,7 @@ namespace TizenHueSync.Panel
                 Elements[Elements.Count - 1].Id = "details-bg";
                 T("details-body", Wrap(body, 92, 12), 96, 279, 1088, 316, 16, Ink, PanelFont.Mono, single: false);
             }
-            FooterHints("report", "", "Help & details", "v" + PanelProtocol.Version);
+            FooterHints("report", "", "Help", "v" + PanelProtocol.Version);
         }
         private void ListRow(string id, string title, string value, int x, int y, int w, int h, bool focused, bool action = false)
         {

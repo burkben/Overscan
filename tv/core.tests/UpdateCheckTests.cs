@@ -282,8 +282,9 @@ namespace TizenHueSync.Core.Tests
             state.UpdateVersion = "1.2.6";
             var home = PanelScene.Create(new PanelNavigation(), state);
             Assert.Equal("Update available", home.Elements.Single(e => e.Id == "update-text").Text);
-            // Between the remote hints and Help & details, touching neither.
+            // Between the remote hints and the Settings and Help buttons, touching none.
             var chip = home.Elements.Single(e => e.Id == "update-border");
+            Assert.True(chip.X + chip.Width < home.Elements.Single(e => e.Id == "settings-border").X);
             Assert.True(chip.X + chip.Width < home.Elements.Single(e => e.Id == "help-border").X);
             Assert.True(home.Elements.Where(e => e.Id.StartsWith("footer") && e.Id != "footer-line").Max(e => e.X + e.Width) < chip.X);
 

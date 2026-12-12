@@ -183,17 +183,17 @@ starts, at most once per boot. If the retried call ends the service again in
 the same boot, the marker stays until the next boot, so auto-restart cannot
 loop. A boot is recognized by the kernel's boot ID or, where that can't be
 read, by the boot time worked out from `/proc/uptime` and the clock. If
-neither can be read, the marker is left alone. Help & details shows the result
-as `Sampler guard reset: …`.
+neither can be read, the marker is left alone. Help → Technical details shows
+the result as `Sampler guard reset: …`.
 
 ## Local API
 
 The service answers HTTP on port 8765 of the local network. `GET /v1/status` is
 unauthenticated and read-only. A device registers with a six-character code that
-Help & details → External access shows only while that page is open, and gets
-its own API key. `POST /v1/start` and `POST /v1/stop` need HTTP Digest
-(SHA-256) with the name as the username and the key as the password, so the key
-never crosses the network. The TV stores the Digest hash, not the key. The port is open only
+Settings → External access shows only while that page is open, and gets its own
+API key. `POST /v1/start` and `POST /v1/stop` need HTTP Digest (SHA-256) with
+the name as the username and the key as the password, so the key never crosses
+the network. The TV stores the Digest hash, not the key. The port is open only
 while a device is registered or the External access page shows a code; a code
 left by a menu that ended without closing the page closes the port when its
 lease runs out. See [Local API](api.md).

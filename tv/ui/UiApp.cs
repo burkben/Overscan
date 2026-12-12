@@ -288,7 +288,7 @@ namespace HueSyncProbe.Ui
                     try
                     {
                         if (result != AppControlReplyResult.Succeeded || reply == null)
-                        { FailStart("The TV service could not confirm sync. Try again or open Help & details."); return; }
+                        { FailStart("The TV service could not confirm sync. Try again or open Help."); return; }
                         if (Read(reply, "version") != PanelProtocol.Version)
                         { FailStart("An older Hue service is still running. Restart the TV to load " + PanelProtocol.Version + "."); return; }
                         ReadStatus(reply);
@@ -299,14 +299,14 @@ namespace HueSyncProbe.Ui
                             wantedColour, Read(reply, "colour_mode"), wantedResponse, Read(reply, "response_mode"),
                             wantedBrightness, Read(reply, "brightness")) &&
                             (_wantedCapture == null || string.IsNullOrEmpty(_reportedCapture) || _wantedCapture == _reportedCapture)) FinishClose();
-                        else FailStart("Sync or a setting wasn't confirmed. Open Help & details before trying again.", true);
+                        else FailStart("Sync or a setting wasn't confirmed. Open Help before trying again.", true);
                     }
                     catch (Exception ex) { FailStart("Could not read the start reply (" + ex.GetType().Name + ")."); }
                 });
             }
             catch (Exception)
             {
-                if (start) FailStart("The TV could not send the start request. Try again or open Help & details.");
+                if (start) FailStart("The TV could not send the start request. Try again or open Help.");
                 else FinishClose();
             }
         }

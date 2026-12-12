@@ -65,7 +65,7 @@ namespace HueSyncProbe
             return Outcome.Cleared;
         }
 
-        /// <summary>One line for Help &amp; details.</summary>
+        /// <summary>One line for Help.</summary>
         public static string Describe(Outcome outcome, string step, Exception failure)
         {
             if (failure != null) return "Sampler guard reset: could not clear the marker (" + failure.GetType().Name + ")";

@@ -559,8 +559,8 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(new[] { 0, 1, 2, 3, 4, 5 }, new[] { PanelNavigation.Start, PanelNavigation.Room, PanelNavigation.Colour,
                 PanelNavigation.Help, PanelNavigation.Stop, PanelNavigation.Retry });
             var state = Ready(); state.Enabled = false; state.ServiceState = "off";
-            Assert.Equal(new[] { PanelNavigation.Start, PanelNavigation.Room, PanelNavigation.Colour, PanelNavigation.Brightness, PanelNavigation.Help },
-                new PanelNavigation().HomeItems(state));
+            Assert.Equal(new[] { PanelNavigation.Start, PanelNavigation.Room, PanelNavigation.Colour, PanelNavigation.Brightness,
+                PanelNavigation.Settings, PanelNavigation.Help }, new PanelNavigation().HomeItems(state));
         }
 
         [Fact]

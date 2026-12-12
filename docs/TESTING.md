@@ -1,6 +1,6 @@
 # 1.2.7 qualification status
 
-1.2.7 changes four things in 1.2.6. **Help & details → Alternative video capture** is a new opt-in switch, offered only on a TV where the usual screen capture library did not load ([pull request 11](https://github.com/burkben/Overscan/pull/11)). A brief flash away from a still picture no longer reaches the lights, after a report of one light flashing in Art Mode ([issue 16](https://github.com/burkben/Overscan/issues/16)). Bright, Brighter and Brightest no longer lift the color of a nearly black region. And the color sampler reads each point at four spots and takes the median, so one small bright detail no longer colors a lamp; both of those follow the yellow lamp in [issue 6](https://github.com/burkben/Overscan/issues/6). **1.2.7 has not yet been installed on the maintainer's TVs.**
+1.2.7 changes four things in 1.2.6. **Settings → Alternative video capture** is a new opt-in switch, offered only on a TV where the usual screen capture library did not load ([pull request 11](https://github.com/burkben/Overscan/pull/11)). A brief flash away from a still picture no longer reaches the lights, after a report of one light flashing in Art Mode ([issue 16](https://github.com/burkben/Overscan/issues/16)). Bright, Brighter and Brightest no longer lift the color of a nearly black region. And the color sampler reads each point at four spots and takes the median, so one small bright detail no longer colors a lamp; both of those follow the yellow lamp in [issue 6](https://github.com/burkben/Overscan/issues/6). **1.2.7 has not yet been installed on the maintainer's TVs.**
 
 Alternative video capture: the contributor tested an earlier build of the change on a 2025 77-inch S95F (QE77S95FATXTK, Tizen 9, firmware 1310.2) with a Partner certificate; the [changelog](../CHANGELOG.md) has the measurements. Not yet tested: the switch and Timings wording as merged, stopping or updating during a read, HDR, a Public certificate, and any other TV.
 
@@ -10,7 +10,7 @@ Still to check on a TV: the Art Mode item in the checklist below; on a TV that u
 
 # 1.2.6 qualification status
 
-1.2.6 changes two things in 1.2.5. Overscan now releases the lights when the TV's screen turns off, with a **Resume on wake** switch under Help & details that decides whether sync starts again by itself when the screen comes back ([issue 17](https://github.com/burkben/Overscan/issues/17), [issue 6](https://github.com/burkben/Overscan/issues/6)). And with Game Mode on, the color sampler waits at least 35 ms per read ([pull request 10](https://github.com/burkben/Overscan/pull/10)). **1.2.6 has not yet been installed on the maintainer's TVs.**
+1.2.6 changes two things in 1.2.5. Overscan now releases the lights when the TV's screen turns off, with a **Resume on wake** switch under Settings that decides whether sync starts again by itself when the screen comes back ([issue 17](https://github.com/burkben/Overscan/issues/17), [issue 6](https://github.com/burkben/Overscan/issues/6)). And with Game Mode on, the color sampler waits at least 35 ms per read ([pull request 10](https://github.com/burkben/Overscan/pull/10)). **1.2.6 has not yet been installed on the maintainer's TVs.**
 
 Screen off: host tests cover what the service does with a screen report: release on off, no change to the saved on/off choice, resume or wait on wake, and no resume from a menu request while the screen is off. Reading the screen state itself uses Tizen's display API and cannot run on a laptop. Not yet checked on any TV: whether each model reports the screen turning off, how quickly, whether the service is still running to receive it, and what a Frame reports in Art Mode. A TV that does not report its screen state behaves as 1.2.5 did, and Technical details → Timings says so on a `TV screen:` line. The app asks for one more public privilege, `display`; installing with it has not been tried on a TV.
 
@@ -141,7 +141,7 @@ before starting; the TVs must take turns.
       says the update check is up to date or names a newer version, not a
       failure. Without internet access the menu works as before. Once a newer
       release has been out for three hours, **Update available** appears beside
-      Help & details, and Help & details names it.
+      Settings and Help, and Help names it.
 - [ ] Response experiment saves Current, Direct, Output-clocked and Fast; the main
       menu shows the selection after reopening.
 - [ ] A TV updated from 1.0.2 starts with Output-clocked; a TV that saved
@@ -157,7 +157,7 @@ before starting; the TVs must take turns.
       take to return to their previous settings, and that the Hue app can then
       control them. Turn the TV on: with Resume on wake off, the lights stay
       released until Overscan is opened, and Start/Resume brings sync back.
-- [ ] Set **Help & details → Resume on wake** to On and repeat. Sync starts
+- [ ] Set **Settings → Resume on wake** to On and repeat. Sync starts
       again by itself after the screen comes back; note how long it takes, or
       that Overscan had to be opened (the TV ended the service in standby).
 - [ ] Turn the TV off with the Overscan menu open. The lights are released and

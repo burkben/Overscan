@@ -30,7 +30,7 @@ remaining checks for each TV.
    it does not request ContentAnalysis or partner privileges. Installation
    requirements can still vary with the TV and firmware.
 5. Launch **Overscan** from the TV's Apps screen or Apps2Samsung's installed-apps
-   list. Check **v1.2.7** on the welcome screen or in Help & details.
+   list. Check **v1.2.7** on the welcome screen or in Help.
 
 Apps2Samsung may clean up its input file while working. Keep your original
 build and checksum outside its working copy. Use its
@@ -69,12 +69,12 @@ lights that were already on may remain on. Open **Room** or **Color**, highlight
 a choice and press OK to save. BACK cancels a picker; BACK from the main menu
 returns to TV without changing whether sync is enabled.
 
-**Help & details → Response experiment** chooses how the lights follow the
-picture. **Output-clocked**, the default, smooths each light at a steady 25 Hz.
-**Current**, the earlier response, and **Direct** remain for comparing delay
-and smoothness; a TV that saved Current keeps it. The main menu shows which one
-is active. **Fast (experimental)** follows small changes sooner and may show
-more dark-scene noise. None of these modes increases source capture FPS.
+**Settings → Response experiment** chooses how the lights follow the picture.
+**Output-clocked**, the default, smooths each light at a steady 25 Hz.
+**Current**, the earlier response, and **Direct** remain for comparing delay and
+smoothness; a TV that saved Current keeps it. The main menu shows which one is
+active. **Fast (experimental)** follows small changes sooner and may show more
+dark-scene noise. None of these modes increases source capture FPS.
 
 **TVs sharing a bridge must take turns syncing.** Stop sync on the other TV or
 app first. Overscan's area check helps detect a busy bridge but is not a lock
@@ -82,7 +82,7 @@ against another client starting simultaneously.
 
 ## Reset pairing or change bridge
 
-Open **Help & details → Change bridge → Stop & reset pairing**. Keep current
+Open **Help → Change bridge → Stop & reset pairing**. Keep current
 pairing is focused first, and BACK cancels before confirmation.
 
 Reset stops syncing, attempts the usual light restoration, and waits for its
@@ -99,9 +99,9 @@ entry is not deleted from the bridge. The color preference is retained.
   installer certificate backup private and follow Apps2Samsung's guidance.
 - After an update, if the menu says an older Hue service is still running,
   restart the TV so the new service loads.
-- From 1.2.5, **Update available** beside Help & details means a newer release
-  is ready in Apps2Samsung. Overscan checks GitHub for releases at most once a
-  day while the menu is open; it cannot install them itself.
+- From 1.2.5, **Update available** beside Settings and Help means a newer
+  release is ready in Apps2Samsung. Overscan checks GitHub for releases at most
+  once a day while the menu is open; it cannot install them itself.
 - If pairing or room listing fails, confirm network access and the Entertainment
   area in the Hue app. A changed bridge certificate requires resetting pairing;
   Overscan does not silently accept a changed certificate.
@@ -113,5 +113,5 @@ entry is not deleted from the bridge. The color preference is retained.
   appears only when the sampler is missing, refused or not answering. Try
   another app or input, and please report the TV model, Tizen version and
   source.
-- Use **Help & details → Technical details** for connection, timing and error
+- Use **Help → Technical details** for connection, timing and error
   reports. Check screenshots/logs for private details before posting an issue.

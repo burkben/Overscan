@@ -14,7 +14,7 @@ namespace HueSyncProbe
     /// The TV's local HTTP API on port 8765, for home automation.
     ///
     /// <c>GET /status</c> is unauthenticated and read-only. <c>POST /register</c>
-    /// exchanges the code shown in Help &amp; details → External access for an API
+    /// exchanges the code shown in Settings → External access for an API
     /// key. <c>POST /start</c> and <c>POST /stop</c> need HTTP Digest
     /// authentication (SHA-256) with the device's name as the username and that
     /// key as the password, so the key never crosses the network. Tested on a
@@ -122,7 +122,7 @@ namespace HueSyncProbe
             try { listener?.Stop(); } catch (Exception) { }
         }
 
-        /// <summary>One line for Help &amp; details. No addresses, so it is safe to photograph.</summary>
+        /// <summary>One line for Help. No addresses, so it is safe to photograph.</summary>
         public string Report
         {
             get
@@ -239,7 +239,7 @@ namespace HueSyncProbe
                     Error(stream, "500 Internal Server Error", "the TV could not save the key; try again");
                     return;
                 default:
-                    Error(stream, "403 Forbidden", "wrong or expired code; open Help & details → External access on the TV");
+                    Error(stream, "403 Forbidden", "wrong or expired code; open Settings → External access on the TV");
                     return;
             }
         }

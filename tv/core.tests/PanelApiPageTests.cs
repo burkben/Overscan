@@ -4,7 +4,7 @@ using Xunit;
 
 namespace TizenHueSync.Core.Tests
 {
-    /// <summary>Help &amp; details → External access.</summary>
+    /// <summary>Settings → External access.</summary>
     public class PanelApiPageTests
     {
         private static PanelViewState Ready()
@@ -19,13 +19,22 @@ namespace TizenHueSync.Core.Tests
             return nav;
         }
 
+        private static PanelNavigation OpenSettings(PanelViewState state)
+        {
+            var nav = new PanelNavigation();
+            for (int i = 0; nav.HomeFocus != PanelNavigation.Settings && i < 10; i++) nav.Handle(PanelKey.Down, state);
+            nav.Handle(PanelKey.Accept, state);
+            Assert.Equal(PanelPage.Settings, nav.Page);
+            return nav;
+        }
+
         [Fact]
-        public void TheFourthHelpButtonOpensThePageAndBackClosesTheCode()
+        public void TheSecondSettingOpensThePageAndBackClosesTheCode()
         {
             var state = Ready();
-            var nav = OpenHelp(state);
-            for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Right, state);
-            Assert.Equal(3, nav.HelpFocus);
+            var nav = OpenSettings(state);
+            nav.Handle(PanelKey.Down, state);
+            Assert.Equal(PanelNavigation.SettingsApi, nav.SettingsFocus);
             var open = nav.Handle(PanelKey.Accept, state);
             Assert.Equal(PanelPage.Api, nav.Page);
             Assert.Equal(PanelActionKind.ApiPairing, open.Kind);
@@ -34,15 +43,16 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Down, state).Kind);
             Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Accept, state).Kind);
             var close = nav.Handle(PanelKey.Back, state);
-            Assert.Equal(PanelPage.Help, nav.Page);
+            Assert.Equal(PanelPage.Settings, nav.Page);
+            Assert.Equal(PanelNavigation.SettingsApi, nav.SettingsFocus);
             Assert.Equal(PanelActionKind.ApiPairing, close.Kind);
             Assert.Equal("close", close.Value);
         }
 
         private static PanelNavigation OpenApi(PanelViewState state)
         {
-            var nav = OpenHelp(state);
-            for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Right, state);
+            var nav = OpenSettings(state);
+            nav.Handle(PanelKey.Down, state);
             nav.Handle(PanelKey.Accept, state);
             Assert.Equal(PanelPage.Api, nav.Page);
             return nav;
@@ -81,7 +91,7 @@ namespace TizenHueSync.Core.Tests
             Assert.False(nav.ApiForgetConfirm);
             var close = nav.Handle(PanelKey.Back, state);
             Assert.Equal(PanelActionKind.ApiPairing, close.Kind);
-            Assert.Equal(PanelPage.Help, nav.Page);
+            Assert.Equal(PanelPage.Settings, nav.Page);
         }
 
         [Fact]
@@ -117,27 +127,89 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
-        public void TheExistingHelpButtonsKeepTheirPlaces()
+        public void HelpHasTwoButtonsInOneRowAboveTheFooter()
         {
             var state = Ready();
-            var nav = OpenHelp(state);
-            nav.Handle(PanelKey.Right, state); nav.Handle(PanelKey.Right, state);
+            var help = PanelScene.Create(OpenHelp(state), state);
+            Assert.Equal("Help", help.Elements.Single(e => e.Id == "page-title").Text);
+            var buttons = new[] { "technical", "change-bridge" }
+                .Select(id => help.Elements.Single(e => e.Id == id + "-border")).ToArray();
+            int footer = help.Elements.Single(e => e.Id == "footer-line").Y;
+            for (int i = 1; i < buttons.Length; i++)
+            {
+                Assert.Equal(buttons[0].Y, buttons[i].Y);
+                Assert.True(buttons[i].X >= buttons[i - 1].X + buttons[i - 1].Width);
+            }
+            Assert.True(buttons[1].X + buttons[1].Width <= 1208);
+            Assert.True(buttons[0].Y + buttons[0].Height < footer);
+            Assert.True(buttons[0].Y >= help.Elements.Single(e => e.Id == "help-card-3-border").Y + 124);
+            Assert.DoesNotContain(help.Elements, e => e.Id == "settings-border" || e.Id == "response-border"
+                || e.Id == "external-access-border" || e.Id == "wake-border");
+        }
+
+        [Fact]
+        public void SettingsListsResponseExternalAccessAndResumeOnWake()
+        {
+            var state = Ready();
+            state.Response.ReadStatus(ResponseModes.Direct);
+            var nav = OpenSettings(state);
+            var scene = PanelScene.Create(nav, state);
+            Assert.Equal("Settings", scene.Elements.Single(e => e.Id == "page-title").Text);
+            Assert.Equal("Direct", scene.Elements.Single(e => e.Id == "response-value").Text);
+            Assert.Equal("No devices", scene.Elements.Single(e => e.Id == "external-access-value").Text);
+            state.ApiClients = 2;
+            Assert.Equal("2 devices", PanelScene.Create(nav, state).Elements.Single(e => e.Id == "external-access-value").Text);
+            // Top to bottom, each row clear of the next and of the footer.
+            var rows = new[] { "response", "external-access", "wake" }
+                .Select(id => scene.Elements.Single(e => e.Id == id + "-border")).ToArray();
+            for (int i = 1; i < rows.Length; i++) Assert.True(rows[i].Y >= rows[i - 1].Y + rows[i - 1].Height);
+            Assert.True(rows[2].Y + rows[2].Height < scene.Elements.Single(e => e.Id == "footer-line").Y);
+            // OK on the first row opens the response picker; BACK returns here, then to the main menu.
             nav.Handle(PanelKey.Accept, state);
             Assert.Equal(PanelPage.Response, nav.Page);
-            var help = PanelScene.Create(OpenHelp(state), state);
-            var buttons = new[] { "technical", "change-bridge", "response", "external-access" }
-                .Select(id => help.Elements.Single(e => e.Id == id + "-border")).ToArray();
-            for (int i = 1; i < buttons.Length; i++) Assert.True(buttons[i].X >= buttons[i - 1].X + buttons[i - 1].Width);
-            Assert.True(buttons[3].X + buttons[3].Width <= 1208);
+            nav.Handle(PanelKey.Back, state);
+            Assert.Equal(PanelPage.Settings, nav.Page);
+            nav.Handle(PanelKey.Back, state);
+            Assert.Equal(PanelPage.Home, nav.Page);
+            Assert.Equal(PanelNavigation.Settings, nav.HomeFocus);
+        }
+
+        [Fact]
+        public void HomeHasSettingsAndHelpButtonsSideBySideInTheFooter()
+        {
+            var state = Ready();
+            var nav = new PanelNavigation();
+            for (int i = 0; nav.HomeFocus != PanelNavigation.Settings && i < 10; i++) nav.Handle(PanelKey.Down, state);
+            var home = PanelScene.Create(nav, state);
+            var settings = home.Elements.Single(e => e.Id == "settings-border");
+            var help = home.Elements.Single(e => e.Id == "help-border");
+            Assert.Equal("Settings", home.Elements.Single(e => e.Id == "settings-text").Text);
+            Assert.Equal("Help", home.Elements.Single(e => e.Id == "help-text").Text);
+            Assert.Contains(home.Elements, e => e.Id == "settings-halo");
+            // Both icons are bundled images of one size, so neither changes colour on focus.
+            var settingsIcon = home.Elements.Single(e => e.Id == "settings-icon");
+            var helpIcon = home.Elements.Single(e => e.Id == "help-icon");
+            Assert.Equal("design-home-syncoff-10.png", settingsIcon.Asset);
+            Assert.Equal(PanelElementKind.Image, settingsIcon.Kind);
+            Assert.Equal(helpIcon.Width, settingsIcon.Width);
+            Assert.Equal(helpIcon.Height, settingsIcon.Height);
+            Assert.Equal(helpIcon.Y, settingsIcon.Y);
+            Assert.Null(settingsIcon.Tint);
+            Assert.Equal(settings.Y, help.Y);
+            Assert.True(settings.X + settings.Width < help.X);
+            Assert.True(help.X + help.Width <= 1208);
+            // DOWN goes from Settings to Help, and OK there opens Help.
+            nav.Handle(PanelKey.Down, state);
+            Assert.Equal(PanelNavigation.Help, nav.HomeFocus);
+            nav.Handle(PanelKey.Accept, state);
+            Assert.Equal(PanelPage.Help, nav.Page);
         }
 
         [Fact]
         public void TheCodeIsShownOnlyWhileTheServiceHoldsOneOpen()
         {
             var state = Ready();
-            var nav = OpenHelp(state);
-            for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Right, state);
-            nav.Handle(PanelKey.Accept, state);
+            var nav = OpenApi(state);
             var waiting = PanelScene.Create(nav, state);
             Assert.Equal("Getting a code…", waiting.Elements.Single(e => e.Id == "api-code").Text);
 

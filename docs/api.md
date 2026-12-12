@@ -2,16 +2,16 @@
 
 Overscan's TV service answers HTTP requests on port 8765 of the local network.
 Home Assistant or another app can use it to read the sync state and to start or
-stop sync while another input or app is on screen. Whether the service starts
-at boot depends on the TV. Where it does, the API answers before anyone opens
-the menu; where it doesn't, the API answers once Overscan has been opened after
+stop sync while another input or app is on screen. Whether the service starts at
+boot depends on the TV. Where it does, the API answers before anyone opens the
+menu; where it doesn't, the API answers once Overscan has been opened after
 power-on (see [Start at boot](architecture-native-tv.md#start-at-boot)). When
 the service starts, sync left on waits in `standby` until the menu opens or
-`/v1/start` is sent, unless **Help & details → Resume on wake** is on.
+`/v1/start` is sent, unless **Settings → Resume on wake** is on.
 
 The port is open only while it is in use: while at least one device is
-registered, or while **Help & details → External access** is open. On a TV that
-has never registered a device, nothing listens on port 8765 until that page is
+registered, or while **Settings → External access** is open. On a TV that has
+never registered a device, nothing listens on port 8765 until that page is
 opened, and the port closes again when the page closes. Forgetting all devices
 closes it once the page is left.
 
@@ -53,8 +53,8 @@ contains no credentials or addresses.
 
 ## Register a device
 
-1. On the TV, open Overscan → **Help & details → External access**. The page
-   shows a six-character code and the TV's address.
+1. On the TV, open Overscan → **Settings → External access**. The page shows
+   a six-character code and the TV's address.
 2. While the page is open, send the code and a name for the device:
 
    ```sh
@@ -178,7 +178,7 @@ trust.
 
 To check Digest responses, the TV stores each device's name and
 SHA-256(name:Overscan:key), not the key. That hash is enough to sign requests
-for that device. Help & details →
+for that device. Help →
 Technical details → Timings shows a line with the port and how many devices
 are registered.
 
