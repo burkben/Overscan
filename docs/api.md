@@ -53,6 +53,8 @@ contains no credentials or addresses.
 
 ## Register a device
 
+![External access page layout](images/tv-external-access.png)
+
 1. On the TV, open Overscan → **Settings → External access**. The page shows
    a six-character code and the TV's address.
 2. While the page is open, send the code and a name for the device:

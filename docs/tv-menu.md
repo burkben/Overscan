@@ -32,6 +32,10 @@ Help or Settings it returns to the main menu. From the main menu it closes
 Overscan and releases the color hold, retaining whether sync was enabled or
 disabled.
 
+![Settings page layout](images/tv-settings.png)
+
+![Help page layout](images/tv-help.png)
+
 Reopening Overscan pauses color changes while you choose. Start/Resume closes
 only after the service confirms; a failed confirmation leaves the menu open
 with a diagnostic. Stop may leave lamps on if that was their state before sync.
