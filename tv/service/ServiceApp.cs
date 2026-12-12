@@ -16,6 +16,7 @@ namespace HueSyncProbe
         private readonly CancellationTokenSource _stop = new CancellationTokenSource();
         private volatile NativeRuntime _runtime;
         private PairingController _pairing;
+        private ScreenWatch _screen;
         private readonly object _runtimeGate = new object();
         private NativeSyncService Sync { get { return _runtime?.Sync; } }
         private string _startupError = "";
@@ -57,6 +58,9 @@ namespace HueSyncProbe
             string stage = "creating settings store";
             try
             {
+                stage = "watching the screen state";
+                // Before the runtime exists: StartRuntime reads the first state.
+                _screen = new ScreenWatch(on => Sync?.ScreenChanged(on), Log);
                 stage = "starting on-TV setup";
                 // Sync left on in an earlier boot is held off, so a TV doesn't light
                 // the room on its own at power-on; the first launch request decides
@@ -184,6 +188,11 @@ namespace HueSyncProbe
                         if (_pairing.AllowsControls(context))
                         {
                             var sync = Sync;
+                            // A menu request with the screen on ends a standby left
+                            // from the last time the TV was off. Read the state now:
+                            // the menu can open before the next periodic check.
+                            _screen?.Check();
+                            sync?.MenuOpened();
                             if (request.ExtraData.TryGet("hold_seconds", out string hold)
                                 && double.TryParse(hold, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds))
                                 sync?.Hold(seconds);
@@ -194,7 +203,27 @@ namespace HueSyncProbe
                             }
                             if (request.ExtraData.TryGet("colour_mode", out string mode)) sync?.SetColourMode(mode);
                             if (request.ExtraData.TryGet("response_mode", out string response)) sync?.SetResponseMode(response);
+                            if (request.ExtraData.TryGet("alternative_video_capture", out string video) && sync != null)
+                            {
+                                if (video != "true" && video != "false") throw new ArgumentException();
+                                // The switch is offered only where standard screen capture did
+                                // not load. Elsewhere it changes nothing, and a real capture
+                                // report must not be cleared by it.
+                                if (Sampler.ScreenCaptureMissing && sync.AlternativeVideoCapture != (video == "true"))
+                                {
+                                    // Turning it on by hand allows a reader that once ended
+                                    // the service one more guarded attempt.
+                                    if (video == "true") Sampler.RearmVideoReader();
+                                    sync.SetAlternativeVideoCapture(video == "true");
+                                    _runtime?.CaptureHealth.Reset();
+                                }
+                            }
                             if (request.ExtraData.TryGet("brightness", out string brightness)) sync?.SetBrightness(brightness);
+                            if (request.ExtraData.TryGet("resume_on_wake", out string wake))
+                            {
+                                if (wake != "true" && wake != "false") throw new ArgumentException();
+                                sync?.SetResumeOnWake(wake == "true");
+                            }
                             // Sent only while the menu's brightness picker is open. A request
                             // without it, including the close request, ends the preview.
                             request.ExtraData.TryGet("brightness_preview", out string preview);
@@ -225,19 +254,29 @@ namespace HueSyncProbe
             var runtime = _runtime;
             var sync = runtime?.Sync;
             string effectiveError = error != "" ? error : _startupError != "" ? _startupError : sync?.Error;
-            string sampler = Sampler.SamplerReport, edge = Sampler.CaptureEdgeReport;
+            string sampler = Sampler.SamplerReport, edge = Sampler.CaptureEdgeReport, still = Sampler.StillPictureReport;
             sampler = _guardReset + (sampler.Length == 0 ? "" : "\n" + sampler);
             if (_api != null)
                 sampler = _api.Report + (_launches == null ? "" : "\nLaunch: " + _launches.Summary)
                     + (sampler.Length == 0 ? "" : "\n" + sampler);
+            // Without this key the menu does not show the switch.
+            bool captureChoice = sync != null && Sampler.ScreenCaptureMissing;
+            if (captureChoice) reply.ExtraData.Add("alternative_video_capture", sync.AlternativeVideoCapture ? "true" : "false");
+            string videoGuard = Sampler.VideoGuardReport;
+            string source = Sampler.SourceReport(sync?.Control.Enabled == true, sync?.Receiving == true,
+                sync != null && sync.Control.HoldUntil > MonotonicClock.Instance.Now);
             PanelProtocol.WriteStatus((key, value) => reply.ExtraData.Add(key, value),
                 sync != null && sync.Control.Enabled, sync != null && sync.Receiving,
                 error != "" || _startupError != "" ? "error" : sync?.State ?? "setup", sync?.AreaName,
                 _lastStats, sync?.SettingsWarning, effectiveError,
-                _loadTiming + (runtime == null ? "" : "; " + runtime.CaptureTiming)
+                source + (captureChoice ? "\nAlternative video capture: " + (sync.AlternativeVideoCapture ? "on" : "off") : "")
+                    + (captureChoice && videoGuard.Length > 0 ? "\n" + videoGuard : "")
+                    + "\n" + _loadTiming + (runtime == null ? "" : "; " + runtime.CaptureTiming)
                     + (string.IsNullOrEmpty(sync?.StartupReport) ? "" : "\n" + sync.StartupReport)
                     + (edge.Length == 0 ? "" : "\n" + edge)
                     + (sampler.Length == 0 ? "" : "\n" + sampler)
+                    + (still.Length == 0 ? "" : "\n" + still)
+                    + (_screen == null ? "" : "\n" + _screen.Report)
                     + "\n" + _updates.Report(PanelProtocol.Version), sync?.ShutdownReport,
                 sync?.Control.ColourMode, sync?.AreaId, sync?.AreasJson, sync?.AreasError,
                 Volatile.Read(ref _areaRefresh) != 0, sync?.Control.ResponseMode
@@ -245,7 +284,8 @@ namespace HueSyncProbe
                 , capture: runtime?.CaptureReport
 #endif
                 , lightColours: sync?.LightColours, captureProblem: runtime?.CaptureHealth.Status,
-                brightness: sync?.Control.Brightness, updateVersion: _updates.NewerThan(PanelProtocol.Version));
+                brightness: sync?.Control.Brightness, updateVersion: _updates.NewerThan(PanelProtocol.Version),
+                resumeOnWake: sync == null ? null : sync.ResumeOnWake ? "true" : "false");
             if (setup != null)
                 PanelProtocol.WriteSetup((key, value) => reply.ExtraData.Add(key, value), setup);
             if (_apiAccess != null)
@@ -267,6 +307,8 @@ namespace HueSyncProbe
                     save(config);
                     if (config.Output.Enabled) LaunchRecord.SyncActiveIn(_boot);
                 }, Log);
+                // A runtime created while the screen is off starts released.
+                if (_screen != null && _screen.Off) _runtime.Sync.ScreenChanged(false);
             }
         }
 
@@ -294,7 +336,7 @@ namespace HueSyncProbe
 
         protected override void OnTerminate()
         {
-            _stop.Cancel(); _pairing?.Cancel();
+            _stop.Cancel(); _pairing?.Cancel(); _screen?.Dispose();
             _api?.Dispose();
             lock (_runtimeGate) _runtime?.Stop(false);
             base.OnTerminate();

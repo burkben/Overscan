@@ -22,6 +22,12 @@ project's experiments grew. Overscan developed a working capture path for the
 2019 Frame and moved Hue streaming onto the TV. The original MIT copyright
 notice is preserved in [LICENSE.upstream](LICENSE.upstream) and in the installer.
 
+[TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight), by **Ritwick
+Verma (@RitwickVerma)**, documented the video capture interface that the opt-in
+alternative video capture is adapted from. Its MIT copyright notice is preserved
+in [tv/ui/res/licenses/TizenAmbilight.txt](tv/ui/res/licenses/TizenAmbilight.txt)
+and in the installer.
+
 ## Libraries, platform and tools
 
 - [Samsung/TizenFX](https://github.com/Samsung/TizenFX) and

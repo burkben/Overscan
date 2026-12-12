@@ -101,6 +101,7 @@ def main():
             "res/licenses/Overscan.txt": ROOT / "LICENSE",
             "res/licenses/tizen-os-ambilight.txt": ROOT / "LICENSE.upstream",
             "res/licenses/Json.NET.txt": ROOT / "tv/ui/res/licenses/Json.NET.txt",
+            "res/licenses/TizenAmbilight.txt": ROOT / "tv/ui/res/licenses/TizenAmbilight.txt",
             "res/licenses/BouncyCastle.txt": ROOT / "tv/ui/res/licenses/BouncyCastle.txt",
         }
         for family in ("Sora", "InstrumentSans", "JetBrainsMono"):

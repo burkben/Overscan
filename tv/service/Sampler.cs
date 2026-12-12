@@ -49,6 +49,10 @@ namespace HueSyncProbe
         static double[] _previousTargets;
         static DateTime _lastSmoothAt;
         static DateTime _fastSmoothUntil;
+        // Holds brief wrong readings of a still picture back from both sources.
+        static readonly StillPictureGuard _stillPicture = new StillPictureGuard();
+        static ColourPalette[] _stillPalettes;
+        static Func<double> _frameClock = () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
         public static void Stop() => _running = false;
 
@@ -99,6 +103,32 @@ namespace HueSyncProbe
             }
         }
 
+        /// <summary>
+        /// One line for Technical details → Timings once a flash away from a
+        /// still picture has been kept from the lights. Empty until then.
+        /// </summary>
+        internal static string StillPictureReport
+        {
+            get
+            {
+                long flashes = _stillPicture.Flashes;
+                return flashes == 0 ? "" : "Still picture: " + flashes + (flashes == 1 ? " brief flash" : " brief flashes")
+                    + " kept from the lights (" + _stillPicture.HeldFrames + " frames held)";
+            }
+        }
+
+        /// <summary>
+        /// Runs the still-picture guard on one frame's zone colours before
+        /// they are smoothed. A held frame also gets the still picture's
+        /// palettes, so Dominant color does not show the flash either.
+        /// </summary>
+        static void GuardStillPicture(double[] targets, ColourPalette[] palettes)
+        {
+            if (!_stillPicture.Filter(targets, _frameClock())) { _stillPalettes = palettes; return; }
+            if (palettes != null && _stillPalettes != null && _stillPalettes.Length == palettes.Length)
+                Array.Copy(_stillPalettes, palettes, palettes.Length);
+        }
+
         /// <param name="publish">Takes the frame and whether lights may draw on its
         /// bottom edge. The colour sampler does not measure an unused bottom;
         /// screen capture always measures it and only marks it unused.</param>
@@ -106,9 +136,13 @@ namespace HueSyncProbe
         /// edge of an hCount x vCount capture. Null means always.</param>
         public static void Run(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool, bool> publish, Action<string, string> log,
                                CancellationToken token, Func<bool> shouldCapture, Func<bool> gatherPalette,
-                               CaptureHealth status = null, Func<int, int, bool> needsBottom = null)
+                               CaptureHealth status = null, Func<int, int, bool> needsBottom = null, Func<bool> panelPaused = null,
+                               Func<bool> alternativeEnabled = null)
         {
             _running = true;
+            LastSource = null;
+            _samplerOnly = false;
+            _usingAlternative = false;
             _needsBottom = needsBottom ?? ((hCount, vCount) => true);
             _captureBottom = true; _capturePublished = false;
 
@@ -119,20 +153,17 @@ namespace HueSyncProbe
                 lib = dlopen(p, RTLD_NOW);
                 if (lib != IntPtr.Zero) { usedPath = p; break; }
             }
-            if (lib == IntPtr.Zero)
-            {
-                log("Sampler", "FAIL: libsec-video-capture not loadable");
-                RunSamplerOnly(publish, log, token, shouldCapture, status);
-                return;
-            }
-
-            IntPtr fn = dlsym(lib, "secvideo_api_capture_screen");
+            IntPtr fn = lib == IntPtr.Zero ? IntPtr.Zero : dlsym(lib, "secvideo_api_capture_screen");
+            ScreenCaptureMissing = fn == IntPtr.Zero;
             if (fn == IntPtr.Zero)
             {
-                log("Sampler", "FAIL: secvideo_api_capture_screen not exported");
-                RunSamplerOnly(publish, log, token, shouldCapture, status);
+                log("Sampler", lib == IntPtr.Zero ? "FAIL: libsec-video-capture not loadable"
+                    : "FAIL: secvideo_api_capture_screen not exported");
+                RunWithoutScreenCapture(publish, log, token, shouldCapture, panelPaused, gatherPalette,
+                    status, alternativeEnabled ?? (() => false));
                 return;
             }
+            string screenSource = "standard screen capture (" + System.IO.Path.GetFileName(usedPath) + ")";
             var capture = (CaptureScreenFunc)Marshal.GetDelegateForFunctionPointer(fn, typeof(CaptureScreenFunc));
 
             // The resolution sweep showed capture cost is fixed, not per-pixel, so the
@@ -201,6 +232,7 @@ namespace HueSyncProbe
                 {
                     if (!shouldCapture())
                     {
+                        LastSource = null;
                         status?.Paused();
 #if CAPTURE_MEASUREMENT
                         // Paused time ends the active window instead of diluting it.
@@ -270,6 +302,7 @@ namespace HueSyncProbe
                                 captureStarted / (double)Stopwatch.Frequency,
                                 captureReturned / (double)Stopwatch.Frequency, CaptureUsesBottom(hc, vc, log));
                             publishTicks += stageClock.ElapsedTicks;
+                            if (published) LastSource = screenSource;
                             return published;
                         });
                     if (!accepted)
@@ -424,6 +457,11 @@ namespace HueSyncProbe
         static byte[] BuildFrame(byte[] y, byte[] uv, int w, int h,
                                 int contentTop, int contentBottom,
                                 int hc, int vc, byte[] packet, ColourPalette[] palettes = null)
+            => BuildFrameWithMatrix(y, uv, w, h, contentTop, contentBottom, hc, vc, packet, palettes, false);
+
+        static byte[] BuildFrameWithMatrix(byte[] y, byte[] uv, int w, int h,
+                                int contentTop, int contentBottom,
+                                int hc, int vc, byte[] packet, ColourPalette[] palettes, bool bt709)
         {
             int ch = contentBottom - contentTop;
             int depthY = Math.Max(2, ch * Config.EdgeDepthPercent / 100);
@@ -434,20 +472,20 @@ namespace HueSyncProbe
             // Top, left to right
             for (int i = 0; i < hc; i++)
                 zone = SampleZone(y, uv, w, i * w / hc, (i + 1) * w / hc,
-                                  contentTop, contentTop + depthY, targets, zone, palettes);
+                                  contentTop, contentTop + depthY, targets, zone, palettes, bt709);
 
             // Right, top to bottom
             for (int i = 0; i < vc; i++)
                 zone = SampleZone(y, uv, w, w - depthX, w,
                                   contentTop + i * ch / vc, contentTop + (i + 1) * ch / vc,
-                                  targets, zone, palettes);
+                                  targets, zone, palettes, bt709);
 
             // Bottom, right to left
             for (int i = 0; i < hc; i++)
             {
                 int sourceZone = hc - 1 - i;
                 zone = SampleZone(y, uv, w, sourceZone * w / hc, (sourceZone + 1) * w / hc,
-                                  contentBottom - depthY, contentBottom, targets, zone, palettes);
+                                  contentBottom - depthY, contentBottom, targets, zone, palettes, bt709);
             }
 
             // Left, bottom to top
@@ -456,9 +494,10 @@ namespace HueSyncProbe
                 int sourceZone = vc - 1 - i;
                 zone = SampleZone(y, uv, w, 0, depthX,
                                   contentTop + sourceZone * ch / vc,
-                                  contentTop + (sourceZone + 1) * ch / vc, targets, zone, palettes);
+                                  contentTop + (sourceZone + 1) * ch / vc, targets, zone, palettes, bt709);
             }
 
+            GuardStillPicture(targets, palettes);
             ApplyTemporalSmoothing(targets, packet);
             // Carry both responses from the same capture. Switching in the sender
             // cannot accidentally consume a frame processed in the old mode.
@@ -474,7 +513,7 @@ namespace HueSyncProbe
         /// and dark scenes. The final linear-light mean is clipped to Hue Gamut C.
         static int SampleZone(byte[] y, byte[] uv, int w,
                               int x0, int x1, int y0, int y1,
-                              double[] targets, int zone, ColourPalette[] palettes)
+                              double[] targets, int zone, ColourPalette[] palettes, bool bt709)
         {
             double sumR = 0, sumG = 0, sumB = 0, sumWeight = 0;
             var palette = palettes == null ? null : new ColourPalette.Builder();
@@ -495,9 +534,9 @@ namespace HueSyncProbe
                     int c = y[rowBase + col] - 16;
                     int d = u - 128;
                     int e = v - 128;
-                    int r8 = Clamp((298 * c + 409 * e + 128) >> 8, 0, 255);
-                    int g8 = Clamp((298 * c - 100 * d - 208 * e + 128) >> 8, 0, 255);
-                    int b8 = Clamp((298 * c + 516 * d + 128) >> 8, 0, 255);
+                    int r8 = Clamp((298 * c + (bt709 ? 459 : 409) * e + 128) >> 8, 0, 255);
+                    int g8 = Clamp((298 * c - (bt709 ? 55 : 100) * d - (bt709 ? 136 : 208) * e + 128) >> 8, 0, 255);
+                    int b8 = Clamp((298 * c + (bt709 ? 541 : 516) * d + 128) >> 8, 0, 255);
 
                     double sr = r8 / 255.0;
                     double sg = g8 / 255.0;
@@ -537,6 +576,8 @@ namespace HueSyncProbe
             _previousTargets = new double[zoneCount * 3];
             _lastSmoothAt = DateTime.MinValue;
             _fastSmoothUntil = DateTime.MinValue;
+            _stillPicture.Restart();
+            _stillPalettes = null;
         }
 
         /// Smooth in linear light so interpolation does not reintroduce the gamma bug.

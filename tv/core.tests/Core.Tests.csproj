@@ -37,6 +37,9 @@
     <!-- Capture P/Invoke is not invoked by these tests. Its pure frame analysis
          is compiled here to check the exact sampler shipped to the TV. -->
     <Compile Include="..\service\Sampler.cs" Link="Sampler.cs" />
+    <Compile Include="..\service\S95fFrame.cs" Link="S95fFrame.cs" />
+    <Compile Include="..\service\Sampler.Playback.cs" Link="Sampler.Playback.cs" />
+    <Compile Include="..\service\PlaybackSources.cs" Link="PlaybackSources.cs" />
     <!-- The copy-protected fallback is driven here through a stand-in for
          the TV's color sampler; see ProtectedFallbackTests. -->
     <Compile Include="..\service\Sampler.Protected.cs" Link="Sampler.Protected.cs" />

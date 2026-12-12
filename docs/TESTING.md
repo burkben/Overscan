@@ -1,3 +1,23 @@
+# 1.2.7 qualification status
+
+1.2.7 changes four things in 1.2.6. **Help & details → Alternative video capture** is a new opt-in switch, offered only on a TV where the usual screen capture library did not load ([pull request 11](https://github.com/burkben/Overscan/pull/11)). A brief flash away from a still picture no longer reaches the lights, after a report of one light flashing in Art Mode ([issue 16](https://github.com/burkben/Overscan/issues/16)). Bright, Brighter and Brightest no longer lift the color of a nearly black region. And the color sampler reads each point at four spots and takes the median, so one small bright detail no longer colors a lamp; both of those follow the yellow lamp in [issue 6](https://github.com/burkben/Overscan/issues/6). **1.2.7 has not yet been installed on the maintainer's TVs.**
+
+Alternative video capture: the contributor tested an earlier build of the change on a 2025 77-inch S95F (QE77S95FATXTK, Tizen 9, firmware 1310.2) with a Partner certificate; the [changelog](../CHANGELOG.md) has the measurements. Not yet tested: the switch and Timings wording as merged, stopping or updating during a read, HDR, a Public certificate, and any other TV.
+
+Still picture, dark floor and sampler spots: host tests only. The Art Mode report has no diagnostics, so which reading went wrong on that TV is not known and whether the guard steadies it is not confirmed. The dark-floor levels have not been tuned against lamps. How the four-spot sampler looks on moving video on a TV has not been checked, and whether either change settles the yellow lamp is not known.
+
+Still to check on a TV: the Art Mode item in the checklist below; on a TV that uses the color sampler, that the lights look steady on normal video and that Timings shows `4 spots each`; the brighter levels on a dark scene; an in-place update from 1.2.6; and everything still listed for 1.2.6 below.
+
+# 1.2.6 qualification status
+
+1.2.6 changes two things in 1.2.5. Overscan now releases the lights when the TV's screen turns off, with a **Resume on wake** switch under Help & details that decides whether sync starts again by itself when the screen comes back ([issue 17](https://github.com/burkben/Overscan/issues/17), [issue 6](https://github.com/burkben/Overscan/issues/6)). And with Game Mode on, the color sampler waits at least 35 ms per read ([pull request 10](https://github.com/burkben/Overscan/pull/10)). **1.2.6 has not yet been installed on the maintainer's TVs.**
+
+Screen off: host tests cover what the service does with a screen report: release on off, no change to the saved on/off choice, resume or wait on wake, and no resume from a menu request while the screen is off. Reading the screen state itself uses Tizen's display API and cannot run on a laptop. Not yet checked on any TV: whether each model reports the screen turning off, how quickly, whether the service is still running to receive it, and what a Frame reports in Art Mode. A TV that does not report its screen state behaves as 1.2.5 did, and Technical details → Timings says so on a `TV screen:` line. The app asks for one more public privilege, `display`; installing with it has not been tried on a TV.
+
+Game Mode: the contributor tested the 35 ms wait on a 2023 S90C (TQ55S90CATXXC, Tizen 9, firmware 2220) with a PS5; the [changelog](../CHANGELOG.md) has the measurements. Other TVs have not been checked.
+
+Still to check on a TV: the four screen-off items in the checklist below, on a TV that keeps the service running in standby and on one that ends it; an in-place update from 1.2.5; and everything still listed for 1.2.5 below.
+
 # 1.2.5 qualification status
 
 1.2.5 changes three things in 1.2.4. It adds a Brightness setting with five levels on the main menu, screen capture now leaves the bottom edge out of the mapping when the room has no light along it, as the color sampler already did, and the menu says when a newer release is available. On November 21 the maintainer installed a 1.2.5 candidate on both Frames, the 2019 LS03R (Tizen 5.0) and the 2022 LS03B (Tizen 6.5): the brightness levels worked, and the bottom-edge change appeared to. Choosing a level in the menu changed nothing until the menu closed, because the menu holds the lights, so the picker now shows the highlighted level on the held lights. Later that day, with 1.2.5 on the 2019 Frame, the preview worked, and Technical details → Timings showed the update check reaching GitHub. Neither has been tried on the 2022 Frame. **The full device checklist has not been run.**
@@ -128,6 +148,23 @@ before starting; the TVs must take turns.
       Current keeps it.
 - [ ] With the same scene and settings, note visible stepping, delay and
       dark-scene flicker for each response mode.
+- [ ] On a Frame, leave sync on in Art Mode for a minute. Note whether any
+      light flashes, and what Technical details → Timings shows on a
+      `Still picture:` line afterwards (no line means nothing was held back).
+      Pause a video for a few seconds and resume: note whether the lights
+      pick the picture back up without a visible wait.
+- [ ] With sync on, turn the TV off with the remote. Note how long the lights
+      take to return to their previous settings, and that the Hue app can then
+      control them. Turn the TV on: with Resume on wake off, the lights stay
+      released until Overscan is opened, and Start/Resume brings sync back.
+- [ ] Set **Help & details → Resume on wake** to On and repeat. Sync starts
+      again by itself after the screen comes back; note how long it takes, or
+      that Overscan had to be opened (the TV ended the service in standby).
+- [ ] Turn the TV off with the Overscan menu open. The lights are released and
+      stay released while the screen is off.
+- [ ] Technical details → Timings shows a `TV screen:` line. Record it with
+      the screen on and after a standby, and on a Frame what happens to the
+      lights and that line in Art Mode.
 - [ ] Stop restores both previously-off and previously-on lights appropriately.
 - [ ] Reset during playback finishes cleanup and returns to setup.
 - [ ] Pair again to the same bridge and, when available, another bridge.

@@ -4,6 +4,10 @@ The 1.2.0 menu uses warm focus lighting, room maps when channel positions are av
 
 Home focus follows **Start → Stop (when shown) → Retry (when shown) → Room → Color → Brightness → Help**. BACK while sync is enabled says **TV · keeps syncing**. Browsing a picker does not save until OK.
 
+**Help & details → Alternative video capture** appears only on a TV where Overscan's usual screen capture library, or its capture entry point, did not load. It is off by default. Turn it on to try video frames instead. It has been tested on one TV, a 2025 S95F. There, menus and refused video use the color sampler. After a refusal or an unsupported format, Overscan checks for video again after two seconds. If the first video read after a service start ends the service, later starts leave the video reader alone and Timings says so; turning the switch off and on allows one more try.
+
+**Technical details → Timings** shows which source and library supplied the latest usable picture and, where the switch is offered, its saved setting. When the alternative reader pauses in the menu or samples have stopped, the report labels the last source.
+
 Under **Help & details → Response experiment**, choose Current, Direct, Output-clocked or **Fast (experimental)**. Output-clocked remains the default for TVs without a saved choice. Fast follows small changes sooner and may show more dark-scene noise; it does not increase source capture FPS. Three cards are visible; moving right reveals the fourth. Existing saved choices survive updates.
 
 
@@ -18,7 +22,7 @@ choice does not change it until you confirm.
 | Room | Choose and confirm an Entertainment area from the paired bridge. |
 | Color | Choose and confirm Average or experimental Dominant. |
 | Brightness | Choose and confirm how bright the lights follow the picture: Dim, Standard, Bright, Brighter or Brightest. |
-| Help & details | Setup help, installed version and any newer release, Response experiment, Change bridge, Technical details and Home automation. |
+| Help & details | Setup help, installed version and any newer release, Response experiment, Change bridge, Technical details, Home automation and the Resume on wake switch. |
 | Retry connection | Retry the TV service connection when it cannot be reached. |
 
 **BACK** cancels an unconfirmed picker. From Technical details it returns to Help;
@@ -37,7 +41,8 @@ returns to the main menu, and BACK cancels. Standard is the default and sends
 the colors Overscan measures, as earlier versions did. Dim sends half the
 light. Bright, Brighter and Brightest lift darker scenes by up to 4, 10 and 25
 times and ease off as the picture gets brighter, so bright scenes barely
-change and colors keep their hue. The bars on each card compare the picture
+change and colors keep their hue. A nearly black part of the picture is lifted
+as grey, so a small colored detail in it does not color the light. The bars on each card compare the picture
 with the light for a dark, a medium and a bright scene. The strongest levels
 can make flicker in dark scenes more visible. While sync is on, your lights
 show the highlighted level on the scene the menu is holding, so you can compare
@@ -50,13 +55,24 @@ UP/DOWN highlights a mode, OK saves it and returns to the main menu, and BACK
 cancels. The main menu shows the active mode. Changing it does not restart the
 bridge session.
 
+When the TV's screen turns off, Overscan releases the lights and restores
+their previous settings, as Stop does, so they can be used from the Hue app
+while the TV is off. Whether sync is on is not changed. **Help & details →
+Resume on wake** decides what happens when the TV turns back on. Off (the
+default), sync starts again the next time you open Overscan. On, it starts
+again by itself when the screen comes back. OK on the switch flips it; it is
+saved at once. Resume on wake needs the TV to keep Overscan's service running
+in standby, which depends on the TV; where it does not, open Overscan once
+after turning the TV on. A TV that does not report its screen state keeps
+syncing while it is off, as earlier versions did.
+
 When a newer release is ready, **Update available** appears beside Help &
 details, and Help & details names the version. To update, reinstall Overscan
 for Hue with Apps2Samsung; your pairing and settings are kept. Overscan cannot
 install updates itself. While the menu is open it reads the release list on
 GitHub at most once a day, and Technical details → Timings shows what it found.
 
-Room, color, brightness and response preferences are saved separately on each TV. Changing rooms
+Room, color, brightness, response and resume-on-wake preferences are saved separately on each TV. Changing rooms
 stops and restores the old room before starting the new one. TVs sharing a
 bridge must take turns syncing.
 
@@ -81,5 +97,11 @@ reports for it, how many points it reads and whether the bottom edge is read. Wh
 the sampler reports Game Mode (low input lag), Timings says so and how long
 it waits before each read: at least 35 ms, meant to stop the flicker Game Mode
 caused at the shorter wait.
+Once a brief flash away from a still picture has been held back from the
+lights, Timings shows a `Still picture:` line with how many.
+
+Timings also has a `TV screen:` line: the state the TV reports, how often the
+screen has turned off since the service started, or that this TV does not
+report it.
 Remove private details before including a report in an issue. See the
 [device checklist](TESTING.md) for checks beyond basic remote navigation.

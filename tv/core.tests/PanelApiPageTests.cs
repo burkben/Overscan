@@ -24,7 +24,7 @@ namespace TizenHueSync.Core.Tests
         {
             var state = Ready();
             var nav = OpenHelp(state);
-            for (int i = 0; i < 5; i++) nav.Handle(PanelKey.Right, state);
+            for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Right, state);
             Assert.Equal(3, nav.HelpFocus);
             var open = nav.Handle(PanelKey.Accept, state);
             Assert.Equal(PanelPage.Api, nav.Page);

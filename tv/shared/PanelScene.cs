@@ -442,10 +442,26 @@ namespace TizenHueSync.Panel
                 T("help-title-" + (i + 1), titles[i], x + 90, y + 12, 438, 38, 21, font: PanelFont.Display, weight: 600);
                 T("help-body-" + (i + 1), bodies[i], x + 90, y + 50, 438, 66, 17, Muted, single: false);
             }
-            Button("technical", "Technical details", 72, 497, 266, 62, nav.HelpFocus == 0);
-            Button("change-bridge", "Change bridge", 362, 497, 266, 62, nav.HelpFocus == 1);
-            Button("response", "Response experiment", 652, 497, 266, 62, nav.HelpFocus == 2);
-            Button("home-automation", "Home automation", 942, 497, 266, 62, nav.HelpFocus == 3);
+            // Two rows of 54 share the space one row of 62 had above the footer.
+            Button("technical", "Technical details", 72, 487, 266, 54, nav.HelpFocus == 0);
+            Button("change-bridge", "Change bridge", 362, 487, 266, 54, nav.HelpFocus == 1);
+            Button("response", "Response experiment", 652, 487, 266, 54, nav.HelpFocus == 2);
+            Button("home-automation", "Home automation", 942, 487, 266, 54, nav.HelpFocus == 3);
+            Button("wake", "Resume on wake: " + (state.Wake.Selected ? "On" : "Off") + (state.Wake.Pending ? " — saving" : ""),
+                72, 553, 362, 54, nav.HelpFocus == 4, enabled: state.CanConfigure);
+            // Offered only where standard screen capture did not load; elsewhere it would do
+            // nothing. It takes the middle of the second row, and the hint keeps the right.
+            bool capture = state.CaptureChoiceAvailable;
+            if (capture)
+                Button("alternative-capture", "Alternative video capture: " + (state.AlternativeCapture ? "On" : "Off"),
+                    459, 553, 362, 54, nav.HelpFocus == 5, enabled: state.CanConfigure);
+            T("wake-hint", capture
+                ? "Lights are released when the TV turns off. " + (state.Wake.Selected
+                    ? "Sync starts again when it turns back on." : "Sync starts again when you open Overscan.")
+                : state.Wake.Selected
+                ? "Lights are released when the TV turns off. Sync starts again when it turns back on."
+                : "Lights are released when the TV turns off. Sync starts again when you open Overscan.",
+                capture ? 846 : 459, 553, capture ? 362 : 749, 54, capture ? 14 : 17, Muted, single: false);
             FooterHints("all", "Choose", "Main menu");
         }
         private void Api(PanelNavigation nav, PanelViewState state)

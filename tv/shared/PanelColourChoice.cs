@@ -58,4 +58,20 @@ namespace TizenHueSync.Panel
         public void ReadStatus(string level) { if (BrightnessLevels.IsValid(level)) _reported = level; }
         public void WriteRequest(Action<string, string> add) { if (_wanted != null) add("brightness", _wanted); }
     }
+
+    /// <summary>
+    /// The same contract for resume on wake: whether sync starts again by
+    /// itself when the TV's screen comes back. The lights are released when
+    /// the screen turns off either way.
+    /// </summary>
+    internal sealed class PanelWakeChoice
+    {
+        private bool _reported;
+        private bool? _wanted;
+        public bool Selected { get { return _wanted ?? _reported; } }
+        public bool Pending { get { return _wanted.HasValue && _wanted.Value != _reported; } }
+        public void Select(bool resume) { _wanted = resume; }
+        public void ReadStatus(string resume) { if (resume == "true" || resume == "false") _reported = resume == "true"; }
+        public void WriteRequest(Action<string, string> add) { if (_wanted.HasValue) add("resume_on_wake", _wanted.Value ? "true" : "false"); }
+    }
 }

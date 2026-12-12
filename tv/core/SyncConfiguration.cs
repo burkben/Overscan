@@ -122,7 +122,14 @@ namespace TizenHueSync.Core
             get { return _brightness; }
             set { _brightness = BrightnessLevels.IsValid(value) ? value : BrightnessLevels.Default; }
         }
+        [JsonProperty("alternative_video_capture")] public bool AlternativeVideoCapture { get; set; }
         [JsonProperty("area_selected_on_tv")] public bool AreaSelectedOnTv { get; set; }
+        /// <summary>
+        /// The lights are always released when the TV's screen turns off. With
+        /// this on, sync starts again by itself when the screen comes back;
+        /// off, it waits until the Overscan menu is opened.
+        /// </summary>
+        [JsonProperty("resume_on_wake")] public bool ResumeOnWake { get; set; }
     }
 
     public sealed class BridgeSettings

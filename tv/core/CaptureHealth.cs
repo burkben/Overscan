@@ -29,6 +29,9 @@ namespace TizenHueSync.Core
         /// <summary>The capture entry point could not be loaded at all.</summary>
         public void MarkUnavailable() { lock (_gate) { _unavailable = true; _failingSince = null; _status = ""; } }
 
+        // A newly selected provider can be available even if the old one wasn't.
+        public void Reset() { lock (_gate) { _unavailable = false; _failingSince = null; _reason = _status = ""; } }
+
         /// <summary>One capture call. Accepted but unpublished means every zone was unwritten.</summary>
         public void Attempt(bool accepted, bool published, double now)
         {
