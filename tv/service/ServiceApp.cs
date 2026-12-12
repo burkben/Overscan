@@ -119,6 +119,14 @@ namespace HueSyncProbe
             if (enabled && string.IsNullOrEmpty(sync.AreaId)) return "choose a room in Overscan on the TV first";
             if (enabled && runtime.CaptureHealth.Status == CaptureHealth.Unavailable) return "this TV doesn't let Overscan read the screen";
             if (enabled && ScreenState.Current() == ScreenState.Off) return "the TV screen is off";
+            if (enabled)
+            {
+                // A start ends a standby as opening the menu does: one left from
+                // when the TV turned off, or from the service start without
+                // resume on wake. Read the screen first, as the menu does.
+                _screen?.Check();
+                sync.MenuOpened();
+            }
             sync.SetEnabled(enabled);
             return null;
         }

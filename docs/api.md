@@ -6,8 +6,8 @@ stop sync while another input or app is on screen. Whether the service starts
 at boot depends on the TV. Where it does, the API answers before anyone opens
 the menu; where it doesn't, the API answers once Overscan has been opened after
 power-on (see [Start at boot](architecture-native-tv.md#start-at-boot)). When
-the service starts, sync left on waits in `standby` until the menu opens,
-unless **Help & details → Resume on wake** is on.
+the service starts, sync left on waits in `standby` until the menu opens or
+`/v1/start` is sent, unless **Help & details → Resume on wake** is on.
 
 The port is open only while it is in use: while at least one device is
 registered, or while **Help & details → Home automation** is open. On a TV that
@@ -124,9 +124,10 @@ curl --digest -u 'Home Assistant:<api_key>' -X POST http://<tv-address>:8765/v1/
 | 409 | Not possible now: setup isn't finished, no room is chosen, the TV can't be captured, or (for `/v1/start`) the screen is off |
 
 `/v1/start` is refused while the TV's screen is off, so an automation can't
-light the room for a TV in standby. `/v1/stop` always works. Where the TV
-doesn't report its screen state (`"screen":"unknown"`), `/v1/start` isn't
-refused for it.
+light the room for a TV in standby. With the screen on, it ends a `standby`
+left from when the TV turned off or the service started, as opening the menu
+does. `/v1/stop` always works. Where the TV doesn't report its screen state
+(`"screen":"unknown"`), `/v1/start` isn't refused for it.
 
 The TV offers one challenge: `realm="Overscan"`, `qop="auth"`,
 `algorithm=SHA-256`. Each nonce lasts five minutes and accepts each request

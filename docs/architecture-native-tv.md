@@ -141,9 +141,9 @@ through the same path as Stop, so the area is stopped and the lights restored,
 and capture pauses. The saved power setting is not touched; the session state
 reads `standby`. With **Resume on wake** on (`tv.resume_on_wake`), the standby
 ends when the screen is reported on again. Off, it ends at the first menu
-request that arrives with the screen on. A menu request that arrives while the
-screen is off never ends it, so a menu left open when the TV was switched off
-cannot light the room. An unreported state is ignored. None of this starts the
+request or local API start that arrives with the screen on. A menu request
+that arrives while the screen is off never ends it, so a menu left open when
+the TV was switched off cannot light the room. An unreported state is ignored. None of this starts the
 service: a TV that ends it in standby resumes only once Overscan is opened.
 
 Before smoothing, every frame from either source passes a still-picture guard
