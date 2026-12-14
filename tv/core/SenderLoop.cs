@@ -93,10 +93,12 @@ namespace TizenHueSync.Core
 
         public SenderStats Run(IDtlsSession transport, FrameMailbox frames, Channel[] channels,
                                string areaId, OutputSettings output, StreamControl control,
-                               CancellationToken token, Action<string> log = null, Action firstSent = null, Action<string> lightColours = null)
+                               CancellationToken token, Action<string> log = null, Action firstSent = null,
+                               Action<string> lightColours = null, double[][] wakeColours = null)
         {
             var stats = new SenderStats { StartedAt = _clock.Now };
             var encoder = new HueStreamEncoder(areaId, channels.Select(c => c.ChannelId).ToArray());
+            var wake = wakeColours == null ? null : new WakeTransition(wakeColours);
             ZoneMap map = null;
             DominantColourMap dominant = null;
             string lastMode = null;
@@ -127,7 +129,7 @@ namespace TizenHueSync.Core
                     string responseMode = control.ResponseMode;
                     double tickPeriod = ResponseModes.IsClocked(responseMode) ? .040 : period;
                     double due = lastSend + tickPeriod;
-                    if (!ResponseModes.IsClocked(responseMode) && output.SendOnArrival && (pending == null || pending.Sequence == lastSequence))
+                    if (wake == null && !ResponseModes.IsClocked(responseMode) && output.SendOnArrival && (pending == null || pending.Sequence == lastSequence))
                         _clock.WaitUntil(lastSend + keepalive, token, frames.Changed);
                     _clock.WaitUntil(due, token);
                     if (!control.Enabled) break;
@@ -138,6 +140,7 @@ namespace TizenHueSync.Core
                     bool release = false;
                     if (holding)
                     {
+                        wake?.Pause();
                         // Before the reset below discards it.
                         if (!wasHolding && lastFrame != null)
                         {
@@ -145,6 +148,7 @@ namespace TizenHueSync.Core
                             heldLevel = lastLevel;
                         }
                         response.Reset(); targets = null;
+                        if (lastMessage == null && wake != null) lastMessage = encoder.Encode(wakeColours);
                         if (lastMessage == null)
                         {
                             if (black == null) black = (byte[])encoder.EncodeBlack().Clone();
@@ -156,8 +160,9 @@ namespace TizenHueSync.Core
                         string shown = control.PreviewBrightness ?? control.Brightness;
                         if (held != null && shown != heldLevel)
                         {
-                            lastMessage = encoder.Encode(BrightnessLevels.Render(held,
-                                lastFade * BrightnessLevels.Scale(shown), BrightnessLevels.Lift(shown)));
+                            var preview = BrightnessLevels.Render(held,
+                                lastFade * BrightnessLevels.Scale(shown), BrightnessLevels.Lift(shown));
+                            lastMessage = encoder.Encode(wake == null ? preview : wake.Blend(preview, null));
                             heldLevel = shown;
                         }
                         stats.Idle++;
@@ -165,8 +170,16 @@ namespace TizenHueSync.Core
                     else if (frame == null)
                     {
                         response.Reset(); targets = null;
-                        if (black == null) black = (byte[])encoder.EncodeBlack().Clone();
-                        lastMessage = black;
+                        if (wake != null)
+                        {
+                            wake.Pause();
+                            if (lastMessage == null) lastMessage = encoder.Encode(wakeColours);
+                        }
+                        else
+                        {
+                            if (black == null) black = (byte[])encoder.EncodeBlack().Clone();
+                            lastMessage = black;
+                        }
                         lastFrame = null;
                         stats.Idle++;
                     }
@@ -219,7 +232,13 @@ namespace TizenHueSync.Core
                             }
                         }
                         // A clocked response follows the unlifted targets; its output takes the lift and gain.
-                        lastMessage = encoder.Encode(clocked ? response.Apply(targets, fresh, now, gain, lift) : targets);
+                        var rendered = clocked ? response.Apply(targets, fresh, now, gain, lift) : targets;
+                        if (wake != null)
+                        {
+                            rendered = wake.Blend(rendered, now);
+                            if (wake.Complete) wake = null;
+                        }
+                        lastMessage = encoder.Encode(rendered);
                         lastFrame = frame; lastFade = fade; lastLevel = brightness;
                         release = output.ReleaseAfterIdleSeconds > 0 && age > output.ReleaseAfterIdleSeconds;
                     }

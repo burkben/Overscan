@@ -26,9 +26,15 @@ and I only tested this with downlights, so I would love feedback and more test r
 
 - Pairs with your Hue Bridge on first launch and remembers the room on each TV.
 - Starts or resumes syncing with one remote action.
-- Restores the lights' previous settings when you stop.
+- Lets Hue apply your Entertainment area's stop setting or restores saved
+  light settings from the TV. Choose [When sync stops](docs/tv-menu.md#when-sync-stops).
 - Releases the lights when the TV's screen turns off, so they can be used from
-  the Hue app while the TV is off.
+  the Hue app while the TV is off. **Settings → Resume on wake** lets a
+  previously active session fade back in when the service and screen return.
+- On The Frame, **Settings → Art Mode** can pause sync during artwork.
+  Overscan keeps syncing artwork by default. Detection varies with firmware.
+- Offers opt-in [Home Assistant control](docs/home-assistant.md) and a
+  [local API](docs/api.md) for sync, brightness, color, response and room.
 - Offers Average color blending and an experimental Dominant color style.
 - Has a Brightness setting, from Dim to Brightest, for how strongly the lights
   follow the picture.
@@ -36,9 +42,30 @@ and I only tested this with downlights, so I would love feedback and more test r
   lights follow the picture. Output-clocked is the default.
 - Lets you change bridges or rerun pairing from Help.
 
+## TV power and Home Assistant
+
+Power and local Art Mode detection work with external access off. A manual Stop
+stays off. Tizen decides whether the service starts after a full restart.
+Some TVs need you to open Overscan again. If the lights stay off, check
+the saved sync state under **Help → Technical details → Power & API**.
+
+For Home Assistant, first [install @NullScope's community integration](docs/home-assistant.md#install-the-home-assistant-integration-first)
+through Marketplace or HACS and restart Home Assistant. Then open
+**Settings → External access** on the TV and choose **Overscan** under
+**Add integration** in Home Assistant. Pair on a trusted network.
+Registration sends a new key over unencrypted HTTP.
+The [setup guide](docs/home-assistant.md) includes optional settings selectors
+and an Art Mode fallback for TVs that hide the Art app.
+
 ## Try it
 
-This is the **1.2.7 prerelease**. Build an installer using the
+**1.2.10 is an unreleased test build.** The original light color returned
+after sync on both the 2019 and 2022 Frames. A 2022 Frame running 1.2.8
+rebooted once while switching to Art Mode. Power-on recovery and Art Mode
+stability still need [device verification](docs/TESTING.md).
+If your TV becomes unstable, stop sync and leave it off.
+
+Build an installer using the
 [build guide](docs/BUILDING.md), then follow the [installation and pairing
 guide](docs/INSTALL.md). Downloadable installers will be listed under
 [Releases](https://github.com/burkben/Overscan/releases) when available.

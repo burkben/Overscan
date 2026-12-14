@@ -11,6 +11,15 @@ namespace TizenHueSync.Core.Tests
 {
     public class BridgeTests
     {
+        // The Python projection defines a default for an absent "on" field.
+        // Production reads require explicit power before taking the room.
+        private static JArray LampResources()
+        {
+            var lights = (JArray)NativeOracle.Data["lights"].DeepClone();
+            lights.Single(l => (string)l["id"] == "minimal")["on"] = new JObject { ["on"] = false };
+            return lights;
+        }
+
         [Theory]
         [InlineData("bridge")]
         [InlineData("changed")]
@@ -80,10 +89,12 @@ namespace TizenHueSync.Core.Tests
         {
             var states = NativeOracle.Data["lights"].Select(l => BridgeClient.LightState((JObject)l)).ToArray();
             NativeOracle.EqualJson(NativeOracle.Data["states"], new JArray(states));
-            var handler = new ScriptedHttp();
-            using (var client = new BridgeClient(NativeOracle.Config().Bridge, handler))
-                client.RestoreLightStates(states, CancellationToken.None);
-            NativeOracle.EqualJson(NativeOracle.Data["restore"], new JArray(handler.Requests));
+            var handler = new ScriptedHttp { Respond = request => ScriptedHttp.Json(
+                new JObject { ["data"] = request.Method.Method == "GET" ? LampResources() : new JArray() }.ToString()) };
+            using (var client = new BridgeClient(NativeOracle.Config().Bridge, handler, clock: new VirtualClock()))
+                Assert.Equal(states.Length, client.RestoreLightStates(states, CancellationToken.None).Confirmed);
+            NativeOracle.EqualJson(NativeOracle.Data["restore"], new JArray(handler.Requests.Where(r => (string)r["method"] == "PUT")));
+            Assert.Single(handler.Requests.Where(r => (string)r["method"] == "GET"));
             Assert.All(handler.Authenticated, Assert.True);
         }
 
@@ -94,15 +105,15 @@ namespace TizenHueSync.Core.Tests
             handler.Respond = request => request.RequestUri.AbsolutePath.EndsWith("/off")
                 ? ScriptedHttp.Json("{}", HttpStatusCode.NotFound) : ScriptedHttp.Json("{\"errors\":[],\"data\":[]}");
             var states = NativeOracle.Data["states"].Cast<JObject>().ToArray();
-            using (var client = new BridgeClient(NativeOracle.Config().Bridge, handler))
-                client.RestoreLightStates(states, CancellationToken.None);
-            Assert.Equal(states.Length, handler.Requests.Count);
+            using (var client = new BridgeClient(NativeOracle.Config().Bridge, handler, clock: new VirtualClock()))
+                Assert.Equal(0, client.RestoreLightStates(states, CancellationToken.None).Confirmed);
+            Assert.Equal(states.Length, handler.Requests.Count(r => (string)r["method"] == "PUT"));
         }
 
         [Fact]
         public void OneCollectionReadProducesTheExactPythonSnapshotWithoutUnrelatedLights()
         {
-            var lights = new JArray(NativeOracle.Data["lights"].Reverse().Select(light => light.DeepClone()));
+            var lights = new JArray(LampResources().Reverse());
             lights.Add(new JObject { ["id"] = "outside-the-area", ["on"] = new JObject { ["on"] = true } });
             var handler = new ScriptedHttp { Respond = request =>
             {
@@ -123,7 +134,7 @@ namespace TizenHueSync.Core.Tests
         [InlineData(true)]
         public void MissingCollectionOrPartialCollectionFallsBackWithoutLosingRestorationState(bool partial)
         {
-            var lights = NativeOracle.Data["lights"].Cast<JObject>().ToArray();
+            var lights = LampResources().Cast<JObject>().ToArray();
             var handler = new ScriptedHttp { Respond = request =>
             {
                 string path = request.RequestUri.AbsolutePath;

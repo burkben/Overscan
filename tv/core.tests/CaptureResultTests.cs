@@ -97,6 +97,21 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void RepeatedNativeFailuresSlowDownUntilOneValidFrame()
+        {
+            var gate = new CaptureResultGate(1000000);
+            Assert.Equal(Config.FrameBudgetMs, gate.DelayMs(false, 0));
+            Assert.Equal(0, gate.DelayMs(false, 81));
+            for (int i = 1; i <= 12; i++)
+            {
+                Assert.False(gate.Process(-3, 0, 0, 0, 640, 360, 0, 1, () => true));
+                Assert.Equal(i < 6 ? Config.FrameBudgetMs : 250, gate.DelayMs(false, 90));
+            }
+            Assert.True(gate.Process(0, 640, 360, 0, 640, 360, 1, 2, () => true));
+            Assert.Equal(Config.FrameBudgetMs - 10, gate.DelayMs(false, 10));
+        }
+
+        [Fact]
         public void AllInvalidInputRemainsEmptyAndReportsPreciseTime()
         {
             using var frames = new FrameMailbox();

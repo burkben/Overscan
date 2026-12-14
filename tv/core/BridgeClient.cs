@@ -15,10 +15,12 @@ namespace TizenHueSync.Core
         JArray Areas(CancellationToken token);
         JObject Area(string id, CancellationToken token);
         IReadOnlyList<string> LightIdsFor(JObject area, CancellationToken token);
+        IReadOnlyDictionary<string, string> RendererLights(CancellationToken token);
         IReadOnlyList<JObject> LightStates(IReadOnlyList<string> ids, CancellationToken token);
         void SetTransitionTimeZero(IReadOnlyList<string> ids, CancellationToken token);
         void SetStreaming(string id, bool start, CancellationToken token);
-        void RestoreLightStates(IReadOnlyList<JObject> states, CancellationToken token);
+        HueStopAction StopActionFor(string areaId, CancellationToken token);
+        LightRestoreResult RestoreLightStates(IReadOnlyList<JObject> states, CancellationToken token);
     }
 
     public sealed class BridgeClient : IBridgeClient
@@ -26,7 +28,9 @@ namespace TizenHueSync.Core
         private readonly BridgeSettings _settings;
         private readonly HttpClient _http;
         private readonly Action<string> _log;
+        private readonly ISyncClock _clock = MonotonicClock.Instance;
         private Exception _trustFailure;
+        private Dictionary<string, string> _renderers;
 
         public BridgeClient(BridgeSettings settings, BridgeTrust trust, Action<string> log = null)
         {
@@ -43,10 +47,11 @@ namespace TizenHueSync.Core
 
         // Injectable HTTP for request/response oracle tests; production always
         // constructs the pinned handler above.
-        internal BridgeClient(BridgeSettings settings, HttpMessageHandler handler, Action<string> log = null)
+        internal BridgeClient(BridgeSettings settings, HttpMessageHandler handler, Action<string> log = null, ISyncClock clock = null)
         {
             _settings = settings;
             _log = log ?? (_ => { });
+            _clock = clock ?? MonotonicClock.Instance;
             _http = CreateHttp(handler);
         }
 
@@ -84,29 +89,61 @@ namespace TizenHueSync.Core
                 new JObject { ["action"] = start ? "start" : "stop" }, token);
         }
 
+        public HueStopAction StopActionFor(string areaId, CancellationToken token)
+        {
+            // This optional lookup runs after release. Older bridges may not
+            // implement it. Keep the rest of the cleanup budget for the lamps.
+            using (var probe = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                probe.CancelAfter(1200);
+                try
+                {
+                    // Extract only the action for this area. Never retain, log
+                    // or expose the contents of other bridge automations.
+                    return HueStopBehavior.Find(Clip(HttpMethod.Get, "behavior_instance", null, probe.Token), areaId);
+                }
+                catch (BridgeIdentityException) { throw; }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+                catch (BridgeException) { token.ThrowIfCancellationRequested(); }
+            }
+            return HueStopAction.Unavailable;
+        }
+
         public IReadOnlyList<string> LightIdsFor(JObject area, CancellationToken token)
         {
             var ids = new List<string>();
             foreach (var service in area["light_services"] as JArray ?? new JArray())
                 AddUnique(ids, (string)service["rid"]);
             if (ids.Count != 0) return ids;
+            var renderers = RendererLights(token);
+            foreach (var channel in area["channels"] as JArray ?? new JArray())
+                foreach (var member in channel["members"] as JArray ?? new JArray())
+                {
+                    string rid = (string)member["service"]?["rid"];
+                    if (rid == null || !renderers.TryGetValue(rid, out string light) || string.IsNullOrEmpty(light))
+                        throw new BridgeException("Could not identify every light in the room. Retrying before sync.");
+                    AddUnique(ids, light);
+                }
+            return ids;
+        }
+
+        // An entertainment service ID is usually different from a light ID.
+        // Reuse this lookup if the area also needed it for restoration.
+        public IReadOnlyDictionary<string, string> RendererLights(CancellationToken token)
+        {
+            if (_renderers != null) return _renderers;
+            var result = new Dictionary<string, string>();
             try
             {
-                var renderers = new Dictionary<string, string>();
                 foreach (var entry in Clip(HttpMethod.Get, "entertainment", null, token))
-                    if ((string)entry["renderer_reference"]?["rtype"] == "light"
-                        && entry["id"] != null && entry["renderer_reference"]?["rid"] != null)
-                        renderers[(string)entry["id"]] = (string)entry["renderer_reference"]["rid"];
-                foreach (var channel in area["channels"] as JArray ?? new JArray())
-                    foreach (var member in channel["members"] as JArray ?? new JArray())
-                    {
-                        string rid = (string)member["service"]?["rid"];
-                        if (rid != null && renderers.TryGetValue(rid, out string light)) AddUnique(ids, light);
-                    }
+                    if (entry is JObject item && item["renderer_reference"] is JObject reference
+                        && (string)reference["rtype"] == "light" && item["id"]?.Type == JTokenType.String
+                        && reference["rid"]?.Type == JTokenType.String)
+                        result[(string)item["id"]] = (string)reference["rid"];
             }
             catch (BridgeIdentityException) { throw; }
             catch (BridgeException) { _log("Could not resolve all of the area's light resources."); }
-            return ids;
+            return _renderers = result;
         }
 
         private static void AddUnique(List<string> ids, string id)
@@ -119,14 +156,14 @@ namespace TizenHueSync.Core
             var states = new List<JObject>();
             if (ids.Count == 0) return states;
             // One collection read avoids a round trip per lamp. Keep only the
-            // area's IDs, in their original order; use exactly the same Python
-            // LightState projection. Older/partial responses fall back per ID.
+            // area's IDs, in their original order. Older/partial responses
+            // fall back per ID.
             var lights = new Dictionary<string, JObject>();
             if (ids.Count > 1)
                 TryLight(() =>
                 {
                     foreach (JToken entry in Clip(HttpMethod.Get, "light", null, token))
-                        if (entry is JObject light && !string.IsNullOrEmpty((string)light["id"]))
+                        if (entry is JObject light && ReadableLight(light))
                             lights[(string)light["id"]] = light;
                 }, "Could not read the light collection; trying individual lights.");
             foreach (string id in ids)
@@ -135,10 +172,19 @@ namespace TizenHueSync.Core
                 TryLight(() =>
                 {
                     JArray data = Clip(HttpMethod.Get, "light/" + EscapeId(id), null, token);
-                    if (data.Count > 0 && data[0] is JObject light) states.Add(LightState(light));
+                    if (data.Count > 0 && data[0] is JObject light && ReadableLight(light) && (string)light["id"] == id)
+                        states.Add(LightState(light));
                 }, "Could not snapshot a light.");
             }
             return states;
+        }
+
+        // Never interpret a partial response as an instruction to switch a
+        // light off. A missing record gets one individual read after a batch.
+        private static bool ReadableLight(JObject light)
+        {
+            return light["id"]?.Type == JTokenType.String && !string.IsNullOrEmpty((string)light["id"])
+                && light["on"] is JObject power && power["on"]?.Type == JTokenType.Boolean;
         }
 
         public void SetTransitionTimeZero(IReadOnlyList<string> ids, CancellationToken token)
@@ -149,15 +195,37 @@ namespace TizenHueSync.Core
                     "Could not set a light's transition duration to zero.");
         }
 
-        public void RestoreLightStates(IReadOnlyList<JObject> states, CancellationToken token)
+        public LightRestoreResult RestoreLightStates(IReadOnlyList<JObject> states, CancellationToken token)
         {
-            foreach (JObject state in states)
+            // A successful PUT can be superseded as the bridge releases the
+            // entertainment session. Wait for the 400 ms transition and check
+            // the actual lamp resources. Only retry observed mismatches once.
+            var result = new LightRestoreResult();
+            var pending = states.Where(s => !string.IsNullOrEmpty((string)s["id"])).ToList();
+            for (int pass = 0; pass < 2 && pending.Count > 0; pass++)
             {
-                string id = (string)state["id"];
-                if (string.IsNullOrEmpty(id)) continue;
-                TryLight(() => Clip(HttpMethod.Put, "light/" + EscapeId(id), RestoreBody(state), token),
-                    "Could not restore a light.");
+                foreach (JObject state in pending)
+                {
+                    token.ThrowIfCancellationRequested();
+                    TryLight(() => Clip(HttpMethod.Put, "light/" + EscapeId((string)state["id"]), RestoreBody(state), token),
+                        "Could not restore a light.");
+                }
+                // Leave a short grace period for an end-of-stream preset to
+                // take effect. Never delay the first restore write.
+                _clock.WaitUntil(_clock.Now + (pass == 0 ? 1.1 : .65), token);
+                var observed = LightStates(pending.Select(s => (string)s["id"]).ToArray(), token);
+                var retry = new List<JObject>();
+                foreach (JObject state in pending)
+                {
+                    var actual = observed.FirstOrDefault(s => (string)s["id"] == (string)state["id"]);
+                    bool matched = LightRestoration.Matches(state, actual);
+                    if (!matched && pass == 0 && actual != null && (bool?)actual["streaming"] != true)
+                        retry.Add(state);
+                    else result.Record(state, actual, matched, pass > 0);
+                }
+                pending = retry;
             }
+            return result;
         }
 
         private void TryLight(Action action, string failure)
@@ -169,7 +237,7 @@ namespace TizenHueSync.Core
 
         public static JObject LightState(JObject light)
         {
-            return new JObject
+            var state = new JObject
             {
                 ["id"] = light["id"]?.DeepClone(),
                 ["on"] = (bool?)light["on"]?["on"] ?? false,
@@ -178,6 +246,10 @@ namespace TizenHueSync.Core
                     ? light["color_temperature"]?["mirek"]?.DeepClone() : null,
                 ["xy"] = (light["color"]?["xy"] as JObject)?.DeepClone()
             };
+            var gradient = LightRestoration.Gradient(light["gradient"] as JObject);
+            if (gradient != null) state["gradient"] = gradient;
+            if ((string)light["mode"] == "streaming") state["streaming"] = true;
+            return state;
         }
 
         public static JObject RestoreBody(JObject state, int durationMs = 400)
@@ -192,7 +264,8 @@ namespace TizenHueSync.Core
             if (on)
             {
                 if (Present(state["brightness"])) body["dimming"] = new JObject { ["brightness"] = state["brightness"].DeepClone() };
-                if (Present(state["mirek"])) body["color_temperature"] = new JObject { ["mirek"] = state["mirek"].DeepClone() };
+                if (state["gradient"] is JObject gradient) body["gradient"] = gradient.DeepClone();
+                else if (Present(state["mirek"])) body["color_temperature"] = new JObject { ["mirek"] = state["mirek"].DeepClone() };
                 else if (Present(state["xy"])) body["color"] = new JObject { ["xy"] = state["xy"].DeepClone() };
             }
             return body;

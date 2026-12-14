@@ -4,8 +4,8 @@ using System.Globalization;
 namespace HueSyncProbe
 {
     /// <summary>
-    /// Records what started the service: the menu, or Tizen at boot through
-    /// the manifest's on-boot attribute (reported as "system").
+    /// Records service startup and the first request separately. The menu
+    /// may contact the service long after Tizen started it at boot.
     /// </summary>
     sealed class LaunchRecord
     {
@@ -15,6 +15,7 @@ namespace HueSyncProbe
         private readonly object _gate = new object();
         private readonly string _menuId;
         private string _first;
+        private double? _firstMenuAt;
         private int _events;
 
         /// <summary>Seconds the system had been up when the service started, if known.</summary>
@@ -30,13 +31,28 @@ namespace HueSyncProbe
         public string First { get { lock (_gate) return _first; } }
         public int Events { get { lock (_gate) return _events; } }
 
-        public void Record(string operation, string uri, string caller)
+        public void Record(string operation, string uri, string caller, double? serviceSeconds = null)
         {
             string origin = Describe(operation, uri, caller);
             lock (_gate)
             {
                 if (_first == null) _first = origin;
+                if (caller == _menuId && !_firstMenuAt.HasValue && serviceSeconds >= 0)
+                    _firstMenuAt = serviceSeconds;
                 if (operation == LaunchOnEvent) _events++;
+            }
+        }
+
+        // The first request can be from the menu even if the service has
+        // already been running for minutes. Keep the actual interval.
+        public string MenuTiming
+        {
+            get
+            {
+                lock (_gate)
+                    return _firstMenuAt.HasValue
+                        ? "First menu request " + _firstMenuAt.Value.ToString("F1", CultureInfo.InvariantCulture) + "s after service start"
+                        : "";
             }
         }
 
@@ -61,7 +77,7 @@ namespace HueSyncProbe
                 string started = StartedAfterBoot.HasValue
                     ? "service started " + LocalApi.Json(StartedAfterBoot) + "s after boot"
                     : "service start time unknown";
-                return started + ", first launched by " + (first == null ? "nothing yet" : MenuName(first));
+                return started + (first == null ? ", no launch request yet" : ", first request from " + MenuName(first));
             }
         }
 

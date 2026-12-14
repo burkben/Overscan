@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Newtonsoft.Json.Linq;
 
@@ -41,8 +42,15 @@ namespace TizenHueSync.Core
         private volatile string _settingsWarning = "";
         private volatile string _startupReport = "";
         private volatile string _shutdownReport = "";
+        private volatile string _restoreReport = "";
+        // Only for an automatic reconnect in the same room. Taking the
+        // bridge's post-drop color as a new baseline loses the original room.
+        private IReadOnlyList<JObject> _interruptedLights;
+        private double _retryUntil;
         private volatile string _areasJson = "[]", _areasError = "";
         private EntertainmentArea[] _areas = new EntertainmentArea[0];
+        private volatile bool _areasLoading;
+        private double _areasChecked = double.NegativeInfinity;
         // The streaming room's channels, null until a session has read them.
         private volatile Channel[] _channels;
         private sealed class BottomNeed
@@ -52,8 +60,11 @@ namespace TizenHueSync.Core
         }
         private volatile BottomNeed _bottomNeed;
         private int _areaRevision;
-        // Guarded by _gate. _standby is also read without it by the loops.
-        private bool _screenOff;
+        // Neither a power transition nor a change of artwork may clear the
+        // other's hold. The workers read their combined state without a lock.
+        private bool _screenOff, _powerStandby, _artPaused, _artSeen;
+        private bool _awaitingTvArt, _wakeBlendPending;
+        private bool? _artActive;
         private volatile bool _standby;
 
         public StreamControl Control { get; }
@@ -62,13 +73,21 @@ namespace TizenHueSync.Core
         public string SettingsWarning { get { return _settingsWarning; } }
         public string StartupReport { get { return _startupReport; } }
         public string ShutdownReport { get { return _shutdownReport; } }
+        public string RestoreReport { get { return _restoreReport; } }
         public string AreaName { get { lock (_gate) return _config.Area.Name ?? "Entertainment area"; } }
         public string AreaId { get { lock (_gate) return _config.Area.Id; } }
         public string AreasJson { get { return _areasJson; } }
         public string AreasError { get { return _areasError; } }
+        public bool AreasLoading { get { return _areasLoading; } }
+        // Keep a verified list usable during the periodic background refresh.
+        // A failed read invalidates it even if the menu still shows old labels.
+        public IReadOnlyList<EntertainmentArea> Areas
+        {
+            get { lock (_gate) return Array.AsReadOnly(_areasError == "" ? _areas : Array.Empty<EntertainmentArea>()); }
+        }
         public bool Receiving
         {
-            get { EdgeFrame frame = _frames.Latest; return frame != null && _clock.Now - frame.CapturedAt <= _config.Output.IdleAfterSeconds; }
+            get { EdgeFrame frame = _frames.Latest; return !_standby && frame != null && _clock.Now - frame.CapturedAt <= _config.Output.IdleAfterSeconds; }
         }
 
         public NativeSyncService(SyncConfiguration config, FrameMailbox frames,
@@ -85,6 +104,9 @@ namespace TizenHueSync.Core
             _connect = connect ?? ((settings, token) => DtlsClient.Connect(settings, token));
             _discover = discover ?? BridgeDiscovery.Find;
             Control = new StreamControl(config.Output.Enabled, config.Tv.ColourMode, config.Tv.ResponseMode, config.Tv.Brightness);
+            // External reports are deliberately ephemeral. On startup wait for
+            // the paired automation to say what is on screen before taking Hue.
+            _standby = _artPaused = config.Tv.ArtModePolicy == ArtMode.External;
         }
 
         /// <summary>
@@ -110,7 +132,7 @@ namespace TizenHueSync.Core
         {
             lock (_gate)
             {
-                if (mode == Control.ResponseMode) return;
+                if (mode == Control.ResponseMode && _settingsWarning == "") return;
                 Control.SetResponseMode(mode);
                 _config.Tv.ResponseMode = mode;
                 _frames.Wake();
@@ -125,7 +147,7 @@ namespace TizenHueSync.Core
             // Live change: no DTLS disconnect, area restart or new light snapshot.
             lock (_gate)
             {
-                if (mode == Control.ColourMode) return;
+                if (mode == Control.ColourMode && _settingsWarning == "") return;
                 Control.SetColourMode(mode);
                 _config.Tv.ColourMode = mode;
                 _frames.Wake();
@@ -155,7 +177,7 @@ namespace TizenHueSync.Core
             // Live change, like the colour mode: the sender reads it per packet.
             lock (_gate)
             {
-                if (level == Control.Brightness) return;
+                if (level == Control.Brightness && _settingsWarning == "") return;
                 Control.SetBrightness(level);
                 _config.Tv.Brightness = level;
                 _frames.Wake();
@@ -178,16 +200,91 @@ namespace TizenHueSync.Core
         }
 
         /// <summary>
-        /// True from the moment the TV's screen turns off. The lights are
-        /// released and capture stops, but the saved on/off choice is kept.
-        /// It ends when the screen comes back if resume on wake is on, and
-        /// otherwise when the menu is next opened with the screen on.
+        /// Power or Art Mode has suspended the stream. The lights are released
+        /// and capture stops, but the saved on/off choice is kept.
         /// </summary>
         public bool Standby { get { return _standby; } }
         public bool ResumeOnWake { get { lock (_gate) return _config.Tv.ResumeOnWake; } }
+        public string AfterSync { get { lock (_gate) return _config.Tv.AfterSync; } }
+        public string ArtModePolicy { get { lock (_gate) return _config.Tv.ArtModePolicy; } }
+        public bool ArtPaused { get { lock (_gate) return _artPaused; } }
+        // Opening the TV menu can put the Art app in the background before
+        // the user sees this report. Retain one bit of evidence for this run.
+        public bool ArtSeen { get { lock (_gate) return _artSeen; } }
+        public string ArtStatus { get { lock (_gate) return !_artActive.HasValue ? "unknown" : _artActive.Value ? "on" : "off"; } }
+
+        // Called with _gate held. Cancel outside it, as in SetEnabled.
+        private CancellationTokenSource UpdateStandby()
+        {
+            bool paused = _powerStandby || _artPaused || _awaitingTvArt;
+            if (_standby && !paused)
+            {
+                _frames.RequireFreshPicture(_clock.Now);
+                _wakeBlendPending = Control.Enabled;
+            }
+            _standby = paused;
+            if (!_standby) return null;
+            _interruptedLights = null;
+            _lightColours = null;
+            return _session;
+        }
+
+        private void ApplyStandby(CancellationTokenSource cancel)
+        {
+            try { cancel?.Cancel(); }
+            catch (ObjectDisposedException) { /* the session already ended */ }
+            _frames.Wake();
+        }
+
+        /// <summary>Only the TV menu can choose the source, independently of wake.</summary>
+        public void SetArtModePolicy(string policy, bool? tvActive = null)
+        {
+            if (!ArtMode.IsValid(policy)) throw new ArgumentException("Unknown Art Mode choice.");
+            CancellationTokenSource cancel;
+            lock (_gate)
+            {
+                if (policy == _config.Tv.ArtModePolicy) return;
+                _config.Tv.ArtModePolicy = policy;
+                _awaitingTvArt = false;
+                _artActive = policy == ArtMode.Tv && !_screenOff ? tvActive : null;
+                _artSeen = _artActive == true;
+                _artPaused = policy == ArtMode.External || _artActive == true;
+                cancel = UpdateStandby();
+                try { _save(_config); _settingsWarning = ""; }
+                catch (Exception) { _settingsWarning = "The Art Mode choice could not be saved. A restart may reset it."; }
+            }
+            ApplyStandby(cancel);
+        }
+
+        /// <summary>
+        /// Never infer artwork from a dim or unchanging picture. A missing
+        /// reading can't resume a paused room. Only an explicit off can.
+        /// </summary>
+        public bool ObserveArtMode(string source, bool? active)
+        {
+            CancellationTokenSource cancel;
+            lock (_gate)
+            {
+                if (_screenOff || source != _config.Tv.ArtModePolicy || source == ArtMode.KeepSyncing) return false;
+                if (!_awaitingTvArt && _artActive == active) return true;
+                bool wasWaiting = _awaitingTvArt;
+                _awaitingTvArt = false;
+                _artActive = active;
+                if (active == true) _artSeen = true;
+                if (active.HasValue && _artPaused != active.Value)
+                {
+                    _artPaused = active.Value;
+                    _log(_artPaused ? "Art Mode started. Releasing the lights." : "Art Mode ended.");
+                }
+                else if (!wasWaiting) return true;
+                cancel = UpdateStandby();
+            }
+            ApplyStandby(cancel);
+            return true;
+        }
 
         /// <summary>The platform reports the screen on or off. Repeats are ignored.</summary>
-        public void ScreenChanged(bool on)
+        public void ScreenChanged(bool on, bool? tvArtActive = null)
         {
             CancellationTokenSource cancel = null;
             lock (_gate)
@@ -196,21 +293,28 @@ namespace TizenHueSync.Core
                 _screenOff = !on;
                 if (!on)
                 {
-                    _standby = true;
-                    _lightColours = null;
-                    cancel = _session;
+                    _powerStandby = true;
+                    _artActive = null;
+                    if (_config.Tv.ArtModePolicy == ArtMode.External) _artPaused = true;
                     _log("TV screen off: releasing the lights.");
                 }
                 else
                 {
-                    if (_config.Tv.ResumeOnWake) _standby = false;
-                    _log(_standby ? "TV screen on: sync waits for the menu." : "TV screen on: resuming.");
+                    if (_config.Tv.ResumeOnWake) _powerStandby = false;
+                    if (_config.Tv.ArtModePolicy == ArtMode.Tv)
+                    {
+                        // The app-manager check runs outside the display callback.
+                        // Do not capture or take the room before its first result.
+                        _awaitingTvArt = !tvArtActive.HasValue;
+                        _artActive = tvArtActive;
+                        if (tvArtActive == true) _artSeen = true;
+                        if (tvArtActive.HasValue) _artPaused = tvArtActive.Value;
+                    }
+                    _log(_powerStandby ? "TV screen on. Sync waits for the menu." : "TV screen on.");
                 }
+                cancel = UpdateStandby();
             }
-            // As in SetEnabled: never cancel while holding the gate.
-            try { cancel?.Cancel(); }
-            catch (ObjectDisposedException) { /* the session already ended */ }
-            _frames.Wake();
+            ApplyStandby(cancel);
         }
 
         /// <summary>
@@ -223,8 +327,9 @@ namespace TizenHueSync.Core
         {
             lock (_gate)
             {
-                if (_screenOff || !_standby) return;
-                _standby = false;
+                if (_screenOff || !_powerStandby) return;
+                _powerStandby = false;
+                UpdateStandby();
             }
             _frames.Wake();
         }
@@ -239,9 +344,17 @@ namespace TizenHueSync.Core
         {
             lock (_gate)
             {
-                if (_config.Tv.ResumeOnWake || !_config.Output.Enabled) return;
-                _standby = true;
-                _log("Service started: sync waits for the menu.");
+                if (_config.Tv.ArtModePolicy == ArtMode.Tv) _awaitingTvArt = true;
+                if (_config.Output.Enabled)
+                {
+                    if (_config.Tv.ResumeOnWake) _wakeBlendPending = true;
+                    else
+                    {
+                        _powerStandby = true;
+                        _log("Service started: sync waits for the menu.");
+                    }
+                }
+                UpdateStandby();
             }
             _frames.Wake();
         }
@@ -258,6 +371,38 @@ namespace TizenHueSync.Core
             }
         }
 
+        public void SetAfterSync(string value)
+        {
+            if (!RestoreMode.IsValid(value)) throw new ArgumentException("Unknown stop choice.");
+            lock (_gate)
+            {
+                if (_config.Tv.AfterSync == value && _settingsWarning == "") return;
+                _config.Tv.AfterSync = value;
+                _interruptedLights = null;
+                try { _save(_config); _settingsWarning = ""; }
+                catch (Exception) { _settingsWarning = "Could not save the stop choice. A restart may reset it."; }
+            }
+        }
+
+        /// <summary>
+        /// A remote Start may release the wait for the menu. Recheck power
+        /// and Art Mode under the same lock that changes the saved switch.
+        /// </summary>
+        public string StartIfAwake()
+        {
+            lock (_gate)
+            {
+                if (_screenOff) return "the TV screen is off";
+                if (_artPaused) return "sync is paused by the Art Mode setting on the TV";
+                if (_state == "error" || _state == "stopped")
+                    return "the sync service has stopped. Open Overscan on the TV to check the error";
+                _powerStandby = false;
+                UpdateStandby();
+                SetEnabled(true);
+                return null;
+            }
+        }
+
         public void SetEnabled(bool enabled)
         {
             CancellationTokenSource cancel = null;
@@ -265,7 +410,13 @@ namespace TizenHueSync.Core
             {
                 _config.Output.Enabled = enabled;
                 Control.SetEnabled(enabled);
-                if (!enabled) { _lightColours = null; cancel = _session; }
+                if (!enabled)
+                {
+                    _interruptedLights = null;
+                    _wakeBlendPending = false;
+                    _lightColours = null;
+                    cancel = _session;
+                }
             }
             // Cancellation can invoke HttpClient callbacks; do not run those
             // while holding the same gate a TLS pin persistence callback needs.
@@ -290,7 +441,27 @@ namespace TizenHueSync.Core
             _frames.Wake();
         }
 
-        /// <summary>Run off the platform event thread; listing areas never takes light ownership.</summary>
+        /// <summary>
+        /// The menu and API share a single background read. Polls never block
+        /// the API's Stop command on a bridge timeout or require opening Room
+        /// after a cold boot. An explicit refresh in the menu bypasses the cache.
+        /// </summary>
+        public void RequestAreas(CancellationToken token, bool force = false)
+        {
+            lock (_gate)
+            {
+                if (_areasLoading || _screenOff || token.IsCancellationRequested) return;
+                if (!force && _clock.Now - _areasChecked < (_areasError == "" ? 60 : 10)) return;
+                _areasLoading = true;
+            }
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try { RefreshAreas(token); }
+                finally { _areasLoading = false; }
+            });
+        }
+
+        /// <summary>Run off the platform event thread. Listing areas never takes light ownership.</summary>
         public void RefreshAreas(CancellationToken token)
         {
             try
@@ -304,14 +475,19 @@ namespace TizenHueSync.Core
                         _areas = areas;
                         _areasJson = EntertainmentArea.WriteList(areas);
                         _areasError = areas.Length == 0 ? "No usable entertainment areas. Create one in the Hue app." : "";
+                        _areasChecked = _clock.Now;
                     }
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                _areasError = ex is BridgeException || ex is BridgeIdentityException
-                    ? ex.Message : "Could not load entertainment areas. Try again.";
+                lock (_gate)
+                {
+                    _areasError = ex is BridgeException || ex is BridgeIdentityException
+                        ? ex.Message : "Could not load entertainment areas. Try again.";
+                    _areasChecked = _clock.Now;
+                }
             }
         }
 
@@ -321,14 +497,14 @@ namespace TizenHueSync.Core
             lock (_gate)
             {
                 EntertainmentArea selected = Array.Find(_areas, a => string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase));
-                if (selected == null) throw new ConfigurationException("That area is unavailable. Refresh the area list.");
+                if (selected == null || _areasError != "") throw new ConfigurationException("That area is unavailable. Refresh the area list.");
                 bool changed = !string.Equals(_config.Area.Id, selected.Id, StringComparison.OrdinalIgnoreCase);
                 if (!changed && _config.Tv.AreaSelectedOnTv) return;
                 AreaSettings previous = _config.Area;
                 bool previouslySelected = _config.Tv.AreaSelectedOnTv;
                 _config.Area = new AreaSettings { Id = selected.Id, Name = selected.Name };
                 _config.Tv.AreaSelectedOnTv = true;
-                try { _save(_config); }
+                try { _save(_config); _settingsWarning = ""; }
                 catch
                 {
                     _config.Area = previous;
@@ -336,6 +512,7 @@ namespace TizenHueSync.Core
                     throw new ConfigurationException("Could not save the area choice. The previous area remains selected.");
                 }
                 if (!changed) return;
+                _interruptedLights = null;
                 _lightColours = null;
                 _areaRevision++;
                 _error = "";
@@ -390,13 +567,15 @@ namespace TizenHueSync.Core
                     using (var session = CancellationTokenSource.CreateLinkedTokenSource(token))
                     {
                         string areaId;
+                        bool waking;
                         lock (_gate)
                         {
                             _session = session;
                             areaId = _config.Area.Id;
+                            waking = _wakeBlendPending;
                             if (!Control.Enabled || _standby) session.Cancel();
                         }
-                        try { RunSession(session.Token, areaId); attempt = 0; }
+                        try { RunSession(session.Token, areaId, waking); attempt = 0; }
                         finally { lock (_gate) _session = null; }
                     }
                 }
@@ -427,7 +606,7 @@ namespace TizenHueSync.Core
                         }
                         double deadline = _clock.Now + backoff[Math.Min(attempt++, backoff.Length - 1)];
                         // Incoming video must not defeat reconnect backoff.
-                        while (Control.Enabled && _clock.Now < deadline && areaRevision == Volatile.Read(ref _areaRevision))
+                        while (Control.Enabled && !_standby && _clock.Now < deadline && areaRevision == Volatile.Read(ref _areaRevision))
                             _clock.WaitUntil(Math.Min(deadline, _clock.Now + 0.25), token);
                     }
                     catch (OperationCanceledException) { break; }
@@ -437,7 +616,7 @@ namespace TizenHueSync.Core
             SetState("stopped");
         }
 
-        private void RunSession(CancellationToken token, string areaId)
+        private void RunSession(CancellationToken token, string areaId, bool waking)
         {
             token.ThrowIfCancellationRequested();
             SetState("connecting");
@@ -450,6 +629,7 @@ namespace TizenHueSync.Core
                 Channel[] channels;
                 IReadOnlyList<string> ids;
                 IReadOnlyList<JObject> previous;
+                double[][] wakeColours = null;
                 // Forget the previous room's lights until this session reads its own.
                 _channels = null;
                 while (true)
@@ -471,10 +651,26 @@ namespace TizenHueSync.Core
                     ids = bridge.LightIdsFor(area, token);
                     startup.Begin("snapshot");
                     previous = bridge.LightStates(ids, token);
+                    // An incomplete or still-streaming snapshot would silently
+                    // make it impossible to put the whole room back.
+                    if (ids.Count == 0 || ids.Count != previous.Count
+                        || ids.Any(id => !previous.Any(light => (string)light["id"] == id)))
+                        throw new BridgeException("Could not read every light in the room. Retrying before sync.");
+                    if (previous.Any(light => (bool?)light["streaming"] == true))
+                        throw new BridgeException("A light is still in use. Waiting for the room to be released.");
+                    if (waking) wakeColours = WakeTransition.StartingColours(channels, ids, previous, bridge, token);
                     token.ThrowIfCancellationRequested();
                     // A panel opened during those reads needs a new snapshot
                     // after it closes, before the first transition write.
                     if (Control.HoldUntil <= _clock.Now && Receiving) break;
+                }
+                lock (_gate)
+                {
+                    if (_interruptedLights != null && _clock.Now < _retryUntil
+                        && _interruptedLights.Count == ids.Count
+                        && _interruptedLights.All(light => ids.Contains((string)light["id"])))
+                        previous = _interruptedLights;
+                    _interruptedLights = null;
                 }
                 bool modified = false, startAttempted = false;
                 var shutdown = new SessionTiming(_clock, report => _shutdownReport = report, _log, "stop");
@@ -503,9 +699,14 @@ namespace TizenHueSync.Core
                             new SenderLoop(_clock).Run(transport, _frames, channels, areaId,
                                 _config.Output, Control, token, _log, () =>
                                 {
+                                    // Retain the fade through a failed handshake. A
+                                    // cancelled session cannot consume a later wake.
+                                    if (waking)
+                                        lock (_gate)
+                                            if (!token.IsCancellationRequested && !_standby) _wakeBlendPending = false;
                                     startup.Complete();
                                     SetState("streaming");
-                                }, colours => _lightColours = new LightSnapshot(areaId, colours));
+                                }, colours => _lightColours = new LightSnapshot(areaId, colours), wakeColours);
                         }
                         finally
                         {
@@ -533,14 +734,65 @@ namespace TizenHueSync.Core
                                 catch (Exception) { _log("Could not stop the entertainment stream cleanly."); }
                             }
                             shutdown.Begin("restore");
-                            try { bridge.RestoreLightStates(previous, cleanup.Token); }
+                            _restoreReport = "Last restore: could not confirm the lights with the bridge";
+                            bool complete = false;
+                            try
+                            {
+                                complete = ReturnLights(bridge, areaId, previous, startAttempted, cleanup.Token);
+                                _log(_restoreReport);
+                            }
                             catch (BridgeIdentityException) { throw; }
                             catch (Exception) { _log("Light restoration was incomplete."); }
+                            if (!complete)
+                                lock (_gate)
+                                {
+                                    if (!token.IsCancellationRequested && Control.Enabled && !_standby && _config.Area.Id == areaId)
+                                    {
+                                        _interruptedLights = previous;
+                                        _retryUntil = _clock.Now + 30;
+                                    }
+                                }
                             shutdown.Complete();
                         }
                     }
                 }
             }
+        }
+
+        private bool ReturnLights(IBridgeClient bridge, string areaId, IReadOnlyList<JObject> previous,
+            bool startAttempted, CancellationToken token)
+        {
+            // Read the TV choice at release so a change made while streaming
+            // applies immediately. The old session always owns its original area.
+            string mode = AfterSync;
+            var action = mode == RestoreMode.Hue ? HueStopAction.UserChoice
+                : mode == RestoreMode.Automatic && startAttempted ? bridge.StopActionFor(areaId, token)
+                : HueStopAction.None;
+            if (action == HueStopAction.None || action == HueStopAction.Unavailable)
+            {
+                var result = bridge.RestoreLightStates(previous, token);
+                _restoreReport = result.Report(previous.Count, action == HueStopAction.Unavailable);
+                return result.Confirmed == previous.Count;
+            }
+
+            // The bridge owns this handoff. A difference can be the user's
+            // intended scene. Never follow it with a PUT, retry or stale cache.
+            _restoreReport = "Last restore: " + HueStopBehavior.Label(action) + ", no TV restore sent";
+            try
+            {
+                _clock.WaitUntil(_clock.Now + 1.1, token);
+                // A diagnostic read must not take the full teardown window
+                // when a bridge or network is slow during a quick wake.
+                using (var read = CancellationTokenSource.CreateLinkedTokenSource(token))
+                {
+                    read.CancelAfter(1200);
+                    var observed = bridge.LightStates(previous.Select(s => (string)s["id"]).ToArray(), read.Token);
+                    _restoreReport = LightRestoreResult.HueReport(action, previous, observed);
+                }
+            }
+            catch (BridgeIdentityException) { throw; }
+            catch (Exception) { /* Optional read only. Hue still owns the room. */ }
+            return true;
         }
 
         private void WaitForPlayback(CancellationToken token, SessionTiming startup, bool requireCapture = true)

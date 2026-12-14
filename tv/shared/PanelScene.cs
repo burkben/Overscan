@@ -121,6 +121,8 @@ namespace TizenHueSync.Panel
             else if (nav.Page == PanelPage.Brightness) scene.Brightness(nav, state);
             else if (nav.Page == PanelPage.Api) scene.Api(nav, state);
             else if (nav.Page == PanelPage.Settings) scene.Settings(nav, state);
+            else if (nav.Page == PanelPage.Art) scene.Art(nav, state);
+            else if (nav.Page == PanelPage.AfterSync) scene.AfterSync(nav, state);
             else if (nav.Page == PanelPage.Setup || nav.Page == PanelPage.ManualIp || nav.Page == PanelPage.Reset)
                 scene.Setup(nav, state);
             else scene.Details(nav, state);
@@ -134,20 +136,30 @@ namespace TizenHueSync.Panel
             string body = state.Enabled ? "Colors stay still while you choose." : "Your lights, in time with your TV.";
             string color = state.Enabled ? Accent : Muted;
             int titleY = state.Enabled ? 157 : 217, bodyY = state.Enabled ? 304 : 365, buttonY = state.Enabled ? 428 : 448;
-            bool restore = state.ServiceState == "restoring" || (!state.Enabled && state.PowerPending);
-            bool busy = state.Enabled && state.ServiceState == "retrying" && state.Error.IndexOf("in use", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool restore = state.Reached && (state.ServiceState == "restoring" || (!state.Enabled && state.PowerPending));
+            bool busy = state.Reached && state.Enabled && state.ServiceState == "retrying" && state.Error.IndexOf("in use", StringComparison.OrdinalIgnoreCase) >= 0;
             if (state.Starting)
             { eyebrow = "STARTING SYNC"; title = "Starting your\nlights…"; body = "Returning to your program when confirmed."; titleY = 196; bodyY = 344; buttonY = 467; }
             else if (!state.Reached)
             {
-                eyebrow = "TV CONNECTION"; title = state.ConnectionError.Length == 0 ? "Getting ready…" : "Can't reach the\nTV service.";
-                body = state.ConnectionError.Length == 0 ? "Starting the app. You can browse Help." : "Use Retry connection or open Help.";
+                eyebrow = "TV CONNECTION";
+                title = state.ConnectionError.Length == 0 ? "Getting ready…"
+                    : state.ConnectionError == PanelConnection.Mismatch ? "Restart your TV." : "Can't reach the\nTV service.";
+                body = state.ConnectionError.Length == 0 ? "Starting the app. You can browse Help."
+                    : state.ConnectionError.Split('\n').Any(line => line.Length > 43)
+                        ? "Retry or open Help → Technical details\nfor the service error." : state.ConnectionError;
                 color = Amber; titleY = 181; bodyY = 323; buttonY = 402;
             }
             else if (state.ServiceState == "error")
             { eyebrow = "SETUP NEEDED"; title = "Let's get you\nconnected."; body = "Open Help for setup and the error report."; color = Amber; }
             else if (restore)
             { eyebrow = state.Enabled ? "CHANGING ROOMS" : "STOPPING SYNC"; title = "Returning your\nlights."; body = state.Enabled ? "Restoring the previous room's lights." : "Restoring their previous settings."; titleY = 199; bodyY = 347; buttonY = 466; }
+            else if (state.ArtPaused)
+            {
+                eyebrow = state.Enabled ? "SYNC PAUSED" : "SYNC OFF";
+                title = state.ArtStatus == "on" ? "Art Mode\nis on." : "Waiting for\nArt Mode status.";
+                body = state.ArtStatus == "on" && state.Enabled ? "Sync will resume when you return to TV." : "Change this in Settings → Art Mode.";
+            }
             else if (string.IsNullOrEmpty(state.Areas.Selected))
             { eyebrow = "CHOOSE A ROOM"; title = "Which lights\nshall we use?"; body = "Open Room to choose this TV's lights."; color = Accent; }
             else if (state.CaptureUnavailable)
@@ -171,9 +183,9 @@ namespace TizenHueSync.Panel
             else Glyph("state-symbol", "home-syncoff", 1, 82, orbY + 10, 18, 18);
             T("status-label", eyebrow, 124, orbY + 2, 480, 34, 15, color, weight: 600);
             Heading("status-title", title, 72, titleY, 532, 140, !state.Reached ? 40.5f : 43.5f);
-            if (state.Warning.Length > 0) Notice("save-warning", "A setting wasn't saved. Open Help.", 72, bodyY, 532, 60);
-            else T("status-body", body, 72, bodyY, 532, 56, 21, Muted, single: false);
-            if (state.Enabled && !state.Starting && !restore && !busy && state.LightColours.Length > 0)
+            if (state.Reached && state.Warning.Length > 0) Notice("save-warning", "A setting wasn't saved. Open Help.", 72, bodyY, 532, 60);
+            else T("status-body", body, 72, bodyY, 532, 56, state.Reached ? 21 : 18, Muted, single: false);
+            if (state.Reached && state.Enabled && !state.ArtPaused && !state.Starting && !restore && !busy && state.LightColours.Length > 0)
             {
                 Surface("held", 72, 368, 310, 36, 18);
                 for (int i = 0; i < Math.Min(4, state.LightColours.Length); i++) Dot("held-" + i, 81 + i * 24, 377, 18, state.LightColours[i]);
@@ -200,8 +212,10 @@ namespace TizenHueSync.Panel
                 Chip("busy-other", "Another device", 350, 365, 176, Daylight);
             }
             int focus = nav.FocusedHomeItem(state);
-            Button("start", state.Starting ? "Starting…" : state.Enabled ? "Resume & watch" : "Start sync & watch", 72, buttonY, 532, 88,
-                focus == PanelNavigation.Start, true, state.CanStart || state.Starting, "play", state.Starting);
+            bool artSettings = !state.Starting && state.ArtPaused && state.CanConfigure;
+            Button("start", artSettings ? "Art Mode settings" : state.Starting ? "Starting…" : state.Enabled ? "Resume & watch" : "Start sync & watch",
+                72, buttonY, 532, 88, focus == PanelNavigation.Start, true,
+                artSettings || state.CanStart || state.Starting, artSettings ? "settings" : "play", state.Starting);
             int secondaryY = Math.Min(554, buttonY + 110);
             if (nav.ShowsStop(state)) Button("stop", state.ShowStop ? "Stop sync" : "Sync stopped", 72, secondaryY, 194, 56,
                 focus == PanelNavigation.Stop, enabled: state.ShowStop, glyph: "stop");
@@ -224,7 +238,7 @@ namespace TizenHueSync.Panel
             Surface("experiment", 682, chipY, 116, 28, 8);
             T("experiment-label", "EXPERIMENT", 692, chipY, 100, 28, 12, Accent, weight: 600);
             T("response-badge", "Response · " + ResponseModes.Label(state.Response.Selected) + (state.Response.Pending ? " · Saving…" : ""), 810, chipY - 2, 398, 34, 16, Muted);
-            FooterHints("vertical", "Choose", state.Enabled ? "TV · keeps syncing" : "TV");
+            FooterHints("vertical", "Choose", state.Enabled && !state.ArtPaused ? "TV · keeps syncing" : "TV");
             Surface("settings", 940, 638, 140, 44, 22, focus == PanelNavigation.Settings);
             Glyph("settings-icon", "home-syncoff", 10, 956, 650, 20, 20);
             T("settings-text", "Settings", 986, 641, 86, 38, 17, weight: focus == PanelNavigation.Settings ? 600 : 500);
@@ -267,6 +281,7 @@ namespace TizenHueSync.Panel
                 else if (glyph == "find") Glyph(id + "-glyph", "setup-welcome", 1, x + 35, y + (height - 20) / 2, 20, 20);
                 else if (glyph == "pair") Glyph(id + "-glyph", "setup-pressbutton", 1, x + 35, y + (height - 20) / 2, 20, 20);
                 else if (glyph == "check") Glyph(id + "-glyph", "reset-confirm", 3, x + 36, y + (height - 18) / 2, 18, 18);
+                else if (glyph == "settings") Glyph(id + "-glyph", "home-syncoff", 10, x + 35, y + (height - 20) / 2, 20, 20);
                 else Glyph(id + "-glyph", "home-syncoff", 2, x + 36, y + (height - 18) / 2, 18, 18);
             }
             else if (glyph == "stop") Rect(id + "-glyph", x + 20, y + (height - 14) / 2, 14, 14, focused ? Accent : Muted);
@@ -452,47 +467,104 @@ namespace TizenHueSync.Panel
         }
         private void Settings(PanelNavigation nav, PanelViewState state)
         {
-            PageHeading("Settings", "Saved on this TV. OK opens a page or flips a switch.");
+            PageHeading("Settings", "Saved on this TV. Press OK to open a page or change a switch.");
             int focus = nav.SettingsFocus;
+            int rows = state.CaptureChoiceAvailable ? 6 : 5;
             string response = state.Response.Selected;
             SettingsRow("response", "Response experiment", "How closely the lights follow the picture. Compare with Average color.",
                 state.Response.Pending ? "Saving…" : response == ResponseModes.Fast ? "Fast" : ResponseModes.Label(response),
-                SettingsY, focus == PanelNavigation.SettingsResponse, true);
-            SettingsRow("external-access", "External access", "Let Home Assistant or another app start and stop sync on this TV.",
+                0, focus == PanelNavigation.SettingsResponse, true, rows: rows);
+            SettingsRow("external-access", "External access", "Pair Home Assistant or another local client to control sync and settings.",
                 !state.Reached ? "" : state.ApiClients == 0 ? "No devices" : state.ApiClients + (state.ApiClients == 1 ? " device" : " devices"),
-                SettingsY + SettingsPitch, focus == PanelNavigation.SettingsApi, true);
-            SettingsRow("wake", "Resume on wake", "Lights are released when the TV turns off. Sync starts again when "
-                + (state.Wake.Selected ? "it turns back on." : "you open Overscan."),
+                1, focus == PanelNavigation.SettingsApi, true, rows: rows);
+            SettingsRow("wake", "Resume on wake", state.Wake.Selected
+                ? "Resume sync on wake. After a restart you may need to open Overscan."
+                : "Release lights in standby. Resume sync when you open Overscan.",
                 state.Wake.Pending ? "Saving…" : state.Wake.Selected ? "On" : "Off",
-                SettingsY + 2 * SettingsPitch, focus == PanelNavigation.SettingsWake, false, state.CanConfigure);
+                2, focus == PanelNavigation.SettingsWake, false, state.CanConfigure, rows);
+            SettingsRow("art", "Art Mode", "Choose what happens to the lights while The Frame shows artwork.",
+                state.Art.Pending ? "Saving…" : ArtMode.Label(state.Art.Selected),
+                3, focus == PanelNavigation.SettingsArt, true, state.CanConfigure, rows);
+            SettingsRow("after-sync", "When sync stops", "Choose who sets the lights after a stop, standby or Art Mode pause.",
+                state.AfterSync.Pending ? "Saving…" : RestoreMode.Label(state.AfterSync.Selected),
+                4, focus == PanelNavigation.SettingsAfterSync, true, state.CanConfigure, rows);
             // Offered only where standard screen capture did not load; elsewhere it would do nothing.
             if (state.CaptureChoiceAvailable)
                 SettingsRow("alternative-capture", "Alternative video capture",
-                    "Reads video frames where screen capture didn't load; the color sampler fills the gaps.",
+                    "Reads video frames when standard screen capture is unavailable.",
                     state.AlternativeCapture ? "On" : "Off",
-                    SettingsY + 3 * SettingsPitch, focus == PanelNavigation.SettingsCapture, false, state.CanConfigure);
+                    5, focus == PanelNavigation.SettingsCapture, false, state.CanConfigure, rows);
             FooterHints("vertical", "Choose", "Main menu");
         }
 
-        // Four 92 px rows 12 px apart, between the heading and the footer line.
-        internal const int SettingsY = 212, SettingsPitch = 104;
+        private void AfterSync(PanelNavigation nav, PanelViewState state)
+        {
+            PageHeading("When sync stops", "This applies when you stop sync, the TV goes to sleep or artwork pauses sync.");
+            string[] hints = {
+                "Follow the Hue area's stop setting if detected. Otherwise use Overscan.",
+                "Let Hue decide. Overscan releases the lights and leaves them alone.",
+                "Restore the settings saved before sync, even if Hue recalls a scene."
+            };
+            for (int i = 0; i < PanelNavigation.AfterSyncChoices.Length; i++)
+            {
+                string choice = PanelNavigation.AfterSyncChoices[i];
+                string value = choice != state.AfterSync.Selected ? null : state.AfterSync.Pending ? "Saving…" : "Selected";
+                SettingsRow("after-" + choice, RestoreMode.Label(choice), hints[i], value, i, nav.AfterSyncFocus == i,
+                    false, state.CanConfigure);
+            }
+            T("after-tip", "To return to your previous light settings, choose Last on for this Entertainment area in the Hue app.",
+                76, 542, 1128, 48, 18, Muted);
+            FooterHints("vertical", "Choose", "Settings");
+        }
+
+        private void Art(PanelNavigation nav, PanelViewState state)
+        {
+            PageHeading("Art Mode", "Pausing releases your lights. Returning to TV resumes sync only if you left it on.");
+            string[] hints = {
+                "Let your lights follow artwork as they do during normal viewing.",
+                "Pause during artwork and fade back into sync when the TV reports its return.",
+                state.ApiClients == 0 ? "Pair a device in External access first." :
+                    "Wait for a paired automation to report whether Art Mode is on after each wake."
+            };
+            for (int i = 0; i < PanelNavigation.ArtChoices.Length; i++)
+            {
+                string choice = PanelNavigation.ArtChoices[i];
+                string value = choice != state.Art.Selected ? null : state.Art.Pending ? "Saving…" : "Selected";
+                SettingsRow("art-" + choice, ArtMode.Label(choice), hints[i], value, i, nav.ArtFocus == i, false,
+                    state.CanConfigure && (choice != ArtMode.External || state.ApiClients > 0));
+            }
+            string status = state.Art.Selected == ArtMode.KeepSyncing ? "Art Mode detection is off."
+                : state.ArtStatus == "on" ? "Art Mode is on."
+                : state.ArtSeen && state.ArtStatus == "off" ? "Art Mode was detected during this session. It is off now."
+                : state.ArtPaused && state.ArtSeen ? "Sync is paused while waiting for a new Art Mode signal."
+                : state.Art.Selected == ArtMode.Tv ? "No artwork detected yet. Switch to Art Mode, then return here to check."
+                : state.ArtStatus == "off" ? "Art Mode is off."
+                : state.Art.Selected == ArtMode.External ? "Waiting for a paired device to report Art Mode."
+                : "Art Mode status is unknown.";
+            T("art-status", status, 76, 542, 1128, 48, 18, Muted);
+            FooterHints("vertical", "Choose", "Settings");
+        }
 
         /// <summary>One Settings row: a page shows its value and ›, a switch shows On or Off.</summary>
-        private void SettingsRow(string id, string title, string hint, string value, int y, bool focused, bool page, bool enabled = true)
+        private void SettingsRow(string id, string title, string hint, string value, int row, bool focused, bool page, bool enabled = true, int rows = 3)
         {
-            Surface(id, 72, y, 1136, 92, 20, focused, enabled ? "rest" : "disabled");
-            T(id + "-title", title, 100, y + 12, 780, 38, 22, enabled ? Ink : Dim, PanelFont.Display, focused ? 600 : 500);
-            T(id + "-hint", hint, 100, y + 50, 780, 30, 16, Muted);
+            int stride = rows == 6 ? 69 : rows == 5 ? 82 : 104;
+            int y = 212 + row * stride, height = stride - (rows >= 5 ? 6 : 12);
+            Surface(id, 72, y, 1136, height, 20, focused, enabled ? "rest" : "disabled");
+            int center = y + height / 2;
+            int top = rows == 6 ? 30 : 34;
+            T(id + "-title", title, 100, center - top, 780, top + 3, 22, enabled ? Ink : Dim, PanelFont.Display, focused ? 600 : 500);
+            T(id + "-hint", hint, 100, center + 3, 780, top - 3, 16, Muted);
             if (page)
             {
-                T(id + "-value", value, 900, y + 8, 230, 76, 18, Muted, right: true);
-                T(id + "-arrow", "›", 1150, y + 16, 30, 76, 32, focused ? Accent : Muted);
+                T(id + "-value", value, 900, y, 230, height, 18, Muted, right: true);
+                T(id + "-arrow", "›", 1150, center - 22, 30, 60, 32, focused ? Accent : Muted);
             }
-            else Chip(id + "-value", value, 1076, y + 31, 104, value == "On" ? Accent : Muted);
+            else if (value != null) Chip(id + "-value", value, 1076, center - 15, 104, value == "Off" ? Muted : Accent);
         }
         private void Api(PanelNavigation nav, PanelViewState state)
         {
-            PageHeading("External access", "Let Home Assistant or another app start and stop sync on this TV.");
+            PageHeading("External access", "Pair trusted devices on your home network to control sync, brightness, color, response and room.");
             bool code = state.ApiCode.Length > 0;
             Surface("api-code-card", 72, 214, 552, 340);
             T("api-code-label", "PAIRING CODE", 100, 236, 496, 32, 15, Muted, weight: 600);
@@ -515,32 +587,40 @@ namespace TizenHueSync.Panel
             T("api-register", "POST " + url + "/v1/register", 680, 308, 504, 30, 16, Ink, PanelFont.Mono);
             T("api-register-body", "{\"code\": \"…\", \"name\": \"Home Assistant\"}", 680, 338, 504, 30, 16, Ink, PanelFont.Mono);
             T("api-step-2", "2. Keep the username and API key it returns.", 680, 384, 504, 30, 17, Muted);
-            T("api-step-3", "3. Start or stop sync with Digest authentication:", 680, 430, 504, 30, 17, Muted);
+            T("api-step-3", "3. Use Digest authentication to control sync.", 680, 430, 504, 30, 17, Muted);
             T("api-control", "POST /v1/start · POST /v1/stop", 680, 460, 504, 30, 16, Ink, PanelFont.Mono);
             T("api-auth", "user = name, password = API key", 680, 490, 504, 30, 16, Ink, PanelFont.Mono);
-            bool canForget = state.Reached && state.ApiClients > 0;
+            string target = nav.ApiForgetTarget;
+            bool canForget = state.Reached && state.ApiClients > 0 && (target == null || Array.IndexOf(state.ApiNames, target) >= 0);
             if (nav.ApiForgetConfirm)
             {
-                T("api-forget-question", "Forget " + (state.ApiClients == 1 ? "the registered device" : "all " + state.ApiClients + " devices")
-                    + "? Each must register again.", 72, 574, 640, 40, 19, weight: 600);
-                Button("api-forget-cancel", "Keep devices", 760, 568, 210, 52, nav.ApiForgetFocus == 0);
-                Button("api-forget-confirm", "Forget all", 998, 568, 210, 52, nav.ApiForgetFocus == 1);
+                if (target != null)
+                    T("api-forget-question", "Forget “" + target + "”?", 72, 574, 666, 40, target.Length > 44 ? 14 : 19, font: PanelFont.Mono);
+                else
+                    T("api-forget-question", "Forget " + (state.ApiClients == 1 ? "the registered device" : "all " + state.ApiClients + " devices")
+                        + "? Each must register again.", 72, 574, 640, 40, 19, weight: 600);
+                Button("api-forget-cancel", target == null ? "Keep devices" : "Keep device", 760, 568, 210, 52, nav.ApiForgetFocus == 0);
+                Button("api-forget-confirm", target == null ? "Forget all" : "Forget device", 998, 568, 210, 52, nav.ApiForgetFocus == 1, enabled: canForget);
                 FooterHints("horizontal", "Confirm", "Cancel");
             }
             else
             {
-                Button("api-forget", "Forget devices", 72, 568, 266, 52, canForget, enabled: canForget);
-                FooterHints("", canForget ? "Forget devices" : "", "Settings", "GET /v1/status needs no key");
+                Button("api-forget", target == null ? "Forget devices" : "Forget device", 72, 568, 266, 52, canForget, enabled: canForget);
+                if (state.ApiNames.Length > 0)
+                    T("api-device", target == null ? "‹  All devices  ›" : "‹  “" + target + "”  ›", 370, 574, 838, 40, 17, Muted, PanelFont.Mono);
+                FooterHints(state.ApiNames.Length > 0 ? "horizontal" : "", canForget ? "Review" : "", "Settings", "Use a trusted network. Pairing sends the key over HTTP.");
             }
         }
         private void Details(PanelNavigation nav, PanelViewState state)
         {
             PageHeading("Technical details", "These reports can help when opening an issue on GitHub.");
-            string[] tabs = state.DetailTabs == 4 ? new[] { "Connection", "Timings", "Messages", "Capture test" } : new[] { "Connection", "Timings", "Messages" };
-            int focus = Math.Min(nav.DetailFocus, tabs.Length - 1), width = state.DetailTabs == 4 ? 140 : 148;
-            int left = 1208 - tabs.Length * (width + 6);
+            var tabs = new List<string> { "Connection", "Timings", "Messages" };
+            if (state.PowerReport.Length > 0) tabs.Add("Power & API");
+            if (state.Capture.Length > 0) tabs.Add("Capture test");
+            int focus = Math.Min(nav.DetailFocus, tabs.Count - 1), width = state.DetailTabs >= 4 ? 140 : 148;
+            int left = 1208 - tabs.Count * (width + 6);
             // Tabs above the report leave the longer diagnostic subtitle room.
-            for (int i = 0; i < tabs.Length; i++)
+            for (int i = 0; i < tabs.Count; i++)
             {
                 Surface("tab-bg-" + i, left + i * (width + 6), 204, width, 44, 22, style: focus == i ? "primary" : "rest");
                 T("tab-" + i, tabs[i], left + i * (width + 6) + 16, 208, width - 28, 36, 17, focus == i ? Wick : Muted, weight: focus == i ? 600 : 500);
@@ -589,7 +669,8 @@ namespace TizenHueSync.Panel
             else
             {
                 string body;
-                if (focus == 3) body = state.Capture;
+                if (focus == 3 && state.PowerReport.Length > 0) body = state.PowerReport;
+                else if (focus >= 3) body = state.Capture;
                 else if (focus == 1) body = "Startup\n" + (state.Startup.Length > 0 ? state.Startup : "No startup report yet.") + "\n\nShutdown\n" + (state.Shutdown.Length > 0 ? state.Shutdown : "No shutdown report yet.");
                 else
                 {

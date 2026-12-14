@@ -22,7 +22,8 @@ namespace HueSyncProbe
         public string CaptureReport { get { return _captureReport; } }
 #endif
 
-        public NativeRuntime(SyncConfiguration config, Action<SyncConfiguration> save, Action<string> log)
+        public NativeRuntime(SyncConfiguration config, Action<SyncConfiguration> save, Action<string> log,
+            Func<bool> displayReady)
         {
             Sync = new NativeSyncService(config, _frames, save, log);
             CaptureHealth = new CaptureHealth(() => Sync.Control.HoldUntil > MonotonicClock.Instance.Now);
@@ -59,7 +60,7 @@ namespace HueSyncProbe
 #else
                         }, (kind, message) => log(kind + ": " + message), _stop.Token,
 #endif
-                            () => Sync.Control.Enabled && !Sync.Standby && Sync.State != "error",
+                            () => displayReady() && Sync.Control.Enabled && !Sync.Standby && Sync.State != "error",
                             () => Sync.Control.ColourMode == ColourModes.Dominant, CaptureHealth,
                             Sync.NeedsBottomZones, () => Sync.Control.HoldUntil > MonotonicClock.Instance.Now,
                             () => Sync.AlternativeVideoCapture);
@@ -73,6 +74,11 @@ namespace HueSyncProbe
                     if (_stop.Token.WaitHandle.WaitOne(5000)) break;
                 }
             }) { IsBackground = true, Name = "huesync-capture" };
+        }
+
+        // Start only after the service has applied the screen state and wake preference.
+        public void Start()
+        {
             _sender.Start(); _capture.Start();
         }
 

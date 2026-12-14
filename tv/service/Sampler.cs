@@ -63,6 +63,16 @@ namespace HueSyncProbe
 
         // Written by the capture thread, read when the menu asks for its report.
         static volatile bool _captureBottom = true, _capturePublished;
+        private static long _longestCaptureTicks;
+        internal static string LongestCaptureReport
+        {
+            get
+            {
+                long ticks = Interlocked.Read(ref _longestCaptureTicks);
+                return ticks == 0 ? "" : "Longest screen capture call: "
+                    + Math.Round(ticks * 1000.0 / Stopwatch.Frequency) + " ms";
+            }
+        }
 
         /// <summary>
         /// Whether lights may draw on the bottom edge of a full captured frame.
@@ -145,6 +155,12 @@ namespace HueSyncProbe
             _usingAlternative = false;
             _needsBottom = needsBottom ?? ((hCount, vCount) => true);
             _captureBottom = true; _capturePublished = false;
+            Interlocked.Exchange(ref _longestCaptureTicks, 0);
+
+            // A background service launch alone must not load video libraries.
+            while (_running && !token.IsCancellationRequested && !_menuOpened && !shouldCapture())
+                token.WaitHandle.WaitOne(250);
+            if (!_running || token.IsCancellationRequested) return;
 
             IntPtr lib = IntPtr.Zero;
             string usedPath = null;
@@ -232,6 +248,9 @@ namespace HueSyncProbe
                 {
                     if (!shouldCapture())
                     {
+                        refusals = 0;
+                        _protectedActive = false;
+                        _stillPicture.Restart();
                         LastSource = null;
                         status?.Paused();
 #if CAPTURE_MEASUREMENT
@@ -264,6 +283,12 @@ namespace HueSyncProbe
                     try { ret = useVo ? captureVideoOnly(w, h, info) : capture(w, h, info); }
                     catch (Exception ex) { log("Sampler", $"capture threw {ex.GetType().Name}"); break; }
                     long captureReturned = Stopwatch.GetTimestamp();
+                    long callTicks = captureReturned - captureStarted;
+                    if (callTicks > Interlocked.Read(ref _longestCaptureTicks))
+                        Interlocked.Exchange(ref _longestCaptureTicks, callTicks);
+                    // A screen transition may have occurred inside the native
+                    // call. Discard the result before processing or falling back.
+                    if (!_running || token.IsCancellationRequested || !shouldCapture()) continue;
                     if (useVo && ret != 0) voFail++;
                     int returnedWidth = Marshal.ReadInt32(info, 8), returnedHeight = Marshal.ReadInt32(info, 12);
                     int format = Marshal.ReadInt32(info, 24);
@@ -294,7 +319,7 @@ namespace HueSyncProbe
                             byte[] raw = BuildFrame(y, uv, w, h, top, bot, hc, vc, packet, palettes);
                             analyseTicks += stageClock.ElapsedTicks;
 
-                            if (token.IsCancellationRequested || !_running) return false;
+                            if (token.IsCancellationRequested || !_running || !shouldCapture()) return false;
                             // The consumer owns a copy before returning. Call start is
                             // observable; the actual source presentation time is unknown.
                             stageClock.Restart();
@@ -356,9 +381,7 @@ namespace HueSyncProbe
                              && FollowProtectedPicture(publish, log, token, shouldCapture, hc, vc, packet, status))
                         continue;
 
-                    // Preserve normal pacing and the existing native-error backoff.
-                    // Invalid metadata uses that same backoff, avoiding a retry spin.
-                    int remaining = accepted ? Config.FrameBudgetMs - (int)frameClock.ElapsedMilliseconds : Config.FrameBudgetMs;
+                    int remaining = health.DelayMs(_stillPicture.IsStill, (int)frameClock.ElapsedMilliseconds);
                     if (remaining > 0 && token.WaitHandle.WaitOne(remaining)) break;
                 }
             }

@@ -24,12 +24,12 @@ namespace HueSyncProbe.Ui
         private string _area = "", _error = "", _serviceState = "waiting", _stats = "", _warning = "", _capture = "", _captureProblem = "", _update = "";
         private int _pendingPower = -1, _lastPower = -1;
         private int _optimistic = -1;
-        private DateTime _optimisticUntil, _nextRequest, _requestStarted;
+        private double _optimisticUntil, _nextRequest, _requestStarted;
         private AppControl _request;
         private long _requestId;
         private int _requestPower = -1, _failedRequests;
         private string _connectionError = "";
-        private string _startup = "", _shutdown = "";
+        private string _startup = "", _shutdown = "", _powerReport = "";
         private readonly Stopwatch _closing = new Stopwatch();
         private bool _exiting, _startOnClose;
         private PanelColourChoice _colourChoice = new PanelColourChoice();
@@ -37,6 +37,10 @@ namespace HueSyncProbe.Ui
         private string _wantedCapture, _reportedCapture;
         private PanelBrightnessChoice _brightnessChoice = new PanelBrightnessChoice();
         private PanelWakeChoice _wakeChoice = new PanelWakeChoice();
+        private PanelArtChoice _artChoice = new PanelArtChoice();
+        private PanelAfterSyncChoice _afterSyncChoice = new PanelAfterSyncChoice();
+        private string _artStatus = "";
+        private bool _artPaused, _artSeen;
         private PanelAreaChoice _areaChoice = new PanelAreaChoice();
         private readonly PanelSetup _setup = new PanelSetup();
         private bool _refreshAreas = true, _areasLoading;
@@ -44,7 +48,8 @@ namespace HueSyncProbe.Ui
         private string _apiCode = "", _apiAddress = "", _apiRegistered = "";
         private int _apiPort = 8765, _apiClients;
         // A pending Forget devices request's ID, resent until a reply arrives; "" when none.
-        private string _apiForget = "";
+        private string _apiForget = "", _apiForgetName;
+        private string[] _apiNames = new string[0];
 
         protected override void OnCreate()
         {
@@ -68,7 +73,7 @@ namespace HueSyncProbe.Ui
         private PanelViewState ViewState()
         {
             bool on = _enabled;
-            if (_optimistic >= 0 && DateTime.UtcNow < _optimisticUntil) on = _optimistic == 1;
+            if (_optimistic >= 0 && MonotonicSeconds() < _optimisticUntil) on = _optimistic == 1;
             else _optimistic = -1;
             return new PanelViewState
             {
@@ -78,10 +83,13 @@ namespace HueSyncProbe.Ui
                 ConnectionError = _connectionError, Error = _error, Warning = _warning,
                 Areas = _areaChoice, Colours = _colourChoice, AreasLoading = _areasLoading,
                 Response = _responseChoice, Brightness = _brightnessChoice, Wake = _wakeChoice,
+                Art = _artChoice, ArtStatus = _artStatus, ArtPaused = _artPaused, ArtSeen = _artSeen, AfterSync = _afterSyncChoice,
+                PowerReport = _powerReport,
                 AlternativeCapture = (_wantedCapture ?? _reportedCapture) == "true",
                 CaptureChoiceAvailable = !string.IsNullOrEmpty(_reportedCapture),
                 AreasError = _areasError, Startup = _startup, Shutdown = _shutdown, Stats = _stats, Capture = _capture, CaptureProblem = _captureProblem,
                 ApiCode = _apiCode, ApiAddress = _apiAddress, ApiRegistered = _apiRegistered, ApiPort = _apiPort, ApiClients = _apiClients,
+                ApiNames = _apiNames,
                 Setup = _setup, LightColours = _lightColours.Current(MonotonicSeconds()), Sending = _sending, UpdateVersion = _update,
             };
         }
@@ -101,11 +109,11 @@ namespace HueSyncProbe.Ui
                 }
                 return true;
             }
-            if (_request != null && (DateTime.UtcNow - _requestStarted).TotalSeconds > 4)
+            if (_request != null && MonotonicSeconds() - _requestStarted >= 4)
             {
-                FailRequest("The Hue service did not reply.\nRestart the TV, then open Overscan again.");
+                FailRequest(PanelConnection.Timeout);
             }
-            if (_foreground && _request == null && _failedRequests < 3 && DateTime.UtcNow >= _nextRequest) SendControl();
+            if (_foreground && _request == null && _failedRequests < PanelConnection.MaxAttempts && MonotonicSeconds() >= _nextRequest) SendControl();
             Render();
             return true;
         }
@@ -117,8 +125,8 @@ namespace HueSyncProbe.Ui
 
         private void SendControl()
         {
-            _nextRequest = DateTime.UtcNow.AddSeconds(2);
-            _requestStarted = DateTime.UtcNow;
+            _nextRequest = MonotonicSeconds() + 2;
+            _requestStarted = MonotonicSeconds();
             long id = ++_requestId;
             int power = _pendingPower;
             _pendingPower = -1;
@@ -133,6 +141,7 @@ namespace HueSyncProbe.Ui
                 request.ExtraData.Add("api_pairing", _foreground && _navigation.Page == PanelPage.Api ? "open" : "close");
                 string forget = _apiForget;
                 if (forget.Length > 0) request.ExtraData.Add("api_forget", forget);
+                if (forget.Length > 0 && _apiForgetName != null) request.ExtraData.Add("api_forget_name", _apiForgetName);
                 if (_setup.Ready)
                 {
                     if (power >= 0) request.ExtraData.Add("enabled", power == 1 ? "true" : "false");
@@ -141,6 +150,8 @@ namespace HueSyncProbe.Ui
                     if (_wantedCapture != null) request.ExtraData.Add("alternative_video_capture", _wantedCapture);
                     _brightnessChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
                     _wakeChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
+                    _artChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
+                    _afterSyncChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
                     // While the brightness picker is open the lights show its highlighted level.
                     string preview = _navigation.BrightnessPreview;
                     if (preview != null) request.ExtraData.Add("brightness_preview", preview);
@@ -155,20 +166,18 @@ namespace HueSyncProbe.Ui
                     {
                         if (result != AppControlReplyResult.Succeeded || reply == null)
                         {
-                            FailRequest("The TV could not start the Hue service.\nRestart the TV, then try again.");
+                            FailRequest(PanelConnection.LaunchFailed);
                             return;
                         }
-                        string version = Read(reply, "version");
-                        if (version != PanelProtocol.Version)
-                        {
-                            FailRequest("An older Hue service is still running.\nRestart the TV to load " + PanelProtocol.Version + ".");
-                            return;
-                        }
-                        ReadStatus(reply);
+                        string versionError = PanelConnection.VersionError(Read(reply, "version"));
+                        if (versionError.Length > 0) { FailRequest(versionError); return; }
+                        ReadStatus(reply, request);
+                        if (PanelCloseRequest.PowerConfirmed(_requestPower, _lastPower, _pendingPower, Read(reply, "enabled")))
+                            _lastPower = _optimistic = -1;
                         if (_apiForget == forget) _apiForget = "";
                         _request = null; _requestPower = -1;
                         _reached = true; _connectionError = ""; _failedRequests = 0;
-                        if (_pendingPower >= 0) _nextRequest = DateTime.MinValue;
+                        if (_pendingPower >= 0) _nextRequest = 0;
                     }
                     catch (Exception ex) { FailRequest("Could not read the Hue service reply (" + ex.GetType().Name + ")."); }
                 });
@@ -180,7 +189,7 @@ namespace HueSyncProbe.Ui
             }
         }
 
-        private void ReadStatus(AppControl reply)
+        private void ReadStatus(AppControl reply, AppControl request)
         {
             if (_setup.ReadStatus(key => Read(reply, key))) ClearBridgeIntents();
             _enabled = Read(reply, "enabled") == "true";
@@ -197,17 +206,26 @@ namespace HueSyncProbe.Ui
             if (_setup.Stage == "ready" && _setup.Message.Length != 0) _warning = _setup.Message;
             _startup = Read(reply, "startup");
             _shutdown = Read(reply, "shutdown");
-            _colourChoice.ReadStatus(Read(reply, "colour_mode"));
-            _responseChoice.ReadStatus(Read(reply, "response_mode"));
-            _brightnessChoice.ReadStatus(Read(reply, "brightness"));
+            _powerReport = Read(reply, "power_report");
+            _colourChoice.ReadStatus(Read(reply, "colour_mode"), Read(request, "colour_mode"));
+            _responseChoice.ReadStatus(Read(reply, "response_mode"), Read(request, "response_mode"));
+            _brightnessChoice.ReadStatus(Read(reply, "brightness"), Read(request, "brightness"));
             _reportedCapture = Read(reply, "alternative_video_capture");
-            _wakeChoice.ReadStatus(Read(reply, "resume_on_wake"));
-            _areaChoice.ReadStatus(Read(reply, "area_id"), _area, Read(reply, "areas"));
+            if (_wantedCapture == _reportedCapture && Read(request, "alternative_video_capture") == _reportedCapture)
+                _wantedCapture = null;
+            _wakeChoice.ReadStatus(Read(reply, "resume_on_wake"), Read(request, "resume_on_wake"));
+            _artChoice.ReadStatus(Read(reply, "art_mode_policy"), Read(request, "art_mode_policy"));
+            _afterSyncChoice.ReadStatus(Read(reply, "after_sync"), Read(request, "after_sync"));
+            _artStatus = Read(reply, "art_mode");
+            _artPaused = Read(reply, "art_paused") == "true";
+            _artSeen = Read(reply, "art_seen") == "true";
+            _areaChoice.ReadStatus(Read(reply, "area_id"), _area, Read(reply, "areas"), Read(request, "area_id"));
             _areasLoading = Read(reply, "areas_loading") == "true";
             _areasError = Read(reply, "areas_error");
             _apiCode = Read(reply, "api_code");
             _apiAddress = Read(reply, "api_address");
             _apiRegistered = Read(reply, "api_registered");
+            _apiNames = Read(reply, "api_names").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
             if (!int.TryParse(Read(reply, "api_port"), NumberStyles.None, CultureInfo.InvariantCulture, out _apiPort)) _apiPort = 8765;
             int.TryParse(Read(reply, "api_clients"), NumberStyles.None, CultureInfo.InvariantCulture, out _apiClients);
         }
@@ -220,6 +238,8 @@ namespace HueSyncProbe.Ui
             _brightnessChoice = new PanelBrightnessChoice();
             _wantedCapture = _reportedCapture = null;
             _wakeChoice = new PanelWakeChoice();
+            _artChoice = new PanelArtChoice(); _artPaused = _artSeen = false; _artStatus = "";
+            _afterSyncChoice = new PanelAfterSyncChoice();
             _refreshAreas = true;
             _lightColours.Clear();
         }
@@ -230,9 +250,11 @@ namespace HueSyncProbe.Ui
             _requestPower = -1;
             _request = null; _requestId++;
             _reached = false; _connectionError = error;
-            _failedRequests++;
+            // Relaunching a service that answered with another version won't
+            // replace it. Wait for Retry or the next time the menu opens.
+            _failedRequests = error == PanelConnection.Mismatch ? PanelConnection.MaxAttempts : _failedRequests + 1;
             _refreshAreas = true;
-            _nextRequest = DateTime.UtcNow.AddSeconds(2);
+            _nextRequest = MonotonicSeconds() + 2;
             Tizen.Log.Info("TizenHueSync", error.Replace('\n', ' '));
             // Tizen retains reply callbacks until a reply arrives. Bound
             // automatic retries when a crashed/old service never answers.
@@ -248,7 +270,7 @@ namespace HueSyncProbe.Ui
                 request.ExtraData.Add("api_pairing", "close");
                 if (_setup.Ready && _wantedCapture != null) request.ExtraData.Add("alternative_video_capture", _wantedCapture);
                 PanelCloseRequest.WriteClose((key, value) => request.ExtraData.Add(key, value),
-                    _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice, _wakeChoice);
+                    _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice, _wakeChoice, _artChoice, _afterSyncChoice);
                 AppControl.SendLaunchRequest(request);
             }
             catch (Exception) { /* the eight-second lease still expires */ }
@@ -272,33 +294,45 @@ namespace HueSyncProbe.Ui
                 if (!_setup.Ready) request.ExtraData.Add("setup_cancel", "true");
                 request.ExtraData.Add("api_pairing", "close");
                 if (_setup.Ready && _wantedCapture != null) request.ExtraData.Add("alternative_video_capture", _wantedCapture);
+                int closePower = _setup.Ready ? _lastPower : -1;
                 PanelCloseRequest.WriteClose((key, value) => request.ExtraData.Add(key, value),
-                    _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice, _wakeChoice);
-                // Capture the requested choices before a reply updates the list.
-                string wantedArea = _areaChoice.Selected, wantedColour = _colourChoice.Selected;
-                string wantedResponse = _responseChoice.Selected, wantedBrightness = _brightnessChoice.Selected;
+                    closePower, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice, _wakeChoice, _artChoice, _afterSyncChoice);
                 AppControl.SendLaunchRequest(request, (launch, reply, result) =>
                 {
                     if (closeId != _requestId || !_closing.IsRunning) return;
                     if (!_startOnClose)
                     {
-                        if (result == AppControlReplyResult.Succeeded && reply != null) FinishClose();
+                        if (result == AppControlReplyResult.Succeeded && reply != null)
+                        {
+                            try
+                            {
+                                if (Read(reply, "version") == PanelProtocol.Version) ReadStatus(reply, request);
+                                if (PanelCloseRequest.PowerConfirmed(closePower, _lastPower, -1, Read(reply, "enabled")))
+                                    _lastPower = -1;
+                            }
+                            catch (Exception) { /* a bad reply must never prevent BACK */ }
+                            FinishClose();
+                        }
                         return;
                     }
                     try
                     {
                         if (result != AppControlReplyResult.Succeeded || reply == null)
                         { FailStart("The TV service could not confirm sync. Try again or open Help."); return; }
-                        if (Read(reply, "version") != PanelProtocol.Version)
-                        { FailStart("An older Hue service is still running. Restart the TV to load " + PanelProtocol.Version + "."); return; }
-                        ReadStatus(reply);
+                        string versionError = PanelConnection.VersionError(Read(reply, "version"));
+                        if (versionError.Length > 0) { FailStart(versionError); return; }
+                        ReadStatus(reply, request);
                         _pendingPower = -1;
                         _optimistic = -1;
                         if (PanelCloseRequest.StartWasAccepted(Read(reply, "version"), Read(reply, "enabled"),
-                            Read(reply, "state"), Read(reply, "warning"), wantedArea, Read(reply, "area_id"),
-                            wantedColour, Read(reply, "colour_mode"), wantedResponse, Read(reply, "response_mode"),
-                            wantedBrightness, Read(reply, "brightness")) &&
-                            (_wantedCapture == null || string.IsNullOrEmpty(_reportedCapture) || _wantedCapture == _reportedCapture)) FinishClose();
+                            Read(reply, "state"), Read(reply, "warning"), _areaChoice.Selected, Read(reply, "area_id"),
+                            _colourChoice.Selected, Read(reply, "colour_mode"), _responseChoice.Selected, Read(reply, "response_mode"),
+                            _brightnessChoice.Selected, Read(reply, "brightness")) && !_artPaused && !_afterSyncChoice.Pending &&
+                            (_wantedCapture == null || string.IsNullOrEmpty(_reportedCapture) || _wantedCapture == _reportedCapture))
+                        {
+                            _lastPower = -1;
+                            FinishClose();
+                        }
                         else FailStart("Sync or a setting wasn't confirmed. Open Help before trying again.", true);
                     }
                     catch (Exception ex) { FailStart("Could not read the start reply (" + ex.GetType().Name + ")."); }
@@ -364,13 +398,13 @@ namespace HueSyncProbe.Ui
                 case PanelActionKind.Close: ClosePanel(); return;
                 case PanelActionKind.StartAndClose:
                     _pendingPower = _lastPower = _optimistic = 1;
-                    _optimisticUntil = DateTime.UtcNow.AddSeconds(3);
+                    _optimisticUntil = MonotonicSeconds() + 3;
                     ClosePanel(true);
                     if (!_exiting) Render();
                     return;
                 case PanelActionKind.Power:
                     _pendingPower = _lastPower = _optimistic = action.Value == "true" ? 1 : 0;
-                    _optimisticUntil = DateTime.UtcNow.AddSeconds(3);
+                    _optimisticUntil = MonotonicSeconds() + 3;
                     break;
                 case PanelActionKind.Area: _areaChoice.Select(action.Value); break;
                 case PanelActionKind.Colour: _colourChoice.Select(action.Value); break;
@@ -378,6 +412,8 @@ namespace HueSyncProbe.Ui
                 case PanelActionKind.Brightness: _brightnessChoice.Select(action.Value); break;
                 case PanelActionKind.AlternativeCapture: _wantedCapture = action.Value; break;
                 case PanelActionKind.Wake: _wakeChoice.Select(action.Value == "true"); break;
+                case PanelActionKind.Art: _artChoice.Select(action.Value); break;
+                case PanelActionKind.AfterSync: _afterSyncChoice.Select(action.Value); break;
                 case PanelActionKind.Preview: break; // only needs the request sent below
                 case PanelActionKind.RefreshAreas: _refreshAreas = true; break;
                 case PanelActionKind.Setup:
@@ -385,11 +421,13 @@ namespace HueSyncProbe.Ui
                     _setup.Request(action.Value, action.Parameter);
                     break;
                 case PanelActionKind.CancelSetup: _setup.Cancel(); break;
-                case PanelActionKind.ApiForget: _apiForget = Guid.NewGuid().ToString("N"); break;
+                case PanelActionKind.ApiForget:
+                    _apiForget = Guid.NewGuid().ToString("N"); _apiForgetName = action.Value; break;
             }
-            if (action.Kind != PanelActionKind.None)
+            if (action.Kind != PanelActionKind.None && (_failedRequests < PanelConnection.MaxAttempts
+                || action.Kind == PanelActionKind.Retry || action.Kind == PanelActionKind.Power))
             {
-                _nextRequest = DateTime.MinValue;
+                _nextRequest = 0;
                 _failedRequests = 0;
                 // Dispatch immediately when free; preserve the fast power-off path.
                 if (_request == null) SendControl();
@@ -405,7 +443,7 @@ namespace HueSyncProbe.Ui
         {
             base.OnResume();
             if (_closing.IsRunning) return;
-            _foreground = true; _renderer?.ResumeMotion(); _nextRequest = DateTime.MinValue; _failedRequests = 0;
+            _foreground = true; _renderer?.ResumeMotion(); _nextRequest = 0; _failedRequests = 0;
             _refreshAreas = true;
         }
         protected override void OnTerminate()

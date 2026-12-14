@@ -1,6 +1,58 @@
 # Changelog
 
-## 1.2.7 — Prerelease (not yet installed on a TV)
+## 1.2.10 — Unreleased
+
+- [Settings → When sync stops](docs/tv-menu.md#when-sync-stops) lets Hue
+  handle the lights after a stop, standby, Art Mode pause or interrupted
+  stream. Automatic follows a recognized stop setting for the current Hue
+  area. Choose **Hue app** to prevent any TV restore or retry, or
+  **Overscan** to use the TV's saved settings.
+- **Last restore** identifies who handled the lights. A Hue handoff shows
+  readings before and after sync, including the range for multiple white
+  bulbs. This build still needs [device verification](docs/TESTING.md).
+
+## 1.2.9 — Private test build
+
+- Before sync, Overscan waits for a snapshot of every light in the area.
+  On Stop or an interrupted session, it restores power, brightness and
+  supported colors, white temperatures and gradients. It checks the result
+  with the Hue Bridge and retries a mismatched light once. A short automatic
+  reconnect can reuse the original snapshot if cleanup failed.
+- Automatic returns from Art Mode or sleep fade into the live picture over
+  about 1.5 seconds. A new manual start remains immediate.
+- Art Mode checks run in the background. Screen changes can pause capture
+  without waiting for the Art app. Stable pictures use fewer capture calls.
+- The menu identifies a service timeout or version mismatch.
+  **Help → Technical details → Power & API** shows launch timing, saved
+  sync, the longest screen capture call and the last restoration result.
+- [Device verification is pending](docs/TESTING.md). The cause of a reboot
+  seen on the 2022 Frame with 1.2.8 is unknown.
+
+## 1.2.8 — Private test build
+
+- The TV can start its background service at boot on supported firmware.
+  **Resume on wake** controls whether previously enabled sync resumes
+  automatically. A manual Stop persists. On standby, the service releases
+  the room and waits for a fresh picture before starting again.
+- **Settings → Art Mode** keeps syncing artwork by default. Frame owners
+  can choose to pause from a TV signal or from a paired automation.
+  The menu records whether it saw Art Mode during the current session.
+- **Settings → External access** pairs Home Assistant and other local clients.
+  The TV opens a single local HTTP port while pairing or while a device is
+  registered. You can forget one device or all of them.
+  Thanks to @NullScope for the API, boot support and menu work in
+  [pull request 9](https://github.com/burkben/Overscan/pull/9) and the
+  [community Home Assistant integration](https://github.com/NullScope/overscan-homeassistant).
+- The [versioned API](docs/api.md) supports authenticated sync commands,
+  brightness, color, response and Entertainment area selection. Room lists
+  and settings require a key. See the [Home Assistant examples](docs/home-assistant.md).
+  The TV menu retires confirmed commands so closing it preserves newer
+  client changes. Thanks to @printharsh for the settings proposal and
+  power acknowledgement in [pull request 15](https://github.com/burkben/Overscan/pull/15).
+- [Host checks and remaining device tests](docs/TESTING.md) cover both
+  wake settings, Art Mode, setup, permissions and credential removal.
+
+## 1.2.7 — Prerelease
 
 - **Help & details → Alternative video capture** is a new switch, off by
   default, including after an update. It is offered only on a TV where the

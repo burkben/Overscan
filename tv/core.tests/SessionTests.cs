@@ -10,7 +10,7 @@ namespace TizenHueSync.Core.Tests
 {
     public class SessionTests
     {
-        sealed class FakeBridge : IBridgeClient
+        internal sealed class FakeBridge : IBridgeClient
         {
             public readonly List<string> Trace = new List<string>();
             public readonly List<string> AreaTrace = new List<string>();
@@ -28,16 +28,22 @@ namespace TizenHueSync.Core.Tests
                     ?? NativeOracle.Data["parsed"][0]["area"]).DeepClone();
             }
             public IReadOnlyList<string> LightIdsFor(JObject area, CancellationToken token)
-            { Step("lights", token); return new[] { "off", "white", "colour" }; }
+            { Step("lights", token); return NativeOracle.Data["states"].Select(s => (string)s["id"]).ToArray(); }
+            public IReadOnlyDictionary<string, string> RendererLights(CancellationToken token)
+            { token.ThrowIfCancellationRequested(); return new Dictionary<string, string>(); }
             public IReadOnlyList<JObject> LightStates(IReadOnlyList<string> ids, CancellationToken token)
             { Step("snapshot", token); return NativeOracle.Data["states"].Cast<JObject>().ToArray(); }
             public void SetTransitionTimeZero(IReadOnlyList<string> ids, CancellationToken token) { Step("transition", token); }
             public void SetStreaming(string id, bool start, CancellationToken token)
             { AreaTrace.Add((start ? "start:" : "stop:") + id); Step(start ? "start" : "stop", token); }
-            public void RestoreLightStates(IReadOnlyList<JObject> states, CancellationToken token)
+            public HueStopAction StopActionFor(string id, CancellationToken token) => HueStopAction.None;
+            public LightRestoreResult RestoreLightStates(IReadOnlyList<JObject> states, CancellationToken token)
             {
                 Step("restore", token);
                 NativeOracle.EqualJson(NativeOracle.Data["states"], new JArray(states));
+                var result = new LightRestoreResult();
+                foreach (var state in states) result.Record(state, state, true, false);
+                return result;
             }
             public void Dispose() { Trace.Add("dispose"); }
         }
@@ -54,7 +60,7 @@ namespace TizenHueSync.Core.Tests
         static void Publish(FrameMailbox mailbox, double at)
         { mailbox.Publish(1, 1, Enumerable.Repeat((byte)90, 12).ToArray(), at); }
 
-        static JArray AreaOptions()
+        internal static JArray AreaOptions()
         {
             var first = (JObject)NativeOracle.Data["parsed"][0]["area"].DeepClone();
             first["metadata"] = new JObject { ["name"] = "Upstairs" };

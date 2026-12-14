@@ -18,17 +18,21 @@ namespace HueSyncProbe
         private PairingController _pairing;
         private ScreenWatch _screen;
         private readonly object _runtimeGate = new object();
+        // Serialize remote changes with the menu's command-and-reply pair.
+        // Otherwise a later remote change can land between applying a TV
+        // choice and acknowledging it, causing the menu to retry that choice.
+        private readonly object _controlsGate = new object();
         private NativeSyncService Sync { get { return _runtime?.Sync; } }
         private string _startupError = "";
         private volatile string _lastStats = "";
         private static readonly Stopwatch StartupWatch = new Stopwatch();
         private volatile string _loadTiming = "";
-        private int _areaRefresh;
         private const string ApiClientsKey = "huesync.api.clients.v2";
         private LocalApi _api;
         private ApiAccess _apiAccess;
         private string _apiAddress, _apiForgotten;
         private LaunchRecord _launches;
+        private string _startupPower = "not set up";
         private string _guardReset = "";
         private bool _serviceStarting;
         private const string UpdateKey = "huesync.update.v1";
@@ -41,8 +45,7 @@ namespace HueSyncProbe
         {
             base.OnCreate();
             // Before PairingController starts the runtime and its capture thread.
-            // The service starts at boot (on-boot in the manifest) or when the menu
-            // opens it, so this runs on both.
+            // Apply the same policy at boot, restart or first menu launch.
             var outcome = SamplerGuard.Outcome.NothingToClear; string step = null; Exception failure = null;
             try { outcome = SamplerGuard.ResetOncePerBoot(LaunchRecord.CurrentBoot(), out step); }
             catch (Exception ex) { failure = ex; }
@@ -59,7 +62,7 @@ namespace HueSyncProbe
             {
                 stage = "watching the screen state";
                 // Before the runtime exists: StartRuntime reads the first state.
-                _screen = new ScreenWatch(on => Sync?.ScreenChanged(on), Log);
+                _screen = new ScreenWatch(() => Sync, Log);
                 stage = "starting on-TV setup";
                 // The runtime this starts follows resume on wake; see StartRuntime.
                 _serviceStarting = true;
@@ -79,13 +82,13 @@ namespace HueSyncProbe
                     AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName()).ToArray());
                 Log(_startupError);
             }
-            // The local API: unauthenticated GET /status; /start and /stop need a
-            // key that a device gets from /register with the code the menu shows.
+            // GET /v1/status is public. Controls and settings require a key
+            // issued by /v1/register with the code shown in the menu.
             // The port opens only once a device is registered, or while the menu
             // shows a code.
             _apiAccess = new ApiAccess(() => Preference.Contains(ApiClientsKey) ? Preference.Get<string>(ApiClientsKey) : null,
                 value => Preference.Set(ApiClientsKey, value));
-            _api = new LocalApi(LocalApi.DefaultPort, _apiAccess, StatusJson, SetSyncFromApi, Log);
+            _api = new LocalApi(LocalApi.DefaultPort, _apiAccess, StatusJson, SetSyncFromApi, Log, SettingsFromApi);
             _api.Refresh();
         }
 
@@ -103,31 +106,61 @@ namespace HueSyncProbe
                 + "}";
         }
 
+        // Check setup against the runtime being controlled. A concurrent
+        // reset cannot replace that runtime halfway through a command.
+        private bool ApiReady(NativeRuntime runtime)
+        {
+            var pairing = _pairing;
+            return runtime != null && runtime == _runtime && !runtime.Token.IsCancellationRequested
+                && !_stop.IsCancellationRequested && pairing != null && pairing.AllowsControls(pairing.Status.Context);
+        }
+
+        private ApiReply SettingsFromApi(string path)
+        {
+            var runtime = _runtime;
+            if (!ApiReady(runtime)) return ApiReply.Error("open Overscan on the TV to finish setup");
+            lock (_runtimeGate)
+            lock (_controlsGate)
+            {
+                if (!ApiReady(runtime)) return ApiReply.Error("TV setup changed. Try again");
+                if (path.StartsWith("/v1/art-mode/", StringComparison.Ordinal)) _screen?.Check();
+                return ApiSettings.Handle(runtime.Sync, runtime.Token, path);
+            }
+        }
+
         /// <summary>
-        /// /start and /stop, after the API key was checked. Same conditions as the
-        /// menu's Start: setup finished, a room chosen and capture available.
-        /// /start also needs the screen on; stopping is always allowed.
+        /// After authentication and setup, /v1/stop works even in standby.
+        /// /v1/start requires an available sender, a room and capture.
+        /// It is refused when the display reports the screen is off.
         /// Returns null, or why sync was not changed. Runs on the API thread.
         /// </summary>
         private string SetSyncFromApi(bool enabled)
         {
-            var pairing = _pairing;
             var runtime = _runtime;
-            var sync = runtime?.Sync;
-            if (pairing == null || sync == null || !pairing.AllowsControls(pairing.Status.Context))
+            if (!ApiReady(runtime))
                 return "Overscan is not set up on this TV yet; open it on the TV";
+            lock (_runtimeGate)
+            lock (_controlsGate)
+            {
+                if (!ApiReady(runtime)) return "TV setup changed. Try again";
+                return ApplyPower(runtime, enabled);
+            }
+        }
+
+        private string ApplyPower(NativeRuntime runtime, bool enabled)
+        {
+            var sync = runtime.Sync;
             if (enabled && string.IsNullOrEmpty(sync.AreaId)) return "choose a room in Overscan on the TV first";
             if (enabled && runtime.CaptureHealth.Status == CaptureHealth.Unavailable) return "this TV doesn't let Overscan read the screen";
-            if (enabled && ScreenState.Current() == ScreenState.Off) return "the TV screen is off";
             if (enabled)
             {
                 // A start ends a standby as opening the menu does: one left from
                 // when the TV turned off, or from the service start without
                 // resume on wake. Read the screen first, as the menu does.
                 _screen?.Check();
-                sync.MenuOpened();
+                return sync.StartIfAwake();
             }
-            sync.SetEnabled(enabled);
+            sync.SetEnabled(false);
             return null;
         }
 
@@ -140,17 +173,21 @@ namespace HueSyncProbe
         protected override void OnAppControlReceived(AppControlReceivedEventArgs e)
         {
             base.OnAppControlReceived(e);
-            ReceivedAppControl request = e.ReceivedAppControl;
-            try { _launches?.Record(request.Operation, request.Uri, request.CallerApplicationId); }
+            lock (_controlsGate) HandleControl(e.ReceivedAppControl);
+        }
+
+        private void HandleControl(ReceivedAppControl request)
+        {
+            try { _launches?.Record(request.Operation, request.Uri, request.CallerApplicationId, StartupWatch.Elapsed.TotalSeconds); }
             catch (Exception ex) { Log("Could not record the launch (" + ex.GetType().Name + ")."); }
-            // Only the bundled panel and API keys it let a device register control
-            // the stream. No credential-bearing AppControl messages exist.
+            // Only the bundled panel may send commands or receive the panel
+            // reply, which can carry setup details and an active pairing code.
+            bool fromPanel = false;
             string error = "";
             try
             {
-                if (request.CallerApplicationId != UiAppId)
-                    error = "The Hue service did not recognize its control panel. Restart the TV and reopen Overscan.";
-                else
+                fromPanel = request.CallerApplicationId == UiAppId;
+                if (fromPanel)
                 {
                     // The TV is up: the color sampler may load before sync is on.
                     Sampler.MenuOpened();
@@ -160,14 +197,16 @@ namespace HueSyncProbe
                         if (pairing == "open") { _apiAccess?.OpenPairing(); _apiAddress = LocalApi.LocalAddress(); }
                         else _apiAccess?.ClosePairing();
                     }
-                    // Forget devices. The menu repeats the request until a reply arrives;
-                    // its ID keeps a repeat from removing a device that registered since.
+                    // The menu repeats a removal request until a reply arrives.
+                    // Its ID keeps a repeat from removing a device that registered since.
                     if (request.ExtraData.TryGet("api_forget", out string forget) && forget.Length > 0
                         && forget != _apiForgotten && _apiAccess != null)
                     {
-                        if (!_apiAccess.ForgetAll()) throw new ConfigurationException("The registered devices could not be forgotten. Try again.");
+                        bool one = request.ExtraData.TryGet("api_forget_name", out string name);
+                        if (!(one ? _apiAccess.Forget(name) : _apiAccess.ForgetAll()))
+                            throw new ConfigurationException("Could not forget the selected devices. Try again.");
                         _apiForgotten = forget;
-                        Log("API: forgot all registered devices.");
+                        Log(one ? "API: forgot one registered device." : "API: forgot all registered devices.");
                     }
                     // Open or close the port to match.
                     _api?.Refresh();
@@ -192,14 +231,20 @@ namespace HueSyncProbe
                             // from the last time the TV was off. Read the state now:
                             // the menu can open before the next periodic check.
                             _screen?.Check();
-                            sync?.MenuOpened();
                             if (request.ExtraData.TryGet("hold_seconds", out string hold)
                                 && double.TryParse(hold, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds))
+                            {
+                                // A late pause or exit packet must not resume a sleeping room.
+                                if (seconds > 0) sync?.MenuOpened();
                                 sync?.Hold(seconds);
+                            }
+                            // A Stop in this same request must use the new choice.
+                            if (request.ExtraData.TryGet("after_sync", out string afterSync)) sync?.SetAfterSync(afterSync);
                             if (request.ExtraData.TryGet("enabled", out string enabled))
                             {
                                 if (enabled != "true" && enabled != "false") throw new ArgumentException();
-                                sync?.SetEnabled(enabled == "true");
+                                if (enabled == "true") error = sync?.StartIfAwake() ?? "";
+                                else sync?.SetEnabled(false);
                             }
                             if (request.ExtraData.TryGet("colour_mode", out string mode)) sync?.SetColourMode(mode);
                             if (request.ExtraData.TryGet("response_mode", out string response)) sync?.SetResponseMode(response);
@@ -224,11 +269,14 @@ namespace HueSyncProbe
                                 if (wake != "true" && wake != "false") throw new ArgumentException();
                                 sync?.SetResumeOnWake(wake == "true");
                             }
+                            if (request.ExtraData.TryGet("art_mode_policy", out string policy) && sync != null)
+                                sync.SetArtModePolicy(policy);
                             // Sent only while the menu's brightness picker is open. A request
                             // without it, including the close request, ends the preview.
                             request.ExtraData.TryGet("brightness_preview", out string preview);
                             sync?.PreviewBrightness(string.IsNullOrEmpty(preview) ? null : preview);
-                            if (request.ExtraData.TryGet("areas_refresh", out string refresh) && refresh == "true") RefreshAreas();
+                            if (request.ExtraData.TryGet("areas_refresh", out string refresh) && refresh == "true")
+                                sync?.RequestAreas(_runtime.Token, force: true);
                             if (request.ExtraData.TryGet("area_id", out string area)) sync?.SelectArea(area);
                         }
                     }
@@ -242,7 +290,12 @@ namespace HueSyncProbe
             }
             // Reply once. A transport failure must not throw out of the Tizen
             // event handler or recursively retry the same broken reply.
-            try { Reply(request, error); }
+            try
+            {
+                if (fromPanel) Reply(request, error);
+                else if (request.IsReplyRequest)
+                    request.ReplyToLaunchRequest(new AppControl(), AppControlReplyResult.Failed);
+            }
             catch (Exception ex) { Log("Could not reply to the panel (" + ex.GetType().Name + ")."); }
         }
 
@@ -255,10 +308,19 @@ namespace HueSyncProbe
             var sync = runtime?.Sync;
             string effectiveError = error != "" ? error : _startupError != "" ? _startupError : sync?.Error;
             string sampler = Sampler.SamplerReport, edge = Sampler.CaptureEdgeReport, still = Sampler.StillPictureReport;
-            sampler = _guardReset + (sampler.Length == 0 ? "" : "\n" + sampler);
-            if (_api != null)
-                sampler = _api.Report + (_launches == null ? "" : "\nLaunch: " + _launches.Summary)
-                    + (sampler.Length == 0 ? "" : "\n" + sampler);
+            string longest = Sampler.LongestCaptureReport;
+            string power = (_screen?.Report ?? "TV screen: unavailable")
+                + (sync == null ? "" : "\nResume on wake: " + (sync.ResumeOnWake ? "on" : "off")
+                    + "\nArt Mode choice: " + ArtMode.Label(sync.ArtModePolicy)
+                    + (sync.ArtSeen ? " (artwork detected this session)" : ""))
+                + "\nService uptime: " + ((long)StartupWatch.Elapsed.TotalSeconds).ToString(CultureInfo.InvariantCulture) + "s"
+                + (_launches == null ? "" : "\nLaunch: " + _launches.Summary)
+                + (string.IsNullOrEmpty(_launches?.MenuTiming) ? "" : "\n" + _launches.MenuTiming)
+                + "\nSaved sync at launch: " + _startupPower + (sync == null ? "" : ", now " + (sync.Control.Enabled ? "on" : "off") + " (" + sync.State + ")")
+                + (string.IsNullOrEmpty(sync?.RestoreReport) ? "" : "\n" + sync.RestoreReport)
+                + (longest.Length == 0 ? "" : "\n" + longest)
+                + (_api == null ? "" : "\n" + _api.Report)
+                + "\n" + _guardReset;
             // Without this key the menu does not show the switch.
             bool captureChoice = sync != null && Sampler.ScreenCaptureMissing;
             if (captureChoice) reply.ExtraData.Add("alternative_video_capture", sync.AlternativeVideoCapture ? "true" : "false");
@@ -276,21 +338,23 @@ namespace HueSyncProbe
                     + (edge.Length == 0 ? "" : "\n" + edge)
                     + (sampler.Length == 0 ? "" : "\n" + sampler)
                     + (still.Length == 0 ? "" : "\n" + still)
-                    + (_screen == null ? "" : "\n" + _screen.Report)
                     + "\n" + _updates.Report(PanelProtocol.Version), sync?.ShutdownReport,
                 sync?.Control.ColourMode, sync?.AreaId, sync?.AreasJson, sync?.AreasError,
-                Volatile.Read(ref _areaRefresh) != 0, sync?.Control.ResponseMode
+                sync?.AreasLoading == true, sync?.Control.ResponseMode
 #if CAPTURE_MEASUREMENT
                 , capture: runtime?.CaptureReport
 #endif
                 , lightColours: sync?.LightColours, captureProblem: runtime?.CaptureHealth.Status,
                 brightness: sync?.Control.Brightness, updateVersion: _updates.NewerThan(PanelProtocol.Version),
-                resumeOnWake: sync == null ? null : sync.ResumeOnWake ? "true" : "false");
+                resumeOnWake: sync == null ? null : sync.ResumeOnWake ? "true" : "false",
+                artModePolicy: sync?.ArtModePolicy, artStatus: sync?.ArtStatus, artPaused: sync?.ArtPaused == true,
+                artSeen: sync?.ArtSeen == true, powerReport: power, afterSync: sync?.AfterSync);
             if (setup != null)
                 PanelProtocol.WriteSetup((key, value) => reply.ExtraData.Add(key, value), setup);
             if (_apiAccess != null)
                 PanelProtocol.WriteApi((key, value) => reply.ExtraData.Add(key, value), _apiAccess.Code,
-                    _apiAddress, LocalApi.DefaultPort, _apiAccess.LastRegistered, _apiAccess.ClientCount);
+                    _apiAddress, LocalApi.DefaultPort, _apiAccess.LastRegistered, _apiAccess.ClientCount,
+                    _apiAccess.Code == null ? null : _apiAccess.ClientNames);
             request.ReplyToLaunchRequest(reply, AppControlReplyResult.Succeeded);
         }
 
@@ -301,12 +365,14 @@ namespace HueSyncProbe
                 _stop.Token.ThrowIfCancellationRequested();
                 if (_runtime != null) throw new ConfigurationException("The previous sync is still stopping. Try reset again.");
                 _lastStats = "";
-                _runtime = new NativeRuntime(configuration, save, Log);
-                // A runtime created while the screen is off starts released.
-                if (_screen != null && _screen.Off) _runtime.Sync.ScreenChanged(false);
+                if (_serviceStarting) _startupPower = configuration.Output.Enabled ? "on" : "off";
+                _runtime = new NativeRuntime(configuration, save, Log, () => _screen.CanCapture);
+                // Apply the screen state before either worker can start.
+                _screen?.Check();
                 // Sync left on before the service started (at power-on, or before a
                 // crash) waits for the menu unless resume on wake is on.
                 if (_serviceStarting) _runtime.Sync.ServiceStarted();
+                _runtime.Start();
             }
         }
 
@@ -319,17 +385,6 @@ namespace HueSyncProbe
                 _runtime = null; _lastStats = "";
                 return true;
             }
-        }
-
-        private void RefreshAreas()
-        {
-            var runtime = _runtime;
-            if (runtime == null || Interlocked.CompareExchange(ref _areaRefresh, 1, 0) != 0) return;
-            ThreadPool.QueueUserWorkItem(_ =>
-            {
-                try { runtime.Sync.RefreshAreas(runtime.Token); }
-                finally { Interlocked.Exchange(ref _areaRefresh, 0); }
-            });
         }
 
         protected override void OnTerminate()

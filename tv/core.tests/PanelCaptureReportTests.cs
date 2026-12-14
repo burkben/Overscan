@@ -67,6 +67,21 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void PowerAndCaptureReportsHaveSeparateTabsWithoutDisplacingMessages()
+        {
+            var state = Ready("TEST BUILD measurement");
+            state.PowerReport = "Service uptime: 20s\nArt Mode: on\nAPI: port 8765";
+            var nav = OpenDetails(state);
+            Assert.Equal(5, state.DetailTabs);
+            for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Right, state);
+            var scene = PanelScene.Create(nav, state);
+            Assert.Contains(scene.Elements, e => e.Id == "tab-3" && e.Text == "Power & API");
+            Assert.Contains(scene.Elements, e => e.Id == "details-body" && e.Text.Contains("API: port"));
+            nav.Handle(PanelKey.Right, state);
+            Assert.Contains(PanelScene.Create(nav, state).Elements, e => e.Id == "details-body" && e.Text.Contains("measurement"));
+        }
+
+        [Fact]
         public void AReportAddsAFourthTabInsideTheCardWithoutOverlap()
         {
             var state = Ready("TEST BUILD capture-measurement\nWindow 1 open");

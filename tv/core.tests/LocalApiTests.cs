@@ -11,7 +11,7 @@ using Xunit;
 namespace TizenHueSync.Core.Tests
 {
     /// <summary>The TV's HTTP API over a real loopback socket.</summary>
-    public class LocalApiTests : IDisposable
+    public partial class LocalApiTests : IDisposable
     {
         private string _stored;
         private double _now = 100;
@@ -19,11 +19,14 @@ namespace TizenHueSync.Core.Tests
         private readonly List<bool> _syncCalls = new List<bool>();
         private string _refuse;
         private readonly LocalApi _api;
+        private Func<string, ApiReply> _settings;
 
         public LocalApiTests()
         {
             _access = new ApiAccess(() => _stored, value => _stored = value, () => _now);
-            _api = new LocalApi(0, _access, () => "{\"state\":\"off\"}", enabled => { lock (_syncCalls) _syncCalls.Add(enabled); return _refuse; }, null);
+            _api = new LocalApi(0, _access, () => "{\"state\":\"off\"}",
+                enabled => { lock (_syncCalls) _syncCalls.Add(enabled); return _refuse; }, null,
+                path => _settings?.Invoke(path));
             Assert.False(_api.Listening);
             // As when External access is open on the TV.
             _access.OpenPairing();
@@ -431,6 +434,29 @@ namespace TizenHueSync.Core.Tests
             Send("GET /v1/status HTTP/1.1\r\n\r\n");
             Assert.Equal("API: port " + _api.Port + ", 1 device registered", _api.Report);
             Assert.DoesNotContain("127.0.0.1", _api.Report);
+        }
+
+        [Fact]
+        public void ARegisteredDeviceRecoversFromABusyPortWithoutOpeningTheMenu()
+        {
+            var thread = _api.AcceptThread;
+            ClosePort();
+            Assert.True(thread.Join(3000));
+            string code = _access.OpenPairing();
+            Assert.Equal(ApiRegistration.Registered, _access.Register(code, "Home Assistant", out _, out _));
+            _access.ClosePairing();
+            var blocker = new TcpListener(System.Net.IPAddress.Loopback, _api.Port) { ExclusiveAddressUse = true };
+            blocker.Start();
+            try
+            {
+                _api.Refresh();
+                Assert.False(_api.Listening);
+                Assert.StartsWith("API: could not listen on port", _api.Report);
+            }
+            finally { blocker.Stop(); }
+            // No menu poll or second Refresh call. The service must retry at boot.
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => _api.Listening, 10000));
+            Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /v1/status HTTP/1.1\r\n\r\n"));
         }
 
         [Fact]

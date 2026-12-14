@@ -130,6 +130,32 @@ namespace TizenHueSync.Core
         /// off, it waits until the Overscan menu is opened.
         /// </summary>
         [JsonProperty("resume_on_wake")] public bool ResumeOnWake { get; set; }
+        private string _afterSync = RestoreMode.Automatic;
+        [JsonProperty("after_sync")]
+        public string AfterSync
+        {
+            get { return _afterSync; }
+            set { _afterSync = RestoreMode.IsValid(value) ? value : RestoreMode.Automatic; }
+        }
+        private string _artModePolicy = ArtMode.KeepSyncing;
+        [JsonProperty("art_mode_policy")]
+        public string ArtModePolicy
+        {
+            get { return _artModePolicy; }
+            set { _artModePolicy = ArtMode.IsValid(value) ? value : ArtMode.KeepSyncing; }
+        }
+
+        // AreaSelectedOnTv belongs to the bridge and is handled separately.
+        internal void CopyPreferencesFrom(TvSettings source)
+        {
+            ColourMode = source.ColourMode;
+            ResponseMode = source.ResponseMode;
+            Brightness = source.Brightness;
+            AlternativeVideoCapture = source.AlternativeVideoCapture;
+            ResumeOnWake = source.ResumeOnWake;
+            ArtModePolicy = source.ArtModePolicy;
+            AfterSync = source.AfterSync;
+        }
     }
 
     public sealed class BridgeSettings

@@ -13,11 +13,14 @@ namespace TizenHueSync.Core.Tests
     /// when the screen does only if resume on wake is on; otherwise it waits
     /// for the menu. The saved on/off choice is never changed by the screen.
     /// </summary>
-    public class StandbyTests
+    public partial class StandbyTests
     {
         sealed class Bridge : IBridgeClient
         {
             public readonly List<string> Trace = new List<string>();
+            public readonly List<IReadOnlyList<JObject>> Restored = new List<IReadOnlyList<JObject>>();
+            public Func<int, IReadOnlyList<JObject>> Snapshot = _ => NativeOracle.Data["states"].Take(3).Cast<JObject>().ToArray();
+            public bool FailFirstRestore;
             private void Step(string name, CancellationToken token) { token.ThrowIfCancellationRequested(); Trace.Add(name); }
             public int Count(string step) { return Trace.Count(s => s == step); }
             public void VerifyIdentity(CancellationToken token) { Step("verify", token); }
@@ -26,11 +29,30 @@ namespace TizenHueSync.Core.Tests
             { Step("area", token); return (JObject)NativeOracle.Data["parsed"][0]["area"].DeepClone(); }
             public IReadOnlyList<string> LightIdsFor(JObject area, CancellationToken token)
             { Step("lights", token); return new[] { "off", "white", "colour" }; }
+            public IReadOnlyDictionary<string, string> RendererLights(CancellationToken token)
+            {
+                Step("renderers", token);
+                return new Dictionary<string, string>
+                {
+                    ["light-0000-0000-0000-0000-000000000000"] = "off",
+                    ["light-0001-0000-0000-0000-000000000001"] = "colour"
+                };
+            }
             public IReadOnlyList<JObject> LightStates(IReadOnlyList<string> ids, CancellationToken token)
-            { Step("snapshot", token); return NativeOracle.Data["states"].Cast<JObject>().ToArray(); }
+            { Step("snapshot", token); return Snapshot(Count("snapshot")); }
             public void SetTransitionTimeZero(IReadOnlyList<string> ids, CancellationToken token) { Step("transition", token); }
             public void SetStreaming(string id, bool start, CancellationToken token) { Step(start ? "start" : "stop", token); }
-            public void RestoreLightStates(IReadOnlyList<JObject> states, CancellationToken token) { Step("restore", token); }
+            public HueStopAction ActionOnStop = HueStopAction.None;
+            public HueStopAction StopActionFor(string id, CancellationToken token) => ActionOnStop;
+            public LightRestoreResult RestoreLightStates(IReadOnlyList<JObject> states, CancellationToken token)
+            {
+                Step("restore", token);
+                Restored.Add(states);
+                if (FailFirstRestore && Restored.Count == 1) throw new BridgeConnectionException("Test drop");
+                var result = new LightRestoreResult();
+                foreach (var state in states) result.Record(state, state, true, false);
+                return result;
+            }
             public void Dispose() { }
         }
 
@@ -43,6 +65,7 @@ namespace TizenHueSync.Core.Tests
             public readonly Bridge Bridge = new Bridge();
             public readonly NativeSyncService Sync;
             public int Saves, Connections;
+            public readonly List<RecordingDtls> Sessions = new List<RecordingDtls>();
             /// <summary>Runs after the first packet of the first session only.</summary>
             public Action OnFirstSend = () => { };
 
@@ -60,6 +83,7 @@ namespace TizenHueSync.Core.Tests
                     makeBridge: (_, trust) => Bridge, connect: (_, token) =>
                     {
                         var transport = new RecordingDtls(Clock);
+                        Sessions.Add(transport);
                         if (++Connections == 1)
                         {
                             bool done = false;
@@ -240,10 +264,18 @@ namespace TizenHueSync.Core.Tests
                 ["configuration"] = JObject.Parse(cfg.Serialize()) }.ToString();
             var initial = store.Load(Seed());
             Assert.False(initial.Tv.ResumeOnWake);
+            Assert.Equal(ArtMode.KeepSyncing, initial.Tv.ArtModePolicy);
+            initial.Tv.ArtModePolicy = ArtMode.Tv;
+            initial.Tv.AfterSync = RestoreMode.Hue;
+            initial.Tv.ResponseMode = ResponseModes.Fast;
             initial.Tv.ResumeOnWake = true;
             store.Save(initial);
             Assert.True(new ConfigurationStore(() => stored, s => stored = s).Load().Tv.ResumeOnWake);
-            Assert.True(store.Load(Seed()).Tv.ResumeOnWake);
+            var imported = store.Load(Seed());
+            Assert.True(imported.Tv.ResumeOnWake);
+            Assert.Equal(ArtMode.Tv, imported.Tv.ArtModePolicy);
+            Assert.Equal(RestoreMode.Hue, imported.Tv.AfterSync);
+            Assert.Equal(ResponseModes.Fast, imported.Tv.ResponseMode);
             Assert.True(SyncConfiguration.Parse(initial.Serialize()).Tv.ResumeOnWake);
         }
 
@@ -282,11 +314,11 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
-        public void TheSwitchFlipsInPlaceAndIsTheLastStop()
+        public void TheWakeSwitchFlipsInPlace()
         {
             var state = Ready();
             var nav = OpenSettings(state);
-            for (int i = 0; i < 6; i++) nav.Handle(PanelKey.Down, state);
+            for (int i = 0; i < PanelNavigation.SettingsWake; i++) nav.Handle(PanelKey.Down, state);
             Assert.Equal(PanelNavigation.SettingsWake, nav.SettingsFocus);
             var on = nav.Handle(PanelKey.Accept, state);
             Assert.Equal(PanelActionKind.Wake, on.Kind); Assert.Equal("true", on.Value);
@@ -324,8 +356,8 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal("Saving…", Value());
             state.Wake.ReadStatus("true");
             Assert.Equal("On", Value());
-            Assert.Contains("when it turns back on", Hint());
-            Assert.Contains("released when the TV turns off", Hint());
+            Assert.Contains("Resume sync on wake", Hint());
+            Assert.Contains("may need to open Overscan", Hint());
         }
 
         [Fact]

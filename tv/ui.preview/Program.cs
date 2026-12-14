@@ -23,6 +23,10 @@ nav.Handle(PanelKey.Down, state); Save("home-help-focus");
 nav = new PanelNavigation();
 state.Enabled = true; state.ServiceState = "streaming";
 Save("home-paused");
+state.ServiceState = "standby"; state.ArtPaused = true;
+state.ArtStatus = "unknown"; Save("home-art-wait");
+state.ArtStatus = "on"; Save("home-art-paused");
+state.ServiceState = "streaming"; state.ArtPaused = false; state.ArtStatus = "unknown";
 state.CaptureProblem = TizenHueSync.Core.CaptureHealth.Blank; Save("home-no-picture");
 state.CaptureProblem = TizenHueSync.Core.CaptureHealth.Unavailable; Save("home-capture-unavailable");
 Open(PanelNavigation.Help); nav.Handle(PanelKey.Accept, state); Save("details-capture-unavailable");
@@ -68,8 +72,13 @@ Save("api-getting-code");
 state.ApiCode = "K7Q2MX"; state.ApiAddress = "192.0.2.40";
 Save("api-code");
 state.ApiRegistered = "Home Assistant"; state.ApiClients = 1;
+state.ApiNames = new[] { "Home Assistant" };
 Save("api-registered");
 state.ApiClients = 2;
+state.ApiNames = new[] { "Home Assistant", "HA settings" };
+nav.Handle(PanelKey.Right, state); Save("api-one");
+nav.Handle(PanelKey.Accept, state); Save("api-forget-one");
+nav.Handle(PanelKey.Back, state); nav.Handle(PanelKey.Left, state);
 nav.Handle(PanelKey.Accept, state); Save("api-forget-keep");
 nav.Handle(PanelKey.Right, state); Save("api-forget-confirm");
 nav.Handle(PanelKey.Back, state);
@@ -80,6 +89,20 @@ Save("settings-wake-off");
 state.Wake.Select(true); Save("settings-wake-saving");
 state.Wake.ReadStatus("true"); Save("settings-wake-on");
 state.Wake.Select(false); state.Wake.ReadStatus("false");
+nav.Handle(PanelKey.Down, state);
+nav.Handle(PanelKey.Accept, state); Save("art-mode");
+nav.Handle(PanelKey.Down, state); Save("art-tv");
+state.Art.ReadStatus("tv"); state.ArtStatus = "off"; state.ArtSeen = true; Save("art-observed");
+state.Art.ReadStatus("sync"); state.ArtStatus = "unknown"; state.ArtSeen = false;
+nav.Handle(PanelKey.Down, state); Save("art-external");
+nav.Handle(PanelKey.Back, state);
+nav.Handle(PanelKey.Down, state); Save("settings-after-sync");
+nav.Handle(PanelKey.Accept, state); Save("after-sync-auto");
+nav.Handle(PanelKey.Down, state); Save("after-sync-hue");
+state.AfterSync.ReadStatus("hue"); Save("after-sync-selected");
+nav.Handle(PanelKey.Down, state); Save("after-sync-overscan");
+nav.Handle(PanelKey.Back, state);
+state.AfterSync.ReadStatus("auto");
 // Only where standard screen capture did not load.
 state.CaptureChoiceAvailable = true;
 nav.Handle(PanelKey.Down, state); Save("settings-capture-off");
@@ -97,6 +120,13 @@ state.Startup = "Service load 1.2s; capture wait 0.1s\nLast start: bridge 0.7s, 
 state.Shutdown = "Last stop: DTLS close 0.0s, area stop 1.1s, restore 0.2s";
 nav.Handle(PanelKey.Right, state);
 Save("details-timings");
+state.PowerReport = "TV screen: on, turned off 2 times since the service started\nArt Mode: off (tv)\nResume on wake: on"
+    + "\nArt Mode choice: Pause on TV (artwork detected this session)\nService uptime: 864s"
+    + "\nLaunch: service started 11s after boot, first request from the menu"
+    + "\nFirst menu request 85.2s after service start\nSaved sync at launch: on, now on (streaming)"
+    + "\nLast restore: Hue app (Last on), 4/4 read, before 5000 K, after 5000 K\nLongest screen capture call: 164 ms"
+    + "\nAPI: port 8765, 2 devices registered\nSampler guard reset: nothing to clear at service start";
+nav.Handle(PanelKey.Right, state); nav.Handle(PanelKey.Right, state); Save("details-power");
 nav = new PanelNavigation();
 state.Starting = true;
 Save("starting");
@@ -118,13 +148,16 @@ nav.Handle(PanelKey.Accept, state);
 Save("details-messages");
 nav = new PanelNavigation();
 state.Reached = false;
-state.ConnectionError = "An older Hue service is still running. Restart the TV to load " + PanelProtocol.Version + ".";
+state.ConnectionError = PanelConnection.Timeout;
+Save("connection-timeout");
+state.ConnectionError = PanelConnection.Mismatch;
 Save("connection-error");
 for (int i = 0; nav.HomeFocus != PanelNavigation.Retry && i < 10; i++) nav.Handle(PanelKey.Down, state);
 Save("connection-retry-focus");
 state.Reached = true;
 Save("connection-recovered-focus");
 state.Reached = false;
+state.ConnectionError = PanelConnection.LaunchFailed;
 nav = new PanelNavigation();
 state.Enabled = true;
 nav.Handle(PanelKey.Down, state);
@@ -168,7 +201,7 @@ state.Stats = "sent=25.0Hz new_frames=450 publication_age_mean=12.4ms";
 Save("details-live-colors");
 state.LightColours = Enumerable.Range(0,20).Select(i => i % 2 == 0 ? "FF4F9A" : "33E0B8").ToArray(); Save("details-20-channels");
 state.Capture = string.Join("\n", Enumerable.Range(0,12).Select(i => new string((char)('a'+i),92)));
-for (int i=0;i<3;i++) nav.Handle(PanelKey.Right,state); Save("details-capture-test");
+for (int i=1;i<state.DetailTabs;i++) nav.Handle(PanelKey.Right,state); Save("details-capture-test");
 Open(PanelNavigation.Settings); nav.Handle(PanelKey.Accept,state); nav.Handle(PanelKey.Right,state); Save("response-fast");
 // 1.2.5: a newer release is ready to install.
 state.UpdateVersion = "1.2.6";

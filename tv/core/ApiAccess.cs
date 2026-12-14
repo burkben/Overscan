@@ -11,10 +11,10 @@ namespace TizenHueSync.Core
     public enum ApiRegistration { Registered, InvalidCode, InvalidName, NameTaken, NotSaved }
 
     /// <summary>
-    /// Who may start and stop sync over the local API. A device registers once
+    /// Who may control sync and its settings over the local API. A device registers once
     /// with a short code shown on the TV and receives its own API key. It then
     /// signs requests with HTTP Digest (SHA-256): its name is the username and
-    /// the key is the password, so the key itself never crosses the network.
+    /// the key is the password. Only the registration reply sends the key.
     ///
     /// The code exists only while the menu shows it: the menu renews a short
     /// lease with every status poll and closes it when it leaves the page. A
@@ -79,6 +79,8 @@ namespace TizenHueSync.Core
         public string LastRegistered { get { lock (_gate) return _lastRegistered; } }
 
         public int ClientCount { get { lock (_gate) return Clients().Count; } }
+        /// <summary>For the TV's External access screen only.</summary>
+        public string[] ClientNames { get { lock (_gate) return Clients().Select(c => c.Name).ToArray(); } }
 
         /// <summary>
         /// Exchanges the code shown on the TV for a new API key. The name becomes
@@ -124,15 +126,26 @@ namespace TizenHueSync.Core
         /// each must register again. False when the empty list could not be saved;
         /// the devices are then kept, as they would return after a restart.
         /// </summary>
-        public bool ForgetAll()
+        public bool ForgetAll() { return Remove(null); }
+
+        public bool Forget(string name)
+        {
+            if (name == null || ValidName(name) != name) return false;
+            return Remove(name);
+        }
+
+        private bool Remove(string name)
         {
             lock (_gate)
             {
-                try { _write("[]"); }
+                var updated = name == null ? new List<Client>() : Clients().Where(c => c.Name != name).ToList();
+                if (name != null && updated.Count == Clients().Count) return true;
+                try { _write(JsonConvert.SerializeObject(updated)); }
                 catch (Exception) { return false; }
-                _clients = new List<Client>();
-                _nonces.Clear();
-                _lastRegistered = "";
+                _clients = updated;
+                if (name == null) _nonces.Clear();
+                if (name == null || _lastRegistered == name) _lastRegistered = "";
+                if (ActiveCode() != null) NewCode();
                 return true;
             }
         }

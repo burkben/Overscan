@@ -36,6 +36,85 @@ namespace TizenHueSync.Core.Tests
             return nav;
         }
 
+        [Theory]
+        [InlineData("", "Connecting to TV service…")]
+        [InlineData(PanelConnection.Timeout, "TV service unavailable")]
+        [InlineData(PanelConnection.LaunchFailed, "TV service unavailable")]
+        [InlineData(PanelConnection.Mismatch, "TV restart needed")]
+        public void ConnectionFailuresReplaceTheSpinnerAndStaleServiceState(string error, string label)
+        {
+            var state = Ready();
+            state.Reached = false;
+            state.ConnectionError = error;
+            state.Warning = "previous save issue";
+            state.ServiceState = "restoring";
+            state.LightColours = new[] { "abc123" };
+            var scene = PanelScene.Create(new PanelNavigation(), state);
+            Assert.Equal(label, scene.Elements.Single(e => e.Id == "connection").Text);
+            Assert.Equal(error == "" ? PanelMotion.Blink : PanelMotion.None, scene.Elements.Single(e => e.Id == "connection-dot").Motion);
+            Assert.DoesNotContain(scene.Elements, e => e.Id == "held" || e.Id == "save-warning" || e.Id == "state-spinner");
+            if (error != "") Assert.Equal(error, scene.Elements.Single(e => e.Id == "status-body").Text);
+        }
+
+        [Fact]
+        public void OnlyAValidDifferentVersionRequiresARestart()
+        {
+            Assert.Empty(PanelConnection.VersionError(PanelProtocol.Version));
+            Assert.Equal(PanelConnection.Mismatch, PanelConnection.VersionError("1.2.8"));
+            Assert.Equal(PanelConnection.Mismatch, PanelConnection.VersionError("2.0.0"));
+            Assert.Equal(PanelConnection.InvalidReply, PanelConnection.VersionError(""));
+            Assert.Equal(PanelConnection.InvalidReply, PanelConnection.VersionError("untrusted\ntext"));
+        }
+
+        [Fact]
+        public void AfterSyncNeedsConfirmationAndKeepsAPendingEditAcrossAnOldPollAndQuickExit()
+        {
+            var state = Ready();
+            var nav = Open(state, PanelNavigation.Settings);
+            for (int i = 0; i < PanelNavigation.SettingsAfterSync; i++) nav.Handle(PanelKey.Down, state);
+            string Row() => PanelScene.Create(nav, state).Elements.Single(e => e.Id == "after-sync-value").Text;
+            Assert.Equal("Automatic", Row());
+            state.Reached = false;
+            nav.Handle(PanelKey.Accept, state);
+            Assert.Equal(PanelPage.Settings, nav.Page);
+            state.Reached = true;
+            nav.Handle(PanelKey.Accept, state);
+            Assert.Equal(PanelPage.AfterSync, nav.Page);
+            nav.Handle(PanelKey.Down, state);
+            Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Back, state).Kind);
+            Assert.Equal("Automatic", Row());
+            nav.Handle(PanelKey.Accept, state);
+            Assert.Equal(0, nav.AfterSyncFocus);
+            nav.Handle(PanelKey.Down, state);
+            state.ServiceState = "error";
+            Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Accept, state).Kind);
+            state.ServiceState = "streaming";
+            var action = nav.Handle(PanelKey.Accept, state);
+            Assert.Equal(PanelActionKind.AfterSync, action.Kind);
+            Assert.Equal(RestoreMode.Hue, action.Value);
+            Assert.Equal(PanelPage.Settings, nav.Page);
+            state.AfterSync.Select(action.Value);
+            state.AfterSync.ReadStatus(RestoreMode.Automatic);
+            Assert.Equal("Saving…", Row());
+
+            var request = new Dictionary<string, string>();
+            PanelCloseRequest.WriteClose(request.Add, -1, state.Areas, state.Colours, afterSync: state.AfterSync);
+            Assert.Equal(2, request.Count);
+            Assert.Equal("0", request["hold_seconds"]);
+            Assert.Equal("hue", request["after_sync"]);
+            var reply = new Dictionary<string, string>();
+            PanelProtocol.WriteStatus(reply.Add, true, true, "streaming", "Room", "", null, null, afterSync: "hue");
+            state.AfterSync.ReadStatus(reply["after_sync"], request["after_sync"]);
+            Assert.Equal("Hue app", Row());
+            request.Clear();
+            state.AfterSync.WriteRequest(request.Add);
+            Assert.Empty(request);
+            nav.Handle(PanelKey.Accept, state);
+            Assert.Equal(1, nav.AfterSyncFocus);
+            nav.Handle(PanelKey.Down, state);
+            Assert.Equal(RestoreMode.Overscan, nav.Handle(PanelKey.Accept, state).Value);
+        }
+
         [Fact]
         public void AlternativeCaptureIsOfferedOnlyWhereTheServiceReportsItAndChangesOnAnExplicitToggle()
         {
@@ -46,7 +125,7 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(PanelPage.Settings, nav.Page);
             for (int i = 0; i < 6; i++) nav.Handle(PanelKey.Down, state);
             // Standard screen capture loaded: no switch, and focus stops on the last row shown.
-            Assert.Equal(PanelNavigation.SettingsWake, nav.SettingsFocus);
+            Assert.Equal(PanelNavigation.SettingsAfterSync, nav.SettingsFocus);
             Assert.False(shown(nav, state));
             state.CaptureChoiceAvailable = true;
             Assert.True(shown(nav, state));
@@ -59,18 +138,19 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal("false", nav.Handle(PanelKey.Accept, state).Value);
             Assert.Equal(PanelPage.Settings, nav.Page);
 
-            // It is the last row, below Resume on wake and above the footer.
+            // All six choices fit above the footer without overlap.
             var scene = PanelScene.Create(nav, state);
             Func<string, PanelElement> element = id => scene.Elements.Single(e => e.Id == id);
-            var wake = element("wake-border"); var capture = element("alternative-capture-border");
-            Assert.True(wake.Y + wake.Height < capture.Y);
+            var art = element("art-border"); var after = element("after-sync-border"); var capture = element("alternative-capture-border");
+            Assert.True(art.Y + art.Height < after.Y);
+            Assert.True(after.Y + after.Height < capture.Y);
             Assert.True(capture.Y + capture.Height < element("footer-line").Y);
             Assert.Equal("On", element("alternative-capture-value-text").Text);
 
             // No longer offered: OK cannot toggle it, and focus returns to a row that is shown.
             state.CaptureChoiceAvailable = false;
             Assert.NotEqual(PanelActionKind.AlternativeCapture, nav.Handle(PanelKey.Down, state).Kind);
-            Assert.Equal(PanelNavigation.SettingsWake, nav.SettingsFocus);
+            Assert.Equal(PanelNavigation.SettingsAfterSync, nav.SettingsFocus);
             Assert.False(shown(nav, state));
         }
 

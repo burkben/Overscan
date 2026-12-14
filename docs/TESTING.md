@@ -1,3 +1,107 @@
+# 1.2.10 qualification status
+
+**Unreleased. Hold public release pending device investigation.** On a 2022
+Frame (LS03B) with 1.2.8, the TV rebooted once on entry to Art Mode while
+sync was active. A later pause and resume worked with the same options.
+Keeping artwork syncing also worked, although one return to the picture
+took about 30 seconds. The cause of the reboot and delay is unknown.
+If a TV becomes unstable, stop sync as soon as practical and leave it off.
+Do not repeat the incident for a report.
+
+On that Frame, a full restart cleared a persistent TV service connection
+message. The Home Assistant switch worked after pairing through HACS.
+Neither standby nor a cold start reliably resumed sync with **Resume on
+wake** on. A manual Start was needed. The service reported a start 28
+seconds after boot and a first request from the menu. That alone does
+not identify what launched the service. White lights also stayed warm
+for more than ten seconds after sync ended or dropped.
+
+On 1.2.9, entering artwork left the room warm after a brief return to cool
+white. The bridge confirmed 4 of 4 lights after a retry. The TV showed
+2732 K saved and 2732 K read for one example. The Hue area had a scene or
+white preset selected for the end of sync. The result is consistent with
+a TV retry overriding a Hue action. The source of the saved warm white
+and the exact sequence on that bridge remain unknown.
+
+**1.2.10 device follow-up.** The owner confirmed that the lights returned
+to their original color after sync on both the 2019 Frame (LS03R) and
+the 2022 Frame (LS03B). The report covers color recovery. The exact stop
+method and settings for each TV were not recorded. Automatic detection,
+power-on recovery and Art Mode stability remain separate checks.
+
+**Host tests.** In a four-light simulation, Hue applied
+5000 K after the TV had saved 2732 K. The old restore and retry overwrote
+the cooler setting. With a recognized Hue action or an explicit **Hue app**
+choice, the TV sent no lamp writes after release. A separate local bridge
+test covered both a Hue scene and an unavailable stop setting over HTTPS
+and DTLS.
+
+The tests use a simulated display, Art
+app and bridge. They cover listener opt-in, pairing, Digest, revocation, all
+four settings, restoration, manual Stop, startup order and independent power
+and Art Mode holds. A loopback run used the community integration's Python
+client, aiohttp, HTTPX and the Home Assistant examples. With pairing open,
+the simulated service also rejected unrelated and unidentified AppControl
+callers without returning panel data. Full Home Assistant and native TV
+behavior still need checks. Further cases cover a delayed Art app query,
+a quick off/on pair, a 1.5 second fade, a bridge accepting a restore but
+reporting warm white, missing lamps, a failed restore followed by a reconnect
+and a second stream taking a light.
+
+Earlier evidence is model-specific. The [S95H reporter](https://github.com/burkben/Overscan/issues/17#issuecomment-7617361396)
+confirmed restoration and both wake preferences on 1.2.6. In
+[PR 9](https://github.com/burkben/Overscan/pull/9), an S90C started the
+service at boot. An earlier build on the [2019 Frame](https://github.com/burkben/Overscan/pull/9#issuecomment-7212014964)
+needed the menu opened after a cold start. The [Frame Art Mode report](https://github.com/burkben/Overscan/issues/16#issuecomment-7581239562)
+indicated that the earlier flash fix helped during artwork. That test did
+not exercise this build's new pause setting.
+
+## Checks remaining on both Frames
+
+These are qualification goals on stable test hardware. Evaluate the 2019
+LS03R and 2022 LS03B separately. Only one TV should
+own the shared Hue Bridge at a time. Record model, firmware, source and
+whether the Hue app can control the lights. Preserve pairing by updating in
+place. Keep keys and pairing codes out of screenshots.
+
+- [ ] First use ordinary playback with the TV set to **When sync stops →
+      Hue app** and the Hue area set to **Last on**. With sync off, set a
+      regular bulb to a known cool white and brightness, leave a
+      second light off and start sync on ordinary video. Stop from the TV
+      and separately from Home Assistant. Compare both lights after the
+      transition and again after ten seconds. Record the **Last restore**
+      handler, count and kelvin readings before another session or service
+      restart. Check whether Automatic detects that same Hue setting.
+      Compare with a static color and a gradient where available.
+- [ ] With no registrations, verify sync and standby before opening External
+      access. Verify the API stays closed. Open External access, leave it
+      without pairing and check that the port closes.
+- [ ] Start sync, use full standby and wake after a short pause and overnight.
+      Test both **Resume on wake** choices. Check previous on and off lamp
+      states, restoration time and whether the service survived.
+- [ ] Test **Keep syncing** during artwork, then **Pause on TV**. Leave artwork
+      up for at least ten seconds, return to TV and inspect **Settings → Art
+      Mode** for detection. Pause a movie as a control. Check wake directly
+      into artwork, manual Stop and transitions to full standby.
+- [ ] Pair [Home Assistant](home-assistant.md). Read `/v1/status` before
+      opening the menu after wake, then after a full restart. Record an
+      unreachable service separately from `screen: off`. Compare service
+      uptime and **Help → Technical details → Power & API**. Record the
+      first menu delay and saved sync state at launch. Check the fade on an
+      automatic return to video and confirm that a manual Stop stays off.
+- [ ] Confirm that a TV Stop followed by remote Start survives BACK and
+      vice versa. Change all four paired settings with the menu open, close
+      it, and check the choices again after restarting. Check that changing
+      rooms restores the first room and that selecting a room during standby
+      never starts it.
+- [ ] Select **Pause via API** with a verified artwork sensor. Check startup
+      without a reading, on, unknown, off and the next wake. Confirm that
+      Stop persists and a stale or missing reading cannot resume a paused room.
+- [ ] With two registered clients, forget one and verify that the other
+      remains paired. Forget all and leave the page. The port should close.
+
+Earlier qualification notes below describe their respective builds.
+
 # 1.2.7 qualification status
 
 1.2.7 changes four things in 1.2.6. **Settings → Alternative video capture** is a new opt-in switch, offered only on a TV where the usual screen capture library did not load ([pull request 11](https://github.com/burkben/Overscan/pull/11)). A brief flash away from a still picture no longer reaches the lights, after a report of one light flashing in Art Mode ([issue 16](https://github.com/burkben/Overscan/issues/16)). Bright, Brighter and Brightest no longer lift the color of a nearly black region. And the color sampler reads each point at four spots and takes the median, so one small bright detail no longer colors a lamp; both of those follow the yellow lamp in [issue 6](https://github.com/burkben/Overscan/issues/6). **1.2.7 has not yet been installed on the maintainer's TVs.**
@@ -162,7 +266,7 @@ before starting; the TVs must take turns.
       that Overscan had to be opened (the TV ended the service in standby).
 - [ ] Turn the TV off with the Overscan menu open. The lights are released and
       stay released while the screen is off.
-- [ ] Technical details → Timings shows a `TV screen:` line. Record it with
+- [ ] Technical details → Power & API shows a `TV screen:` line. Record it with
       the screen on and after a standby, and on a Frame what happens to the
       lights and that line in Art Mode.
 - [ ] Stop restores both previously-off and previously-on lights appropriately.

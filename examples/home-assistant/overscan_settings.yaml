@@ -1,0 +1,101 @@
+# Optional Home Assistant package for one TV. See docs/home-assistant.md.
+# Replace BOTH uses of 192.0.2.40 with your TV's address. Register "HA settings"
+# separately from the community integration. Store its key in secrets.yaml.
+sensor:
+  - platform: rest
+    name: Overscan API settings
+    unique_id: overscan_api_settings
+    resource: http://192.0.2.40:8765/v1/settings
+    authentication: digest
+    username: HA settings
+    password: !secret overscan_settings_key
+    scan_interval: 15
+    timeout: 8
+    value_template: "{{ value_json.areas_state | default('unavailable') }}"
+    json_attributes:
+      - brightness
+      - colour_mode
+      - response_mode
+      - area_id
+      - areas
+      - choices
+      - screen
+      - resume_on_wake
+      - art_mode_policy
+      - art_mode
+      - art_seen
+      - art_paused
+
+rest_command:
+  overscan_set:
+    url: "http://192.0.2.40:8765/v1/settings/{{ setting | urlencode }}/{{ value | urlencode }}"
+    method: POST
+    authentication: digest
+    username: HA settings
+    password: !secret overscan_settings_key
+    timeout: 8
+
+template:
+  - select:
+      - name: Overscan brightness
+        unique_id: overscan_api_brightness
+        availability: "{{ state_attr('sensor.overscan_api_settings', 'choices') is mapping }}"
+        state: "{{ state_attr('sensor.overscan_api_settings', 'brightness') }}"
+        options: "{{ (state_attr('sensor.overscan_api_settings', 'choices') or {}).get('brightness', []) }}"
+        select_option:
+          - action: rest_command.overscan_set
+            data:
+              setting: brightness
+              value: "{{ option }}"
+          - action: homeassistant.update_entity
+            target:
+              entity_id: sensor.overscan_api_settings
+      - name: Overscan color
+        unique_id: overscan_api_colour
+        availability: "{{ state_attr('sensor.overscan_api_settings', 'choices') is mapping }}"
+        state: "{{ state_attr('sensor.overscan_api_settings', 'colour_mode') }}"
+        options: "{{ (state_attr('sensor.overscan_api_settings', 'choices') or {}).get('colour_mode', []) }}"
+        select_option:
+          - action: rest_command.overscan_set
+            data:
+              setting: colour_mode
+              value: "{{ option }}"
+          - action: homeassistant.update_entity
+            target:
+              entity_id: sensor.overscan_api_settings
+      - name: Overscan response
+        unique_id: overscan_api_response
+        availability: "{{ state_attr('sensor.overscan_api_settings', 'choices') is mapping }}"
+        state: "{{ state_attr('sensor.overscan_api_settings', 'response_mode') }}"
+        options: "{{ (state_attr('sensor.overscan_api_settings', 'choices') or {}).get('response_mode', []) }}"
+        select_option:
+          - action: rest_command.overscan_set
+            data:
+              setting: response_mode
+              value: "{{ option }}"
+          - action: homeassistant.update_entity
+            target:
+              entity_id: sensor.overscan_api_settings
+      - name: Overscan room
+        unique_id: overscan_api_room
+        availability: "{{ is_state('sensor.overscan_api_settings', 'ready') }}"
+        # Keep the ID with the label so equally named rooms stay distinct.
+        state: >-
+          {% set current = state_attr('sensor.overscan_api_settings', 'area_id') %}
+          {% for area in state_attr('sensor.overscan_api_settings', 'areas') or [] if area.id == current -%}
+            {{ area.name ~ ' [' ~ area.id ~ ']' }}
+          {%- endfor %}
+        options: >-
+          {% set ns = namespace(rooms=[]) %}
+          {% for area in state_attr('sensor.overscan_api_settings', 'areas') or [] %}
+            {% set ns.rooms = ns.rooms + [area.name ~ ' [' ~ area.id ~ ']'] %}
+          {% endfor %}
+          {{ ns.rooms }}
+        select_option:
+          - action: rest_command.overscan_set
+            data:
+              setting: area_id
+              value: "{{ option[-37:-1] }}"
+          - action: homeassistant.update_entity
+            target:
+              entity_id: sensor.overscan_api_settings

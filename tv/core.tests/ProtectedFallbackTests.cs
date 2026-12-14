@@ -102,7 +102,19 @@ namespace TizenHueSync.Core.Tests
             Fallback.GetMethod("ResetTemporalState", Any).Invoke(null, new object[] { Zones });
         }
 
-        internal static Run Follow(FakeTv tv, CaptureHealth health = null, int stopAfterFrames = int.MaxValue)
+        [Fact]
+        public void StandbyDuringASamplerRoundStopsFurtherNativeReads()
+        {
+            var tv = new FakeTv { Picture = (_, __) => throw new Exception("Unexpected pixel read") };
+            Fresh(tv, slots: 4);
+            var run = Follow(tv, stillActive: () => tv.Sets < 1);
+            Assert.True(run.Returned);
+            Assert.Equal(1, tv.Sets);
+            Assert.Empty(run.Frames);
+        }
+
+        internal static Run Follow(FakeTv tv, CaptureHealth health = null, int stopAfterFrames = int.MaxValue,
+            Func<bool> stillActive = null)
         {
             var run = new Run();
             Func<int, int, byte[], ColourPalette[], byte[], double, double, bool, bool> publish =
@@ -119,7 +131,7 @@ namespace TizenHueSync.Core.Tests
                     return true;
                 };
             Action<string, string> log = (kind, message) => run.Log.Add(kind + ": " + message);
-            Func<bool> shouldCapture = () => run.Frames.Count < stopAfterFrames;
+            Func<bool> shouldCapture = () => run.Frames.Count < stopAfterFrames && (stillActive == null || stillActive());
             var clock = Stopwatch.StartNew();
             run.Returned = (bool)Fallback.GetMethod("FollowProtectedPicture", Any).Invoke(null, new object[]
                 { publish, log, CancellationToken.None, shouldCapture, Hc, Vc, new byte[Zones * 3], health });
@@ -162,6 +174,25 @@ namespace TizenHueSync.Core.Tests
                 run.Returned = true;
             }
             return run;
+        }
+
+        [Fact]
+        public void AutomaticResumeDoesNotLoadTheSamplerDuringTheInitialServiceHold()
+        {
+            Fresh(new FakeTv());
+            Field("_colourSamplerTried", false);
+            bool held = true;
+            using (var cancel = new CancellationTokenSource(2000))
+            {
+                Sampler.RunWithoutScreenCapture(null, (kind, message) =>
+                {
+                    if (!message.Contains("deferred")) return;
+                    Assert.False(Field<bool>("_colourSamplerTried"));
+                    held = false;
+                }, cancel.Token, () => true, () => held, () => false, new CaptureHealth(), () => false);
+            }
+            Assert.False(held);
+            Assert.True(Field<bool>("_colourSamplerTried"));
         }
 
         [Fact]
