@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.2.10 — Unreleased
+## 1.2.10 — Prerelease
+
+[Download and installation notes](https://github.com/burkben/Overscan/releases/tag/v1.2.10)
+
+This is the first public installer since 1.2.7. It includes the paired
+[Home Assistant API](docs/home-assistant.md), [Art Mode choices](docs/tv-menu.md#art-mode)
+and gentle wake fade from the two test builds below.
 
 - [Settings → When sync stops](docs/tv-menu.md#when-sync-stops) lets Hue
   handle the lights after a stop, standby, Art Mode pause or interrupted
@@ -9,7 +15,8 @@
   **Overscan** to use the TV's saved settings.
 - **Last restore** identifies who handled the lights. A Hue handoff shows
   readings before and after sync, including the range for multiple white
-  bulbs. This build still needs [device verification](docs/TESTING.md).
+  bulbs. The original color returned on the 2019 and 2022 Frames.
+  [Startup and Art Mode stability](docs/TESTING.md) still need verification.
 
 ## 1.2.9 — Private test build
 

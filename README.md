@@ -59,16 +59,16 @@ and an Art Mode fallback for TVs that hide the Art app.
 
 ## Try it
 
-**1.2.10 is an unreleased test build.** The original light color returned
+**[Overscan 1.2.10](https://github.com/burkben/Overscan/releases/tag/v1.2.10) is a prerelease.** The original light color returned
 after sync on both the 2019 and 2022 Frames. A 2022 Frame running 1.2.8
 rebooted once while switching to Art Mode. Power-on recovery and Art Mode
 stability still need [device verification](docs/TESTING.md).
 If your TV becomes unstable, stop sync and leave it off.
 
-Build an installer using the
-[build guide](docs/BUILDING.md), then follow the [installation and pairing
-guide](docs/INSTALL.md). Downloadable installers will be listed under
-[Releases](https://github.com/burkben/Overscan/releases) when available.
+[Download the TV installer](https://github.com/burkben/Overscan/releases/download/v1.2.10/Overscan-1.2.10.tpk)
+and [SHA256SUMS](https://github.com/burkben/Overscan/releases/download/v1.2.10/SHA256SUMS).
+Follow the [installation and pairing guide](docs/INSTALL.md) to install a
+copy with Apps2Samsung. To build from source, see the [build guide](docs/BUILDING.md).
 
 You'll need a Samsung Tizen TV, a Hue Bridge, and Entertainment-compatible Hue
 lights arranged in an Entertainment area using the Hue phone app. The TV and

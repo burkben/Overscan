@@ -1,7 +1,7 @@
 # 1.2.10 qualification status
 
-**Unreleased. Hold public release pending device investigation.** On a 2022
-Frame (LS03B) with 1.2.8, the TV rebooted once on entry to Art Mode while
+**Prerelease. Frame startup and Art Mode stability remain under investigation.**
+On a 2022 Frame (LS03B) with 1.2.8, the TV rebooted once on entry to Art Mode while
 sync was active. A later pause and resume worked with the same options.
 Keeping artwork syncing also worked, although one return to the picture
 took about 30 seconds. The cause of the reboot and delay is unknown.

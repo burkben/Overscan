@@ -12,9 +12,12 @@ remaining checks for each TV.
 
 ## Install with Apps2Samsung
 
-1. [Build Overscan](BUILDING.md), or use an installer from this project's
-   [Releases](https://github.com/burkben/Overscan/releases) when one is available.
-   Verify it against the accompanying `SHA256SUMS` file.
+1. Review the [1.2.10 prerelease notes](https://github.com/burkben/Overscan/releases/tag/v1.2.10),
+   including the known Frame startup and Art Mode issues. Download
+   [Overscan-1.2.10.tpk](https://github.com/burkben/Overscan/releases/download/v1.2.10/Overscan-1.2.10.tpk)
+   and [SHA256SUMS](https://github.com/burkben/Overscan/releases/download/v1.2.10/SHA256SUMS)
+   into the same folder. [Verify the checksum](BUILDING.md#build-the-installer)
+   before installing. You can also [build Overscan](BUILDING.md) from source.
 2. Download [Apps2Samsung from its official releases](https://github.com/Apps2Samsung/Apps2Samsung/releases)
    for your computer or Android device. This separate community tool handles
    TV discovery, signing and installation.
