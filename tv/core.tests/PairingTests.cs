@@ -201,6 +201,7 @@ namespace TizenHueSync.Core.Tests
             h.Running.Output.Enabled = true; h.Running.Tv.ColourMode = ColourModes.Dominant;
             h.Running.Tv.Brightness = BrightnessLevels.Brighter; h.Running.Tv.ResumeOnWake = true;
             h.Running.Tv.ResponseMode = ResponseModes.Direct;
+            h.Running.Tv.AfterSync = RestoreMode.Hue;
             h.Running.Tv.ArtModePolicy = ArtMode.Tv; h.SaveRunning(h.Running);
             h.Events.Clear();
             h.StopAction = () => Assert.True(h.Store.Load().HasCredentials);
@@ -213,6 +214,7 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(BrightnessLevels.Brighter, h.Store.Load().Configuration.Tv.Brightness); // this TV's choices outlive its bridge
             Assert.True(h.Store.Load().Configuration.Tv.ResumeOnWake);
             Assert.Equal(ArtMode.Tv, h.Store.Load().Configuration.Tv.ArtModePolicy);
+            Assert.Equal(RestoreMode.Hue, h.Store.Load().Configuration.Tv.AfterSync);
             Assert.Equal(ResponseModes.Direct, h.Store.Load().Configuration.Tv.ResponseMode);
             Assert.DoesNotContain(User, h.Saved); Assert.DoesNotContain(Key, h.Saved);
             Assert.False(h.Controller.AllowsControls(oldContext));

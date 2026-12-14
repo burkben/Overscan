@@ -38,6 +38,7 @@ namespace HueSyncProbe.Ui
         private PanelBrightnessChoice _brightnessChoice = new PanelBrightnessChoice();
         private PanelWakeChoice _wakeChoice = new PanelWakeChoice();
         private PanelArtChoice _artChoice = new PanelArtChoice();
+        private PanelAfterSyncChoice _afterSyncChoice = new PanelAfterSyncChoice();
         private string _artStatus = "";
         private bool _artPaused, _artSeen;
         private PanelAreaChoice _areaChoice = new PanelAreaChoice();
@@ -82,7 +83,7 @@ namespace HueSyncProbe.Ui
                 ConnectionError = _connectionError, Error = _error, Warning = _warning,
                 Areas = _areaChoice, Colours = _colourChoice, AreasLoading = _areasLoading,
                 Response = _responseChoice, Brightness = _brightnessChoice, Wake = _wakeChoice,
-                Art = _artChoice, ArtStatus = _artStatus, ArtPaused = _artPaused, ArtSeen = _artSeen,
+                Art = _artChoice, ArtStatus = _artStatus, ArtPaused = _artPaused, ArtSeen = _artSeen, AfterSync = _afterSyncChoice,
                 PowerReport = _powerReport,
                 AlternativeCapture = (_wantedCapture ?? _reportedCapture) == "true",
                 CaptureChoiceAvailable = !string.IsNullOrEmpty(_reportedCapture),
@@ -150,6 +151,7 @@ namespace HueSyncProbe.Ui
                     _brightnessChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
                     _wakeChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
                     _artChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
+                    _afterSyncChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
                     // While the brightness picker is open the lights show its highlighted level.
                     string preview = _navigation.BrightnessPreview;
                     if (preview != null) request.ExtraData.Add("brightness_preview", preview);
@@ -213,6 +215,7 @@ namespace HueSyncProbe.Ui
                 _wantedCapture = null;
             _wakeChoice.ReadStatus(Read(reply, "resume_on_wake"), Read(request, "resume_on_wake"));
             _artChoice.ReadStatus(Read(reply, "art_mode_policy"), Read(request, "art_mode_policy"));
+            _afterSyncChoice.ReadStatus(Read(reply, "after_sync"), Read(request, "after_sync"));
             _artStatus = Read(reply, "art_mode");
             _artPaused = Read(reply, "art_paused") == "true";
             _artSeen = Read(reply, "art_seen") == "true";
@@ -236,6 +239,7 @@ namespace HueSyncProbe.Ui
             _wantedCapture = _reportedCapture = null;
             _wakeChoice = new PanelWakeChoice();
             _artChoice = new PanelArtChoice(); _artPaused = _artSeen = false; _artStatus = "";
+            _afterSyncChoice = new PanelAfterSyncChoice();
             _refreshAreas = true;
             _lightColours.Clear();
         }
@@ -266,7 +270,7 @@ namespace HueSyncProbe.Ui
                 request.ExtraData.Add("api_pairing", "close");
                 if (_setup.Ready && _wantedCapture != null) request.ExtraData.Add("alternative_video_capture", _wantedCapture);
                 PanelCloseRequest.WriteClose((key, value) => request.ExtraData.Add(key, value),
-                    _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice, _wakeChoice, _artChoice);
+                    _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice, _wakeChoice, _artChoice, _afterSyncChoice);
                 AppControl.SendLaunchRequest(request);
             }
             catch (Exception) { /* the eight-second lease still expires */ }
@@ -292,7 +296,7 @@ namespace HueSyncProbe.Ui
                 if (_setup.Ready && _wantedCapture != null) request.ExtraData.Add("alternative_video_capture", _wantedCapture);
                 int closePower = _setup.Ready ? _lastPower : -1;
                 PanelCloseRequest.WriteClose((key, value) => request.ExtraData.Add(key, value),
-                    closePower, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice, _wakeChoice, _artChoice);
+                    closePower, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice, _wakeChoice, _artChoice, _afterSyncChoice);
                 AppControl.SendLaunchRequest(request, (launch, reply, result) =>
                 {
                     if (closeId != _requestId || !_closing.IsRunning) return;
@@ -323,7 +327,7 @@ namespace HueSyncProbe.Ui
                         if (PanelCloseRequest.StartWasAccepted(Read(reply, "version"), Read(reply, "enabled"),
                             Read(reply, "state"), Read(reply, "warning"), _areaChoice.Selected, Read(reply, "area_id"),
                             _colourChoice.Selected, Read(reply, "colour_mode"), _responseChoice.Selected, Read(reply, "response_mode"),
-                            _brightnessChoice.Selected, Read(reply, "brightness")) && !_artPaused &&
+                            _brightnessChoice.Selected, Read(reply, "brightness")) && !_artPaused && !_afterSyncChoice.Pending &&
                             (_wantedCapture == null || string.IsNullOrEmpty(_reportedCapture) || _wantedCapture == _reportedCapture))
                         {
                             _lastPower = -1;
@@ -409,6 +413,7 @@ namespace HueSyncProbe.Ui
                 case PanelActionKind.AlternativeCapture: _wantedCapture = action.Value; break;
                 case PanelActionKind.Wake: _wakeChoice.Select(action.Value == "true"); break;
                 case PanelActionKind.Art: _artChoice.Select(action.Value); break;
+                case PanelActionKind.AfterSync: _afterSyncChoice.Select(action.Value); break;
                 case PanelActionKind.Preview: break; // only needs the request sent below
                 case PanelActionKind.RefreshAreas: _refreshAreas = true; break;
                 case PanelActionKind.Setup:

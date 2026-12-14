@@ -238,6 +238,8 @@ namespace HueSyncProbe
                                 if (seconds > 0) sync?.MenuOpened();
                                 sync?.Hold(seconds);
                             }
+                            // A Stop in this same request must use the new choice.
+                            if (request.ExtraData.TryGet("after_sync", out string afterSync)) sync?.SetAfterSync(afterSync);
                             if (request.ExtraData.TryGet("enabled", out string enabled))
                             {
                                 if (enabled != "true" && enabled != "false") throw new ArgumentException();
@@ -346,7 +348,7 @@ namespace HueSyncProbe
                 brightness: sync?.Control.Brightness, updateVersion: _updates.NewerThan(PanelProtocol.Version),
                 resumeOnWake: sync == null ? null : sync.ResumeOnWake ? "true" : "false",
                 artModePolicy: sync?.ArtModePolicy, artStatus: sync?.ArtStatus, artPaused: sync?.ArtPaused == true,
-                artSeen: sync?.ArtSeen == true, powerReport: power);
+                artSeen: sync?.ArtSeen == true, powerReport: power, afterSync: sync?.AfterSync);
             if (setup != null)
                 PanelProtocol.WriteSetup((key, value) => reply.ExtraData.Add(key, value), setup);
             if (_apiAccess != null)

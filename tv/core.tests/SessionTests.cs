@@ -36,6 +36,7 @@ namespace TizenHueSync.Core.Tests
             public void SetTransitionTimeZero(IReadOnlyList<string> ids, CancellationToken token) { Step("transition", token); }
             public void SetStreaming(string id, bool start, CancellationToken token)
             { AreaTrace.Add((start ? "start:" : "stop:") + id); Step(start ? "start" : "stop", token); }
+            public HueStopAction StopActionFor(string id, CancellationToken token) => HueStopAction.None;
             public LightRestoreResult RestoreLightStates(IReadOnlyList<JObject> states, CancellationToken token)
             {
                 Step("restore", token);

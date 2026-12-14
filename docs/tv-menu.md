@@ -1,6 +1,6 @@
 # Overscan remote controls
 
-These previews show the 1.2.9 menu with synthetic data. Actual TV rendering
+These previews show the 1.2.10 menu with synthetic data. Actual TV rendering
 can differ. The [device checklist](TESTING.md) covers power and Art Mode on
 each TV model.
 
@@ -18,16 +18,16 @@ choice does not change it until you confirm.
 | Start sync & watch | Start syncing and return to your program after the TV service confirms. |
 | Resume & watch | Release the menu's color hold and return to playback. |
 | Art Mode settings | While artwork or a missing signal pauses sync, open the Art Mode choices. |
-| Stop sync | Ask the bridge to restore the lights and keep the menu open. |
+| Stop sync | Release the room using **When sync stops** and keep the menu open. |
 | Room | Choose and confirm an Entertainment area from the paired bridge. |
 | Color | Choose and confirm Average or experimental Dominant. |
 | Brightness | Choose and confirm how bright the lights follow the picture: Dim, Standard, Bright, Brighter or Brightest. |
-| Settings | Response experiment, External access, Resume on wake, Art Mode and, where offered, Alternative video capture. |
+| Settings | Response experiment, External access, Resume on wake, Art Mode, When sync stops and, where offered, Alternative video capture. |
 | Help | Setup help, installed version and any newer release, Technical details and Change bridge. |
 | Retry connection | Retry the TV service connection when it cannot be reached. |
 
 **BACK** cancels an unconfirmed picker. From Technical details it returns to
-Help. From Response experiment, Art Mode or External access it returns to Settings.
+Help. From a Settings page such as Art Mode or When sync stops it returns to Settings.
 From Help or Settings it returns to the main menu. From the main menu it closes
 Overscan and releases the color hold, retaining whether sync was enabled or
 disabled.
@@ -61,10 +61,32 @@ arrows to highlight a mode. RIGHT reveals the fourth card. OK saves the
 choice and BACK cancels. The main menu shows the active mode. Changing it
 keeps the bridge session running.
 
+## When sync stops
+
+![When sync stops with Hue app selected](images/tv-after-sync.png)
+
+To get back the white you had before sync, choose **Settings → When sync
+stops → Hue app** on the TV. In the Hue app open **Settings → Entertainment
+areas → your TV area → When sync stops**. Choose **Last on** or the option
+for the previous state. If the lights are already warm, turn sync off and
+set the white you want before starting a new session. A fixed scene or
+white preset asks Hue to recall that setting each time.
+
+| TV choice | What happens when the stream ends |
+| --- | --- |
+| **Automatic** (default) | Follow the enabled Hue stop setting if Overscan recognizes it for this area. Otherwise use the TV's saved settings. |
+| **Hue app** | Release the lights to Hue. Overscan sends no restore or retry, even if it cannot read the area's stop setting. |
+| **Overscan** | Restore the static settings the TV read before sync. An active Hue scene can compete with this choice and cause a second change. |
+
+Press OK to save. This applies to the current session, including a stop
+from Home Assistant, a pause for artwork, standby and a dropped stream.
+Overscan never changes your Hue scenes or Entertainment area settings.
+If the bridge is unreachable or the TV loses power, cleanup may be incomplete.
+
 ## TV power
 
-When a running service sees the screen turn off, it releases the area and
-tries to restore the previous light settings. It remembers whether sync was on.
+When a running service sees the screen turn off, it releases the area using
+**When sync stops**. It remembers whether sync was on.
 A TV that never reports screen off may keep syncing in standby.
 
 **Settings → Resume on wake** applies after sleep, a full restart or a service
@@ -87,8 +109,8 @@ Apps2Samsung; your pairing and settings are kept. Overscan cannot install
 updates itself. While the menu is open it reads the release list on GitHub at
 most once a day, and Technical details → Timings shows what it found.
 
-Room, color, brightness, response, wake and Art Mode preferences are saved separately on each TV. Changing rooms
-stops and restores the old room before starting the new one. TVs sharing a
+Room, color, brightness, response, wake, Art Mode and When sync stops are saved separately on each TV. Changing rooms
+releases the old room before starting the new one. TVs sharing a
 bridge must take turns syncing.
 
 ## Art Mode
@@ -152,11 +174,20 @@ uptime. Compare the service start time with the first menu request and the
 saved sync state at launch. The report also includes the longest screen
 capture call, API status and the sampler guard reset result.
 
-**Last restore** appears after a session ends. It counts the lights whose
-settings the Hue Bridge confirmed. For white lights it shows the saved and
-reported temperature in kelvin for one lamp. A mismatch takes priority,
-then a lamp that needed a retry. `color` means a color reading without a
-white temperature. A match describes the bridge reading at that moment.
+**Last restore** appears after a session ends.
+
+- **Hue app** shows how many lights the bridge could read. The temperatures
+  before and after are for lit white lamps, with a range if they differed.
+  A scene may intentionally change them. An automatic handoff also names
+  the detected setting. If the read times out the TV reports that it sent
+  no restore.
+- **Overscan** shows how many bridge readings matched the saved settings.
+  A white temperature example prioritizes a mismatch, then a retry.
+  **Overscan (fallback)** means the Hue setting lookup was unavailable.
+
+The numbers describe the bridge reading at that moment. For example,
+2732 K is warmer than 5000 K. A match at 2732 K can still be the wrong
+white for the room. `color` means a color reading without a white temperature.
 The TV cannot measure the bulbs or detect every later scene change. A
 power cut can prevent cleanup, and a service restart clears this report.
 

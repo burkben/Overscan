@@ -205,6 +205,7 @@ namespace TizenHueSync.Core
         /// </summary>
         public bool Standby { get { return _standby; } }
         public bool ResumeOnWake { get { lock (_gate) return _config.Tv.ResumeOnWake; } }
+        public string AfterSync { get { lock (_gate) return _config.Tv.AfterSync; } }
         public string ArtModePolicy { get { lock (_gate) return _config.Tv.ArtModePolicy; } }
         public bool ArtPaused { get { lock (_gate) return _artPaused; } }
         // Opening the TV menu can put the Art app in the background before
@@ -367,6 +368,19 @@ namespace TizenHueSync.Core
                 _log("Resume on wake: " + (resume ? "on" : "off"));
                 try { _save(_config); _settingsWarning = ""; }
                 catch (Exception) { _settingsWarning = "The resume-on-wake choice could not be saved; a restart may reset it."; }
+            }
+        }
+
+        public void SetAfterSync(string value)
+        {
+            if (!RestoreMode.IsValid(value)) throw new ArgumentException("Unknown stop choice.");
+            lock (_gate)
+            {
+                if (_config.Tv.AfterSync == value && _settingsWarning == "") return;
+                _config.Tv.AfterSync = value;
+                _interruptedLights = null;
+                try { _save(_config); _settingsWarning = ""; }
+                catch (Exception) { _settingsWarning = "Could not save the stop choice. A restart may reset it."; }
             }
         }
 
@@ -724,9 +738,7 @@ namespace TizenHueSync.Core
                             bool complete = false;
                             try
                             {
-                                var result = bridge.RestoreLightStates(previous, cleanup.Token);
-                                complete = result.Confirmed == previous.Count;
-                                _restoreReport = result.Report(previous.Count);
+                                complete = ReturnLights(bridge, areaId, previous, startAttempted, cleanup.Token);
                                 _log(_restoreReport);
                             }
                             catch (BridgeIdentityException) { throw; }
@@ -745,6 +757,42 @@ namespace TizenHueSync.Core
                     }
                 }
             }
+        }
+
+        private bool ReturnLights(IBridgeClient bridge, string areaId, IReadOnlyList<JObject> previous,
+            bool startAttempted, CancellationToken token)
+        {
+            // Read the TV choice at release so a change made while streaming
+            // applies immediately. The old session always owns its original area.
+            string mode = AfterSync;
+            var action = mode == RestoreMode.Hue ? HueStopAction.UserChoice
+                : mode == RestoreMode.Automatic && startAttempted ? bridge.StopActionFor(areaId, token)
+                : HueStopAction.None;
+            if (action == HueStopAction.None || action == HueStopAction.Unavailable)
+            {
+                var result = bridge.RestoreLightStates(previous, token);
+                _restoreReport = result.Report(previous.Count, action == HueStopAction.Unavailable);
+                return result.Confirmed == previous.Count;
+            }
+
+            // The bridge owns this handoff. A difference can be the user's
+            // intended scene. Never follow it with a PUT, retry or stale cache.
+            _restoreReport = "Last restore: " + HueStopBehavior.Label(action) + ", no TV restore sent";
+            try
+            {
+                _clock.WaitUntil(_clock.Now + 1.1, token);
+                // A diagnostic read must not take the full teardown window
+                // when a bridge or network is slow during a quick wake.
+                using (var read = CancellationTokenSource.CreateLinkedTokenSource(token))
+                {
+                    read.CancelAfter(1200);
+                    var observed = bridge.LightStates(previous.Select(s => (string)s["id"]).ToArray(), read.Token);
+                    _restoreReport = LightRestoreResult.HueReport(action, previous, observed);
+                }
+            }
+            catch (BridgeIdentityException) { throw; }
+            catch (Exception) { /* Optional read only. Hue still owns the room. */ }
+            return true;
         }
 
         private void WaitForPlayback(CancellationToken token, SessionTiming startup, bool requireCapture = true)

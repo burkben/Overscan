@@ -26,8 +26,8 @@ and I only tested this with downlights, so I would love feedback and more test r
 
 - Pairs with your Hue Bridge on first launch and remembers the room on each TV.
 - Starts or resumes syncing with one remote action.
-- Saves each light's settings before sync and checks with the Hue Bridge
-  after restoring them when you stop.
+- Lets Hue apply your Entertainment area's stop setting or restores saved
+  light settings from the TV. Choose [When sync stops](docs/tv-menu.md#when-sync-stops).
 - Releases the lights when the TV's screen turns off, so they can be used from
   the Hue app while the TV is off. **Settings → Resume on wake** lets a
   previously active session fade back in when the service and screen return.
@@ -59,9 +59,10 @@ and an Art Mode fallback for TVs that hide the Art app.
 
 ## Try it
 
-**1.2.9 is an unreleased test build.** A 2022 Frame running 1.2.8 rebooted
-once while switching to Art Mode. Other sessions worked. Power-on recovery
-and light restoration also need [device verification](docs/TESTING.md).
+**1.2.10 is an unreleased test build.** The original light color returned
+after sync on both the 2019 and 2022 Frames. A 2022 Frame running 1.2.8
+rebooted once while switching to Art Mode. Power-on recovery and Art Mode
+stability still need [device verification](docs/TESTING.md).
 If your TV becomes unstable, stop sync and leave it off.
 
 Build an installer using the

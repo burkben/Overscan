@@ -131,20 +131,36 @@ requested power state.
 Each streaming session owns its original area and light snapshot. The service
 reads all area lights before writing anything. If a lamp is missing, has no
 power state or is still streaming, startup waits and retries. Stop closes
-DTLS, stops the area and restores the settings. Off lamps receive only power
-and transition duration. Lit lamps also receive brightness and, where
-available, a gradient, a valid white temperature or XY color. These are
-static settings. Overscan cannot restart a dynamic scene from a snapshot.
+DTLS and requests a stop for the original area. The TV uses the current
+**When sync stops** preference when releasing the room.
 
-After a 400 ms transition, the service checks the bridge about 1.1 seconds
+In Automatic, the service reads `/clip/v2/resource/behavior_instance` over
+the paired HTTPS connection after requesting stop. It looks for an enabled
+Hue light state after streaming script targeting this Entertainment area
+and recognizes previous state, scene, off and keep color. The lookup has
+a 1.2 second budget. Overscan does not log, persist or edit the rules.
+When no supported action is found or the lookup is unavailable, Automatic
+falls back to the TV's snapshot. A bridge identity error halts the session.
+Choosing Hue app or Overscan explicitly skips the lookup.
+
+With Hue handling the lights, the TV never writes a snapshot or retries
+after release. After 1.1 seconds, it reads lamp states for diagnostics
+with a 1.2 second budget. A failed read cannot trigger a restore.
+
+When Overscan restores the snapshot, off lamps receive only power and
+transition duration. Lit lamps also receive brightness and, where available,
+a gradient, a valid white temperature or XY color. These are static settings.
+Overscan cannot restart a dynamic scene from a snapshot. With a 400 ms
+transition, the service checks the bridge about 1.1 seconds
 after the last write. It retries only a visible mismatch on a light outside
 a stream, then checks that light again after 650 ms. The whole cleanup has a
 ten-second budget. **Last restore** reports what the bridge returned. Actual
 light output and later changes by another client can differ.
 
-If cleanup is incomplete, an automatic reconnect within 30 seconds can reuse
-the original snapshot for the same area and set of light IDs. A manual Stop,
-area switch or standby clears that in-memory copy. Reset waits for the old
+If a TV restore is incomplete, an automatic reconnect within 30 seconds can
+reuse the original snapshot for the same area and set of light IDs. A manual
+Stop, area switch, change of restore preference or standby clears that
+in-memory copy. Reset waits for the old
 workers to finish before forgetting pairing. Cleanup is best-effort if the
 bridge is unreachable, and power loss cannot run it. Only one TV should sync
 through a shared bridge at a time.

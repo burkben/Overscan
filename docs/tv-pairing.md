@@ -10,10 +10,10 @@ provisioning resource. Pairing and preferences stay on each TV across updates.
 
 1. Create an Entertainment area and position its compatible lights in the Hue
    phone app. Put the TV and bridge on the same network.
-2. Install a **copy** of `Overscan-1.2.9.tpk`. Apps2Samsung may delete
+2. Install a **copy** of `Overscan-1.2.10.tpk`. Apps2Samsung may delete
    the file it installs. This is a new app identity, separate from the private
    `org.tizenhuesync.ambilight` 7.x app. Stop sync in the old app first and launch **Overscan**. Check
-   **v1.2.9** on the new app's welcome screen or under Help.
+   **v1.2.10** on the new app's welcome screen or under Help.
    Updating an existing 1.0 installation keeps the same app identity and saved
    pairing; uninstalling is unnecessary.
 3. Choose **Find my bridge**, then highlight your bridge and press OK. Search
@@ -51,7 +51,7 @@ Reset stops the current session using the existing DTLS close, area-stop and
 light-restoration path, and waits for the capture and sender workers to finish.
 It then clears this TV's saved bridge identity, certificate pin, credentials
 and area, and opens setup again. The TV keeps color, brightness, response,
-capture, wake and Art Mode preferences. API registrations stay on the TV.
+capture, wake, Art Mode and **When sync stops** preferences. API registrations stay on the TV.
 To remove them, use **Settings → External access** before resetting. The
 Hue bridge itself is not factory-reset; other TVs and Hue room definitions are
 not changed. The old app authorization entry is not deleted from the bridge.
@@ -80,4 +80,4 @@ Before a release, verify first-run discovery/manual IP, link-button timeout and
 retry, room selection, restart persistence, Start/Resume/Stop/BACK, reset during
 playback and pairing again. A second TV must retain its own settings. Device
 networking, Preference, AppControl, capture shutdown, native font layout and
-motion remain unverified for 1.2.9. See [the device checklist](TESTING.md).
+motion remain unverified for 1.2.10. See [the device checklist](TESTING.md).

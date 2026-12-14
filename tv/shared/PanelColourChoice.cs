@@ -58,6 +58,11 @@ namespace TizenHueSync.Panel
         public PanelArtChoice() : base("art_mode_policy", ArtMode.KeepSyncing, ArtMode.IsValid) { }
     }
 
+    internal sealed class PanelAfterSyncChoice : PanelSettingChoice
+    {
+        public PanelAfterSyncChoice() : base("after_sync", RestoreMode.Automatic, RestoreMode.IsValid) { }
+    }
+
     internal sealed class PanelWakeChoice
     {
         private bool _reported;

@@ -19,6 +19,7 @@ namespace TizenHueSync.Core
         IReadOnlyList<JObject> LightStates(IReadOnlyList<string> ids, CancellationToken token);
         void SetTransitionTimeZero(IReadOnlyList<string> ids, CancellationToken token);
         void SetStreaming(string id, bool start, CancellationToken token);
+        HueStopAction StopActionFor(string areaId, CancellationToken token);
         LightRestoreResult RestoreLightStates(IReadOnlyList<JObject> states, CancellationToken token);
     }
 
@@ -86,6 +87,26 @@ namespace TizenHueSync.Core
         {
             Clip(HttpMethod.Put, "entertainment_configuration/" + EscapeId(id),
                 new JObject { ["action"] = start ? "start" : "stop" }, token);
+        }
+
+        public HueStopAction StopActionFor(string areaId, CancellationToken token)
+        {
+            // This optional lookup runs after release. Older bridges may not
+            // implement it. Keep the rest of the cleanup budget for the lamps.
+            using (var probe = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                probe.CancelAfter(1200);
+                try
+                {
+                    // Extract only the action for this area. Never retain, log
+                    // or expose the contents of other bridge automations.
+                    return HueStopBehavior.Find(Clip(HttpMethod.Get, "behavior_instance", null, probe.Token), areaId);
+                }
+                catch (BridgeIdentityException) { throw; }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+                catch (BridgeException) { token.ThrowIfCancellationRequested(); }
+            }
+            return HueStopAction.Unavailable;
         }
 
         public IReadOnlyList<string> LightIdsFor(JObject area, CancellationToken token)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Newtonsoft.Json.Linq;
 
@@ -26,13 +27,46 @@ namespace TizenHueSync.Core
             _priority = priority;
         }
 
-        private static string White(JObject state)
+        private static int Kelvin(JObject state)
         {
             if (state == null || (bool?)state["on"] != true || (bool?)state["streaming"] == true
-                || state["gradient"] is JObject || state["mirek"]?.Type != JTokenType.Integer) return null;
+                || state["gradient"] is JObject || state["mirek"]?.Type != JTokenType.Integer) return 0;
             double mirek = (double)state["mirek"];
-            return mirek >= 40 && mirek <= 1000
-                ? Math.Round(1000000 / mirek).ToString(CultureInfo.InvariantCulture) + " K" : null;
+            return mirek >= 40 && mirek <= 1000 ? (int)Math.Round(1000000 / mirek) : 0;
+        }
+
+        private static string White(JObject state)
+        {
+            int value = Kelvin(state);
+            return value == 0 ? null : value.ToString(CultureInfo.InvariantCulture) + " K";
+        }
+
+        // A Hue scene can legitimately differ from the TV's saved values.
+        // Describe the range across lit white bulbs without claiming a match.
+        private static string Summary(IReadOnlyList<JObject> states)
+        {
+            int low = int.MaxValue, high = 0;
+            bool on = false, color = false;
+            if (states.Count == 0) return "unknown";
+            foreach (var state in states)
+            {
+                if ((bool?)state["streaming"] == true) return "in use";
+                if ((bool?)state["on"] != true) continue;
+                on = true;
+                color |= state["xy"] is JObject || state["gradient"] is JObject;
+                int k = Kelvin(state);
+                if (k == 0) continue;
+                low = Math.Min(low, k);
+                high = Math.Max(high, k);
+            }
+            if (high == 0) return color ? "color" : on ? "on" : "off";
+            return (low == high ? "" : low + "-") + high + " K";
+        }
+
+        internal static string HueReport(HueStopAction action, IReadOnlyList<JObject> saved, IReadOnlyList<JObject> observed)
+        {
+            return "Last restore: " + HueStopBehavior.Label(action) + ", " + observed.Count + "/" + saved.Count
+                + " read, before " + Summary(saved) + ", after " + Summary(observed);
         }
 
         private static string Reading(JObject actual)
@@ -43,10 +77,10 @@ namespace TizenHueSync.Core
             return actual["xy"] is JObject || actual["gradient"] is JObject ? "color" : "unknown";
         }
 
-        public string Report(int count)
+        public string Report(int count, bool unknownAction = false)
         {
-            return "Last restore: bridge confirmed " + Confirmed + " of " + count
-                + (count == 1 ? " light" : " lights") + _white + (_retried ? " (retried)" : "");
+            return "Last restore: Overscan" + (unknownAction ? " (fallback)" : "") + ", " + Confirmed + " of " + count
+                + " matched" + _white + (_retried ? " (retried)" : "");
         }
     }
 

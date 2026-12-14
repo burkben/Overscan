@@ -4,9 +4,9 @@ using TizenHueSync.Core;
 namespace TizenHueSync.Panel
 {
     // Shared with laptop tests and the layout preview; no native UI dependency.
-    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness, Api, Settings, Art }
+    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness, Api, Settings, Art, AfterSync }
     internal enum PanelKey { Up, Down, Left, Right, Accept, Back }
-    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview, Wake, AlternativeCapture, ApiPairing, ApiForget, Art }
+    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview, Wake, AlternativeCapture, ApiPairing, ApiForget, Art, AfterSync }
 
     internal sealed class PanelAction
     {
@@ -60,6 +60,7 @@ namespace TizenHueSync.Panel
         public PanelBrightnessChoice Brightness = new PanelBrightnessChoice();
         public PanelWakeChoice Wake = new PanelWakeChoice();
         public PanelArtChoice Art = new PanelArtChoice();
+        public PanelAfterSyncChoice AfterSync = new PanelAfterSyncChoice();
         public string ArtStatus = "unknown";
         public bool ArtPaused = false, ArtSeen = false;
         public PanelSetup Setup = new PanelSetup();
@@ -92,7 +93,9 @@ namespace TizenHueSync.Panel
         public int SettingsFocus { get; private set; }
         // Settings, top to bottom. Alternative capture is shown only where the
         // service offers it, so it stays last.
-        public const int SettingsResponse = 0, SettingsApi = 1, SettingsWake = 2, SettingsArt = 3, SettingsCapture = 4;
+        public const int SettingsResponse = 0, SettingsApi = 1, SettingsWake = 2, SettingsArt = 3, SettingsAfterSync = 4, SettingsCapture = 5;
+        public int AfterSyncFocus { get; private set; }
+        internal static readonly string[] AfterSyncChoices = { RestoreMode.Automatic, RestoreMode.Hue, RestoreMode.Overscan };
         public int ArtFocus { get; private set; }
         internal static readonly string[] ArtChoices = { ArtMode.KeepSyncing, ArtMode.Tv, ArtMode.External };
         public int ResponseFocus { get; private set; }
@@ -117,7 +120,7 @@ namespace TizenHueSync.Panel
                 bool api = Page == PanelPage.Api;
                 // Leaving the brightness picker ends its preview at once.
                 bool previewing = Page == PanelPage.Brightness;
-                Page = Page == PanelPage.Response || Page == PanelPage.Art || api ? PanelPage.Settings
+                Page = Page == PanelPage.Response || Page == PanelPage.Art || Page == PanelPage.AfterSync || api ? PanelPage.Settings
                     : Page == PanelPage.Details ? PanelPage.Help : PanelPage.Home;
                 if (api) return new PanelAction(PanelActionKind.ApiPairing, "close");
                 if (previewing) return new PanelAction(PanelActionKind.Preview);
@@ -229,7 +232,7 @@ namespace TizenHueSync.Panel
             }
             else if (Page == PanelPage.Settings)
             {
-                int last = state.CaptureChoiceAvailable ? SettingsCapture : SettingsArt;
+                int last = state.CaptureChoiceAvailable ? SettingsCapture : SettingsAfterSync;
                 if (SettingsFocus > last) SettingsFocus = last;
                 if (vertical || horizontal) SettingsFocus = Clamp(SettingsFocus + direction, last);
                 else if (key == PanelKey.Accept && SettingsFocus == SettingsResponse)
@@ -251,10 +254,24 @@ namespace TizenHueSync.Panel
                 }
                 else if (key == PanelKey.Accept && SettingsFocus == SettingsArt && state.CanConfigure)
                     OpenArt(state);
+                else if (key == PanelKey.Accept && SettingsFocus == SettingsAfterSync && state.CanConfigure)
+                {
+                    AfterSyncFocus = Math.Max(0, Array.IndexOf(AfterSyncChoices, state.AfterSync.Selected));
+                    Page = PanelPage.AfterSync;
+                }
                 else if (key == PanelKey.Accept && SettingsFocus == SettingsCapture)
                 {
                     if (state.CanConfigure)
                         return new PanelAction(PanelActionKind.AlternativeCapture, state.AlternativeCapture ? "false" : "true");
+                }
+            }
+            else if (Page == PanelPage.AfterSync)
+            {
+                if (vertical || horizontal) AfterSyncFocus = Clamp(AfterSyncFocus + direction, AfterSyncChoices.Length - 1);
+                else if (key == PanelKey.Accept && state.CanConfigure)
+                {
+                    Page = PanelPage.Settings;
+                    return new PanelAction(PanelActionKind.AfterSync, AfterSyncChoices[AfterSyncFocus]);
                 }
             }
             else if (Page == PanelPage.Art)

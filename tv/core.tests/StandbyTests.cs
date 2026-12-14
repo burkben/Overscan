@@ -42,6 +42,8 @@ namespace TizenHueSync.Core.Tests
             { Step("snapshot", token); return Snapshot(Count("snapshot")); }
             public void SetTransitionTimeZero(IReadOnlyList<string> ids, CancellationToken token) { Step("transition", token); }
             public void SetStreaming(string id, bool start, CancellationToken token) { Step(start ? "start" : "stop", token); }
+            public HueStopAction ActionOnStop = HueStopAction.None;
+            public HueStopAction StopActionFor(string id, CancellationToken token) => ActionOnStop;
             public LightRestoreResult RestoreLightStates(IReadOnlyList<JObject> states, CancellationToken token)
             {
                 Step("restore", token);
@@ -264,6 +266,7 @@ namespace TizenHueSync.Core.Tests
             Assert.False(initial.Tv.ResumeOnWake);
             Assert.Equal(ArtMode.KeepSyncing, initial.Tv.ArtModePolicy);
             initial.Tv.ArtModePolicy = ArtMode.Tv;
+            initial.Tv.AfterSync = RestoreMode.Hue;
             initial.Tv.ResponseMode = ResponseModes.Fast;
             initial.Tv.ResumeOnWake = true;
             store.Save(initial);
@@ -271,6 +274,7 @@ namespace TizenHueSync.Core.Tests
             var imported = store.Load(Seed());
             Assert.True(imported.Tv.ResumeOnWake);
             Assert.Equal(ArtMode.Tv, imported.Tv.ArtModePolicy);
+            Assert.Equal(RestoreMode.Hue, imported.Tv.AfterSync);
             Assert.Equal(ResponseModes.Fast, imported.Tv.ResponseMode);
             Assert.True(SyncConfiguration.Parse(initial.Serialize()).Tv.ResumeOnWake);
         }

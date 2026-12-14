@@ -33,6 +33,14 @@ class ObservedMockBridge(MockBridge):
 
         class Handler(reference_handler):
             def do_GET(self):
+                if self.path == "/clip/v2/resource/behavior_instance" and "--hue-scene" in sys.argv:
+                    bridge.requests.append(("GET", self.path, None))
+                    group = {"rid": bridge.area["id"], "rtype": "entertainment_configuration"}
+                    return self._send(200, {"errors": [], "data": [{
+                        "type": "behavior_instance", "enabled": True, "status": "running",
+                        "script_id": "7719b841-6b3d-448d-a0e7-601ae9edb6a2",
+                        "configuration": {"where": [{"group": group}], "end_state": "scene"},
+                    }]})
                 if self.path == "/clip/v2/resource/light":
                     bridge.requests.append(("GET", self.path, None))
                     return self._send(200, {"errors": [], "data": list(bridge.lights.values())})

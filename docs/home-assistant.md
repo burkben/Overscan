@@ -69,7 +69,10 @@ directly under that configuration directory, then restart Home Assistant.
 
 Open **Settings → Devices & services → Overscan** and select your TV's
 device. Leave the TV menu so Overscan can see the picture. Turn **Sync**
-on to follow the screen, or off to release the room and restore the lights.
+on to follow the screen, or off to release the room. The TV's
+[When sync stops](tv-menu.md#when-sync-stops) choice also applies here.
+If Hue already handles the lights, you can select **Hue app** on the TV.
+No extra Home Assistant action is needed to recall the scene.
 An explicit Stop stays off until you start again. The switch is off during
 standby even when the TV remembers that sync was enabled.
 

@@ -54,7 +54,7 @@ namespace TizenHueSync.Core.Tests
         }
     }
 
-    public class LightRestorationTests
+    public partial class LightRestorationTests
     {
         [Theory]
         [InlineData("{\"id\":\"one\"}")]
@@ -165,7 +165,7 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(new[] { "read 180", "prepare", "start", "stream", "stop", "write 180",
                 "read 450", "write 180", "read 180" }, history);
             Assert.Equal(66, (int)lamp["dimming"]["brightness"]);
-            Assert.Equal("Last restore: bridge confirmed 1 of 1 light, saved 5556 K, read 5556 K (retried)", sync.RestoreReport);
+            Assert.Equal("Last restore: Overscan, 1 of 1 matched, saved 5556 K, read 5556 K (retried)", sync.RestoreReport);
             Assert.DoesNotContain("bulb", sync.RestoreReport);
             Assert.Equal(end != "stop", sync.Control.Enabled);
         }

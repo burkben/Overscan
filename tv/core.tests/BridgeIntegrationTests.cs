@@ -19,7 +19,7 @@ namespace TizenHueSync.Core.Tests
             private readonly Task<string> _errors;
             public SyncConfiguration Config { get; }
 
-            public MockProcess()
+            public MockProcess(bool hueScene = false)
             {
                 var root = new DirectoryInfo(AppContext.BaseDirectory);
                 while (root != null && !File.Exists(Path.Combine(root.FullName, "hue", "tests", "mock_bridge.py"))) root = root.Parent;
@@ -30,6 +30,7 @@ namespace TizenHueSync.Core.Tests
                     UseShellExecute = false, WorkingDirectory = root.FullName
                 };
                 start.ArgumentList.Add(Path.Combine(root.FullName, "tv", "core.tests", "mock_bridge_process.py"));
+                if (hueScene) start.ArgumentList.Add("--hue-scene");
                 _process = Process.Start(start);
                 _errors = _process.StandardError.ReadToEndAsync();
                 try { Config = SyncConfiguration.Parse(Read()); }
@@ -191,10 +192,12 @@ namespace TizenHueSync.Core.Tests
             }
         }
 
-        [Fact]
-        public void FullNativeSessionReturnsEveryLightToItsPythonExpectedStateOnOff()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void FullNativeSessionHandsOffToHueOrRestoresThePythonExpectedStateOnOff(bool hueScene)
         {
-            using (var mock = new MockProcess())
+            using (var mock = new MockProcess(hueScene))
             using (var mailbox = new FrameMailbox())
             using (var stop = new CancellationTokenSource())
             {
@@ -218,13 +221,27 @@ namespace TizenHueSync.Core.Tests
                 {
                     AwaitState(mock, state => ((string)state["stream_hex"]).Length > 0);
                     service.SetEnabled(false);
-                    JObject state = AwaitState(mock, s => (int)s["stopped"] == 1
-                        && s["light_writes"].Count() == s["expected_restore"].Count());
+                    JObject state = AwaitState(mock, s => (int)s["stopped"] == 1 && service.State == "off");
                     Assert.Equal(1, (int)state["started"]);
-                    NativeOracle.EqualJson(state["expected_restore"], state["light_writes"]);
                     Assert.True((bool)state["close_notify"]);
                     Assert.Equal(state["expected_restore"].Count(), state["transitions"].Count());
                     var requests = (JArray)state["requests"];
+                    var lookup = Assert.Single(requests.Where(r => (string)r[1] == "/clip/v2/resource/behavior_instance"));
+                    Assert.Equal("GET", (string)lookup[0]);
+                    var afterStop = requests.SkipWhile(r => (string)(r[2] as JObject)?["action"] != "stop").Skip(1).ToList();
+                    Assert.Same(lookup, afterStop.First());
+                    if (hueScene)
+                    {
+                        Assert.Empty((JArray)state["light_writes"]);
+                        Assert.All(afterStop, request => Assert.Equal("GET", (string)request[0]));
+                        Assert.Contains("Hue app (scene)", service.RestoreReport);
+                        Assert.Contains(" read,", service.RestoreReport);
+                    }
+                    else
+                    {
+                        NativeOracle.EqualJson(state["expected_restore"], state["light_writes"]);
+                        Assert.Contains("Overscan (fallback)", service.RestoreReport);
+                    }
                     int firstTransition = requests.Select((r, i) => new { r, i }).First(x =>
                         (string)x.r[0] == "PUT" && x.r[2]?["dynamics"] != null).i;
                     Assert.Single(requests.Take(firstTransition).Where(r =>

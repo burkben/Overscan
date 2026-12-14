@@ -24,13 +24,13 @@ remaining checks for each TV.
    installation device's local IP, then restart the TV as instructed. Use the
    installer device's address, not the bridge's address.
 4. Open Apps2Samsung and select your TV. Choose a custom/local package and select
-   a **copy** of `Overscan-1.2.9.tpk`. The tool supports `.tpk`. Show that file type
+   a **copy** of `Overscan-1.2.10.tpk`. The tool supports `.tpk`. Show that file type
    in the picker if needed. Install it and follow any signing/account prompts.
    The current app requests public `internet`, `appmanager.launch` and `display` privileges;
    it does not request ContentAnalysis or partner privileges. Installation
    requirements can still vary with the TV and firmware.
 5. Launch **Overscan** from the TV's Apps screen or Apps2Samsung's installed-apps
-   list. Check **v1.2.9** on the welcome screen or in Help.
+   list. Check **v1.2.10** on the welcome screen or in Help.
 
 Apps2Samsung may clean up its input file while working. Keep your original
 build and checksum outside its working copy. Use its
@@ -64,8 +64,8 @@ changes its number; number keys also work. OK advances to **Find this bridge**.
 ## Playback and changing settings
 
 Reopening Overscan holds the current colors while you choose. **Resume & watch**
-returns to playback. **Stop sync** asks the bridge to restore each light.
-Lights that were already on should return to their previous settings.
+returns to playback. **Stop sync** releases the room according to
+[Settings → When sync stops](tv-menu.md#when-sync-stops).
 Open **Room** or **Color**, highlight
 a choice and press OK to save. BACK cancels a picker; BACK from the main menu
 returns to TV without changing whether sync is enabled.
@@ -110,12 +110,13 @@ entry is not deleted from the bridge. The color preference is retained.
   after an update, [fully restart the TV](https://www.samsung.com/us/support/troubleshoot/TSG10002361/)
   and reopen Overscan. Standby and Art Mode can leave the previous service
   running. Pairing the Hue Bridge again won't replace the TV service.
-- If the lights stay warm after sync, check **Help → Technical details →
-  Power & API → Last restore**. Compare the saved white temperature with the
-  bridge reading. A lower number in kelvin means a warmer white. The
-  [remote guide](tv-menu.md#technical-details) explains the count and retry.
-  Check for an end-of-sync scene in Hue or another app if the readings
-  agree but the light changes later.
+- If the lights return to warm white or change twice, choose **Settings →
+  When sync stops → Hue app** on the TV. In the Hue app, open **Settings →
+  Entertainment areas → your TV area → When sync stops** and choose
+  **Last on** to return to the previous light settings. With sync off,
+  set your preferred white once before starting again. **Help → Technical
+  details → Power & API → Last restore** shows the [bridge readings](tv-menu.md#technical-details).
+  A lower number in kelvin means a warmer white.
 - If the TV reboots or becomes unresponsive during a screen transition,
   stop sync when the TV is available and leave it off. Avoid repeating the
   transition to collect diagnostics. See [qualification status](TESTING.md).

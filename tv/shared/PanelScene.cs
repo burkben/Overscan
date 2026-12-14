@@ -122,6 +122,7 @@ namespace TizenHueSync.Panel
             else if (nav.Page == PanelPage.Api) scene.Api(nav, state);
             else if (nav.Page == PanelPage.Settings) scene.Settings(nav, state);
             else if (nav.Page == PanelPage.Art) scene.Art(nav, state);
+            else if (nav.Page == PanelPage.AfterSync) scene.AfterSync(nav, state);
             else if (nav.Page == PanelPage.Setup || nav.Page == PanelPage.ManualIp || nav.Page == PanelPage.Reset)
                 scene.Setup(nav, state);
             else scene.Details(nav, state);
@@ -468,29 +469,52 @@ namespace TizenHueSync.Panel
         {
             PageHeading("Settings", "Saved on this TV. Press OK to open a page or change a switch.");
             int focus = nav.SettingsFocus;
-            bool compact = state.CaptureChoiceAvailable;
+            int rows = state.CaptureChoiceAvailable ? 6 : 5;
             string response = state.Response.Selected;
             SettingsRow("response", "Response experiment", "How closely the lights follow the picture. Compare with Average color.",
                 state.Response.Pending ? "Saving…" : response == ResponseModes.Fast ? "Fast" : ResponseModes.Label(response),
-                0, focus == PanelNavigation.SettingsResponse, true, compact: compact);
+                0, focus == PanelNavigation.SettingsResponse, true, rows: rows);
             SettingsRow("external-access", "External access", "Pair Home Assistant or another local client to control sync and settings.",
                 !state.Reached ? "" : state.ApiClients == 0 ? "No devices" : state.ApiClients + (state.ApiClients == 1 ? " device" : " devices"),
-                1, focus == PanelNavigation.SettingsApi, true, compact: compact);
+                1, focus == PanelNavigation.SettingsApi, true, rows: rows);
             SettingsRow("wake", "Resume on wake", state.Wake.Selected
                 ? "Resume sync on wake. After a restart you may need to open Overscan."
                 : "Release lights in standby. Resume sync when you open Overscan.",
                 state.Wake.Pending ? "Saving…" : state.Wake.Selected ? "On" : "Off",
-                2, focus == PanelNavigation.SettingsWake, false, state.CanConfigure, compact);
+                2, focus == PanelNavigation.SettingsWake, false, state.CanConfigure, rows);
             SettingsRow("art", "Art Mode", "Choose what happens to the lights while The Frame shows artwork.",
                 state.Art.Pending ? "Saving…" : ArtMode.Label(state.Art.Selected),
-                3, focus == PanelNavigation.SettingsArt, true, state.CanConfigure, compact);
+                3, focus == PanelNavigation.SettingsArt, true, state.CanConfigure, rows);
+            SettingsRow("after-sync", "When sync stops", "Choose who sets the lights after a stop, standby or Art Mode pause.",
+                state.AfterSync.Pending ? "Saving…" : RestoreMode.Label(state.AfterSync.Selected),
+                4, focus == PanelNavigation.SettingsAfterSync, true, state.CanConfigure, rows);
             // Offered only where standard screen capture did not load; elsewhere it would do nothing.
             if (state.CaptureChoiceAvailable)
                 SettingsRow("alternative-capture", "Alternative video capture",
                     "Reads video frames when standard screen capture is unavailable.",
                     state.AlternativeCapture ? "On" : "Off",
-                    4, focus == PanelNavigation.SettingsCapture, false, state.CanConfigure, compact);
+                    5, focus == PanelNavigation.SettingsCapture, false, state.CanConfigure, rows);
             FooterHints("vertical", "Choose", "Main menu");
+        }
+
+        private void AfterSync(PanelNavigation nav, PanelViewState state)
+        {
+            PageHeading("When sync stops", "This applies when you stop sync, the TV goes to sleep or artwork pauses sync.");
+            string[] hints = {
+                "Follow the Hue area's stop setting if detected. Otherwise use Overscan.",
+                "Let Hue decide. Overscan releases the lights and leaves them alone.",
+                "Restore the settings saved before sync, even if Hue recalls a scene."
+            };
+            for (int i = 0; i < PanelNavigation.AfterSyncChoices.Length; i++)
+            {
+                string choice = PanelNavigation.AfterSyncChoices[i];
+                string value = choice != state.AfterSync.Selected ? null : state.AfterSync.Pending ? "Saving…" : "Selected";
+                SettingsRow("after-" + choice, RestoreMode.Label(choice), hints[i], value, i, nav.AfterSyncFocus == i,
+                    false, state.CanConfigure);
+            }
+            T("after-tip", "To return to your previous light settings, choose Last on for this Entertainment area in the Hue app.",
+                76, 542, 1128, 48, 18, Muted);
+            FooterHints("vertical", "Choose", "Settings");
         }
 
         private void Art(PanelNavigation nav, PanelViewState state)
@@ -522,16 +546,18 @@ namespace TizenHueSync.Panel
         }
 
         /// <summary>One Settings row: a page shows its value and ›, a switch shows On or Off.</summary>
-        private void SettingsRow(string id, string title, string hint, string value, int row, bool focused, bool page, bool enabled = true, bool compact = false)
+        private void SettingsRow(string id, string title, string hint, string value, int row, bool focused, bool page, bool enabled = true, int rows = 3)
         {
-            int y = 212 + row * (compact ? 82 : 104), height = compact ? 76 : 92;
+            int stride = rows == 6 ? 69 : rows == 5 ? 82 : 104;
+            int y = 212 + row * stride, height = stride - (rows >= 5 ? 6 : 12);
             Surface(id, 72, y, 1136, height, 20, focused, enabled ? "rest" : "disabled");
             int center = y + height / 2;
-            T(id + "-title", title, 100, center - 34, 780, 38, 22, enabled ? Ink : Dim, PanelFont.Display, focused ? 600 : 500);
-            T(id + "-hint", hint, 100, center + 4, 780, 30, 16, Muted);
+            int top = rows == 6 ? 30 : 34;
+            T(id + "-title", title, 100, center - top, 780, top + 3, 22, enabled ? Ink : Dim, PanelFont.Display, focused ? 600 : 500);
+            T(id + "-hint", hint, 100, center + 3, 780, top - 3, 16, Muted);
             if (page)
             {
-                T(id + "-value", value, 900, center - 38, 230, 76, 18, Muted, right: true);
+                T(id + "-value", value, 900, y, 230, height, 18, Muted, right: true);
                 T(id + "-arrow", "›", 1150, center - 22, 30, 60, 32, focused ? Accent : Muted);
             }
             else if (value != null) Chip(id + "-value", value, 1076, center - 15, 104, value == "Off" ? Muted : Accent);

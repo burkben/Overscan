@@ -1,4 +1,4 @@
-# 1.2.9 qualification status
+# 1.2.10 qualification status
 
 **Unreleased. Hold public release pending device investigation.** On a 2022
 Frame (LS03B) with 1.2.8, the TV rebooted once on entry to Art Mode while
@@ -16,7 +16,27 @@ seconds after boot and a first request from the menu. That alone does
 not identify what launched the service. White lights also stayed warm
 for more than ten seconds after sync ended or dropped.
 
-**1.2.9 has host coverage only.** The tests use a simulated display, Art
+On 1.2.9, entering artwork left the room warm after a brief return to cool
+white. The bridge confirmed 4 of 4 lights after a retry. The TV showed
+2732 K saved and 2732 K read for one example. The Hue area had a scene or
+white preset selected for the end of sync. The result is consistent with
+a TV retry overriding a Hue action. The source of the saved warm white
+and the exact sequence on that bridge remain unknown.
+
+**1.2.10 device follow-up.** The owner confirmed that the lights returned
+to their original color after sync on both the 2019 Frame (LS03R) and
+the 2022 Frame (LS03B). The report covers color recovery. The exact stop
+method and settings for each TV were not recorded. Automatic detection,
+power-on recovery and Art Mode stability remain separate checks.
+
+**Host tests.** In a four-light simulation, Hue applied
+5000 K after the TV had saved 2732 K. The old restore and retry overwrote
+the cooler setting. With a recognized Hue action or an explicit **Hue app**
+choice, the TV sent no lamp writes after release. A separate local bridge
+test covered both a Hue scene and an unavailable stop setting over HTTPS
+and DTLS.
+
+The tests use a simulated display, Art
 app and bridge. They cover listener opt-in, pairing, Digest, revocation, all
 four settings, restoration, manual Stop, startup order and independent power
 and Art Mode holds. A loopback run used the community integration's Python
@@ -44,11 +64,14 @@ own the shared Hue Bridge at a time. Record model, firmware, source and
 whether the Hue app can control the lights. Preserve pairing by updating in
 place. Keep keys and pairing codes out of screenshots.
 
-- [ ] Set a regular bulb to a known cool white and brightness, leave a
+- [ ] First use ordinary playback with the TV set to **When sync stops →
+      Hue app** and the Hue area set to **Last on**. With sync off, set a
+      regular bulb to a known cool white and brightness, leave a
       second light off and start sync on ordinary video. Stop from the TV
       and separately from Home Assistant. Compare both lights after the
       transition and again after ten seconds. Record the **Last restore**
-      count and kelvin readings before another session or service restart.
+      handler, count and kelvin readings before another session or service
+      restart. Check whether Automatic detects that same Hue setting.
       Compare with a static color and a gradient where available.
 - [ ] With no registrations, verify sync and standby before opening External
       access. Verify the API stays closed. Open External access, leave it

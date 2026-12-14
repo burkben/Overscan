@@ -1,6 +1,17 @@
 # Changelog
 
-## 1.2.9 — Unreleased
+## 1.2.10 — Unreleased
+
+- [Settings → When sync stops](docs/tv-menu.md#when-sync-stops) lets Hue
+  handle the lights after a stop, standby, Art Mode pause or interrupted
+  stream. Automatic follows a recognized stop setting for the current Hue
+  area. Choose **Hue app** to prevent any TV restore or retry, or
+  **Overscan** to use the TV's saved settings.
+- **Last restore** identifies who handled the lights. A Hue handoff shows
+  readings before and after sync, including the range for multiple white
+  bulbs. This build still needs [device verification](docs/TESTING.md).
+
+## 1.2.9 — Private test build
 
 - Before sync, Overscan waits for a snapshot of every light in the area.
   On Stop or an interrupted session, it restores power, brightness and
