@@ -26,10 +26,11 @@ and I only tested this with downlights, so I would love feedback and more test r
 
 - Pairs with your Hue Bridge on first launch and remembers the room on each TV.
 - Starts or resumes syncing with one remote action.
-- Restores the lights' previous settings when you stop.
+- Saves each light's settings before sync and checks with the Hue Bridge
+  after restoring them when you stop.
 - Releases the lights when the TV's screen turns off, so they can be used from
   the Hue app while the TV is off. **Settings → Resume on wake** lets a
-  previously active session restart when the screen comes back.
+  previously active session fade back in when the service and screen return.
 - On The Frame, **Settings → Art Mode** can pause sync during artwork.
   Overscan keeps syncing artwork by default. Detection varies with firmware.
 - Offers opt-in [Home Assistant control](docs/home-assistant.md) and a
@@ -45,7 +46,8 @@ and I only tested this with downlights, so I would love feedback and more test r
 
 Power and local Art Mode detection work with external access off. A manual Stop
 stays off. Tizen decides whether the service starts after a full restart.
-On some TVs you need to open Overscan once after powering on.
+Some TVs need you to open Overscan again. If the lights stay off, check
+the saved sync state under **Help → Technical details → Power & API**.
 
 For Home Assistant, first [install @NullScope's community integration](docs/home-assistant.md#install-the-home-assistant-integration-first)
 through Marketplace or HACS and restart Home Assistant. Then open
@@ -57,7 +59,12 @@ and an Art Mode fallback for TVs that hide the Art app.
 
 ## Try it
 
-This is the **1.2.8 development build**. The new power, Art Mode and API changes have been tested on a computer and still need checks on real TVs. Build an installer using the
+**1.2.9 is an unreleased test build.** A 2022 Frame running 1.2.8 rebooted
+once while switching to Art Mode. Other sessions worked. Power-on recovery
+and light restoration also need [device verification](docs/TESTING.md).
+If your TV becomes unstable, stop sync and leave it off.
+
+Build an installer using the
 [build guide](docs/BUILDING.md), then follow the [installation and pairing
 guide](docs/INSTALL.md). Downloadable installers will be listed under
 [Releases](https://github.com/burkben/Overscan/releases) when available.

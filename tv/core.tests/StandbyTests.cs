@@ -18,6 +18,9 @@ namespace TizenHueSync.Core.Tests
         sealed class Bridge : IBridgeClient
         {
             public readonly List<string> Trace = new List<string>();
+            public readonly List<IReadOnlyList<JObject>> Restored = new List<IReadOnlyList<JObject>>();
+            public Func<int, IReadOnlyList<JObject>> Snapshot = _ => NativeOracle.Data["states"].Take(3).Cast<JObject>().ToArray();
+            public bool FailFirstRestore;
             private void Step(string name, CancellationToken token) { token.ThrowIfCancellationRequested(); Trace.Add(name); }
             public int Count(string step) { return Trace.Count(s => s == step); }
             public void VerifyIdentity(CancellationToken token) { Step("verify", token); }
@@ -26,11 +29,28 @@ namespace TizenHueSync.Core.Tests
             { Step("area", token); return (JObject)NativeOracle.Data["parsed"][0]["area"].DeepClone(); }
             public IReadOnlyList<string> LightIdsFor(JObject area, CancellationToken token)
             { Step("lights", token); return new[] { "off", "white", "colour" }; }
+            public IReadOnlyDictionary<string, string> RendererLights(CancellationToken token)
+            {
+                Step("renderers", token);
+                return new Dictionary<string, string>
+                {
+                    ["light-0000-0000-0000-0000-000000000000"] = "off",
+                    ["light-0001-0000-0000-0000-000000000001"] = "colour"
+                };
+            }
             public IReadOnlyList<JObject> LightStates(IReadOnlyList<string> ids, CancellationToken token)
-            { Step("snapshot", token); return NativeOracle.Data["states"].Cast<JObject>().ToArray(); }
+            { Step("snapshot", token); return Snapshot(Count("snapshot")); }
             public void SetTransitionTimeZero(IReadOnlyList<string> ids, CancellationToken token) { Step("transition", token); }
             public void SetStreaming(string id, bool start, CancellationToken token) { Step(start ? "start" : "stop", token); }
-            public void RestoreLightStates(IReadOnlyList<JObject> states, CancellationToken token) { Step("restore", token); }
+            public LightRestoreResult RestoreLightStates(IReadOnlyList<JObject> states, CancellationToken token)
+            {
+                Step("restore", token);
+                Restored.Add(states);
+                if (FailFirstRestore && Restored.Count == 1) throw new BridgeConnectionException("Test drop");
+                var result = new LightRestoreResult();
+                foreach (var state in states) result.Record(state, state, true, false);
+                return result;
+            }
             public void Dispose() { }
         }
 
@@ -43,6 +63,7 @@ namespace TizenHueSync.Core.Tests
             public readonly Bridge Bridge = new Bridge();
             public readonly NativeSyncService Sync;
             public int Saves, Connections;
+            public readonly List<RecordingDtls> Sessions = new List<RecordingDtls>();
             /// <summary>Runs after the first packet of the first session only.</summary>
             public Action OnFirstSend = () => { };
 
@@ -60,6 +81,7 @@ namespace TizenHueSync.Core.Tests
                     makeBridge: (_, trust) => Bridge, connect: (_, token) =>
                     {
                         var transport = new RecordingDtls(Clock);
+                        Sessions.Add(transport);
                         if (++Connections == 1)
                         {
                             bool done = false;
@@ -330,8 +352,8 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal("Saving…", Value());
             state.Wake.ReadStatus("true");
             Assert.Equal("On", Value());
-            Assert.Contains("when it turns back on", Hint());
-            Assert.Contains("released when the TV turns off", Hint());
+            Assert.Contains("Resume sync on wake", Hint());
+            Assert.Contains("may need to open Overscan", Hint());
         }
 
         [Fact]

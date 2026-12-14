@@ -270,6 +270,7 @@ with startup also checked on a 2019 Frame (LS03R, Tizen 5.0):
 | Reply after a power cut, before opening Overscan, with launch-on-event instead of on-boot | S90C | No reply |
 | Reply after a power cut, before opening Overscan | 2019 Frame | No reply |
 
-Registering a device and starting and stopping sync over the API have also been
-tested on a TV in that work. The additional 1.2.8 settings and Art Mode routes have host coverage only. The automated tests sign requests with .NET's own Digest client
+The Home Assistant community integration paired with 1.2.8 on a 2022 Frame
+(LS03B) and its Sync switch worked. The additional settings and Art Mode
+routes have host coverage only. The automated tests sign requests with .NET's own Digest client
 and check the hashing against RFC 7616's SHA-256 example.

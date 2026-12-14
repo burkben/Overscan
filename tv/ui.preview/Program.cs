@@ -116,6 +116,8 @@ Save("details-timings");
 state.PowerReport = "TV screen: on, turned off 2 times since the service started\nArt Mode: off (tv)\nResume on wake: on"
     + "\nArt Mode choice: Pause on TV (artwork detected this session)\nService uptime: 864s"
     + "\nLaunch: service started 11s after boot, first request from the menu"
+    + "\nFirst menu request 85.2s after service start\nSaved sync at launch: on, now on (streaming)"
+    + "\nLast restore: bridge confirmed 4 of 4 lights, saved 5556 K, read 5556 K (retried)\nLongest screen capture call: 164 ms"
     + "\nAPI: port 8765, 2 devices registered\nSampler guard reset: nothing to clear at service start";
 nav.Handle(PanelKey.Right, state); nav.Handle(PanelKey.Right, state); Save("details-power");
 nav = new PanelNavigation();
@@ -139,13 +141,16 @@ nav.Handle(PanelKey.Accept, state);
 Save("details-messages");
 nav = new PanelNavigation();
 state.Reached = false;
-state.ConnectionError = "An older Hue service is still running. Restart the TV to load " + PanelProtocol.Version + ".";
+state.ConnectionError = PanelConnection.Timeout;
+Save("connection-timeout");
+state.ConnectionError = PanelConnection.Mismatch;
 Save("connection-error");
 for (int i = 0; nav.HomeFocus != PanelNavigation.Retry && i < 10; i++) nav.Handle(PanelKey.Down, state);
 Save("connection-retry-focus");
 state.Reached = true;
 Save("connection-recovered-focus");
 state.Reached = false;
+state.ConnectionError = PanelConnection.LaunchFailed;
 nav = new PanelNavigation();
 state.Enabled = true;
 nav.Handle(PanelKey.Down, state);

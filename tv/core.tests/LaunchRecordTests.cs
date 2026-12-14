@@ -40,6 +40,19 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void MenuArrivalIsRelativeToServiceStartAndDoesNotChangeOnLaterPolls()
+        {
+            const string menu = "org.tizenhuesync.tv.ui";
+            var record = new LaunchRecord(menu, 28);
+            record.Record(null, null, null, .1);
+            Assert.Empty(record.MenuTiming);
+            record.Record(null, null, menu, 81.7);
+            record.Record(null, null, menu, 110);
+            Assert.Equal("First menu request 81.7s after service start", record.MenuTiming);
+            Assert.Equal("service started 28s after boot, first request from system", record.Summary);
+        }
+
+        [Fact]
         public void SystemUptimeIsReadFromTheFirstField()
         {
             string path = Path.GetTempFileName();

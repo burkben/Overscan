@@ -1,6 +1,6 @@
 # Overscan remote controls
 
-These previews show the 1.2.8 menu with synthetic data. Actual TV rendering
+These previews show the 1.2.9 menu with synthetic data. Actual TV rendering
 can differ. The [device checklist](TESTING.md) covers power and Art Mode on
 each TV model.
 
@@ -18,7 +18,7 @@ choice does not change it until you confirm.
 | Start sync & watch | Start syncing and return to your program after the TV service confirms. |
 | Resume & watch | Release the menu's color hold and return to playback. |
 | Art Mode settings | While artwork or a missing signal pauses sync, open the Art Mode choices. |
-| Stop sync | Stop syncing and restore the lights' previous settings; keep the menu open. |
+| Stop sync | Ask the bridge to restore the lights and keep the menu open. |
 | Room | Choose and confirm an Entertainment area from the paired bridge. |
 | Color | Choose and confirm Average or experimental Dominant. |
 | Brightness | Choose and confirm how bright the lights follow the picture: Dim, Standard, Bright, Brighter or Brightest. |
@@ -63,21 +63,21 @@ keeps the bridge session running.
 
 ## TV power
 
-When the TV's screen turns off, Overscan releases the lights and restores their
-previous settings, as Stop does, so they can be used from the Hue app while the
-TV is off. Whether sync is on is not changed. **Settings → Resume on wake**
-decides what happens when the TV turns back on. Off (the default), sync starts
-again the next time you open Overscan. On, it starts again by itself when the
-screen comes back. OK on the switch flips it; it is saved at once. Resume on
-wake needs the TV to keep Overscan's service running in standby, which depends
-on the TV; where it does not, open Overscan once after turning the TV on. A TV
-that does not report its screen state keeps syncing while it is off, as earlier
-versions did.
+When a running service sees the screen turn off, it releases the area and
+tries to restore the previous light settings. It remembers whether sync was on.
+A TV that never reports screen off may keep syncing in standby.
 
-The same switch applies after a cold boot or service restart. With the switch
-on, previously enabled sync resumes once Tizen starts the service and a fresh
-picture is available. With the switch off, open the menu or send a paired
-Start request. A manual Stop stays off in either case.
+**Settings → Resume on wake** applies after sleep, a full restart or a service
+restart. Press OK to change it. Off (the default) waits for you to open the
+menu or send a paired Start request. On lets previously enabled sync resume
+once Tizen starts the service and a fresh picture is available. A manual
+Stop stays off either way. If the service is unreachable after power-on,
+open Overscan and check [Power & API](#technical-details).
+
+When an enabled session resumes after a pause for sleep or artwork, the
+lights blend from their reported settings into the picture over about
+1.5 seconds. Lights that were off start dark. Starting a new session with
+**Start sync & watch** or the Home Assistant switch is immediate.
 
 ## Updates and preferences
 
@@ -103,8 +103,7 @@ Open **Settings → Art Mode** on The Frame and choose an option with OK.
 | **Pause on TV** | The service checks whether Samsung's Art app is in the foreground. It releases the room until the TV reports that artwork has ended. This works without a paired device on supported firmware. |
 | **Pause via API** | A [paired automation](home-assistant.md#optional-art-mode-signal) reports artwork. This choice waits for a new signal at startup and after each wake. |
 
-With **Pause on TV**, show artwork for several seconds and return to viewing.
-Reopen **Art Mode** to check whether it was detected during this service
+After normal viewing, reopen **Art Mode** to see whether it was detected during this service
 session. Some TVs hide the Art app. If it never registers, use the paired
 option with a reliable artwork sensor or return to **Keep syncing**.
 
@@ -149,8 +148,17 @@ lights, Timings shows a `Still picture:` line with how many.
 
 **Power & API** shows the current screen state, how often the screen has
 turned off since launch, the wake preference, Art Mode and the service
-uptime. Check the launch and API lines to see when the service started and
-whether the port is listening. It also shows the sampler guard reset result.
+uptime. Compare the service start time with the first menu request and the
+saved sync state at launch. The report also includes the longest screen
+capture call, API status and the sampler guard reset result.
+
+**Last restore** appears after a session ends. It counts the lights whose
+settings the Hue Bridge confirmed. For white lights it shows the saved and
+reported temperature in kelvin for one lamp. A mismatch takes priority,
+then a lamp that needed a retry. `color` means a color reading without a
+white temperature. A match describes the bridge reading at that moment.
+The TV cannot measure the bulbs or detect every later scene change. A
+power cut can prevent cleanup, and a service restart clears this report.
 
 ![Power and API report with synthetic data](images/tv-power-api.png)
 

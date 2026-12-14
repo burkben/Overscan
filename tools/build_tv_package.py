@@ -133,6 +133,9 @@ def main():
         merged = ET.fromstring(archive.read("tizen-manifest.xml"))
         if merged.find("t:ui-application", namespace) is None or merged.find("t:service-application", namespace) is None:
             raise SystemExit("The package is missing its UI or service manifest.")
+        background = merged.find("t:service-application", namespace)
+        if any(background.get(attr) != "true" for attr in ("on-boot", "auto-restart")):
+            raise SystemExit("The packaged service is missing a startup attribute.")
         if merged.attrib["version"] != ui.attrib["version"] or merged.attrib["package"] != ui.attrib["package"]:
             raise SystemExit("The package identity/version does not match the source.")
         if merged.find("t:ui-application/t:label", namespace).text != "Overscan":

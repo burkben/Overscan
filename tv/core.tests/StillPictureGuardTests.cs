@@ -44,6 +44,24 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void OnlyAStablePictureUsesReducedCaptureRateAndMovementImmediatelyRestoresIt()
+        {
+            var guard = new StillPictureGuard();
+            var gate = new CaptureResultGate();
+            Assert.False(guard.IsStill);
+            double now = Settle(guard);
+            Assert.True(guard.IsStill);
+            Assert.Equal(125, gate.DelayMs(guard.IsStill, 75));
+            Assert.True(guard.Filter(Flash(), now + .2));
+            Assert.False(guard.IsStill);
+            Assert.Equal(0, gate.DelayMs(guard.IsStill, 75));
+            Assert.False(guard.Filter(Art(), now + .28));
+            Assert.True(guard.IsStill);
+            guard.Restart();
+            Assert.False(guard.IsStill);
+        }
+
+        [Fact]
         public void AFlashAwayFromAStillPictureNeverReachesTheLights()
         {
             var guard = new StillPictureGuard();

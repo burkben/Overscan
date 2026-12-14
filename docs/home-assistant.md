@@ -11,6 +11,19 @@ The `.tpk` installs Overscan on the TV. Home Assistant needs
 before **Overscan** appears under **Add integration**. It requires Home
 Assistant 2025.2 or later. Install it once per Home Assistant instance.
 
+### HACS in the sidebar
+
+If you see **HACS** in the sidebar and no Marketplace in Settings, start here.
+
+1. Open **HACS → ⋮ → Custom repositories**.
+2. Paste `https://github.com/NullScope/overscan-homeassistant`, choose
+   **Integration** as the type and select **Add**.
+3. Close the dialog, find **Overscan** in HACS and select **Download**.
+4. Restart Home Assistant, then [add the TV](#pair-the-community-integration).
+
+See the [HACS custom repository guide](https://www.hacs.xyz/docs/faq/custom_repositories/)
+for help with the dialog.
+
 ### Home Assistant 2026.11 or newer
 
 1. [Open Overscan in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NullScope&repository=overscan-homeassistant&category=integration)
@@ -28,12 +41,6 @@ Assistant 2025.2 or later. Install it once per Home Assistant instance.
 
 See [Marketplace custom repositories](https://www.home-assistant.io/integrations/marketplace/#custom-repositories)
 for GitHub connection help.
-
-### Home Assistant 2025.2 through 2026.10
-
-In **HACS → ⋮ → Custom repositories**, add the same GitHub URL as an
-**Integration**. Find **Overscan** in HACS, download it and restart Home
-Assistant.
 
 ### Manual installation
 
@@ -58,9 +65,29 @@ directly under that configuration directory, then restart Home Assistant.
 4. Check that the TV says **Registered Home Assistant**. Press BACK to leave
    the pairing page. Use the integration's switch to start and stop sync.
 
-The switch is off while the service is in standby, even when the TV remembers
-that sync was on. Check for a streaming session after leaving the menu.
-A manual Stop stays off until you start again.
+## Use the switch
+
+Open **Settings → Devices & services → Overscan** and select your TV's
+device. Leave the TV menu so Overscan can see the picture. Turn **Sync**
+on to follow the screen, or off to release the room and restore the lights.
+An explicit Stop stays off until you start again. The switch is off during
+standby even when the TV remembers that sync was enabled.
+
+For a dashboard, add **Sync**, **State** and **Service started** to an
+[Entities card](https://www.home-assistant.io/dashboards/entities/).
+The integration normally polls every ten seconds. To diagnose a missed
+wake, check the card after the TV reconnects and before opening Overscan.
+
+| What you see | What to check |
+| --- | --- |
+| Unavailable | Home Assistant can't reach the TV service. Verify the address and network. The Sync switch cannot launch a service that isn't running. |
+| Standby | Check **Screen**, the wake preference and Art Mode. The service is reachable. |
+| Off | The saved switch is off. Use **Sync** to start again. |
+| Streaming | Check **Receiving picture** and the selected Entertainment area if the lights are still. |
+
+**Service started** helps tell whether the service survived sleep. On the
+TV, **Help → Technical details → Power & API** also shows the first menu
+request, saved startup choice and last restoration result.
 
 ## Optional settings selectors
 

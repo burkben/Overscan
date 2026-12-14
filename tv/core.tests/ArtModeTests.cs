@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using HueSyncProbe;
+using System.Threading;
 using Tizen.Applications;
 using Tizen.System;
 using TizenHueSync.Panel;
@@ -191,6 +192,153 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void WatcherDefersNewCapturesOnlyOnWakeOrLeavingDim()
+        {
+            using var rig = new Rig(10);
+            var sync = rig.Sync;
+            sync.SetResumeOnWake(true);
+            Display.State = DisplayState.Normal;
+            using var screen = new ScreenWatch(() => sync, _ => { }, rig.Clock);
+            Assert.True(screen.CanCapture);
+            Display.Change(DisplayState.Dim);
+            screen.Check();
+            Assert.False(sync.Standby);
+            Assert.True(screen.CanCapture);
+            Display.Change(DisplayState.Normal);
+            Assert.False(screen.CanCapture);
+            rig.Clock.Advance(.9);
+            screen.Check(); // a repeated poll must not extend the interval
+            rig.Clock.Advance(1.01);
+            Assert.True(screen.CanCapture);
+            Display.Change(DisplayState.Off);
+            Assert.False(screen.CanCapture);
+            Display.Change(DisplayState.Unknown);
+            screen.Check();
+            Assert.True(screen.Off);
+            Assert.True(sync.Standby);
+            Display.Change(DisplayState.Normal);
+            screen.Check();
+            Assert.False(sync.Standby);
+            Assert.False(screen.CanCapture);
+            rig.Clock.Advance(2.02);
+            Assert.True(screen.CanCapture);
+            screen.Dispose();
+            Assert.False(screen.CanCapture);
+        }
+
+        [Fact]
+        public void DisplayCallbackNeverWaitsForAnInProgressServiceActionAndPreservesFastOffOn()
+        {
+            using var rig = new Rig(10);
+            var sync = rig.Sync;
+            sync.SetResumeOnWake(true);
+            sync.SetArtModePolicy(ArtMode.External);
+            sync.ObserveArtMode(ArtMode.External, false);
+            Display.State = DisplayState.Normal;
+            using var block = new ManualResetEventSlim(true);
+            using var entered = new ManualResetEventSlim(false);
+            int timedOut = 0;
+            using var screen = new ScreenWatch(() =>
+            {
+                entered.Set();
+                if (!block.Wait(TimeSpan.FromSeconds(5))) Interlocked.Exchange(ref timedOut, 1);
+                return sync;
+            }, _ => { }, rig.Clock);
+            entered.Reset();
+            block.Reset();
+            var worker = new Thread(screen.Check);
+            worker.Start();
+            try
+            {
+                Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+                Display.Change(DisplayState.Off);
+                Display.Change(DisplayState.Normal);
+                Assert.False(block.IsSet);
+                Assert.False(screen.CanCapture);
+            }
+            finally { block.Set(); worker.Join(); }
+            screen.Check();
+            Assert.Equal(0, timedOut);
+            Assert.True(sync.ArtPaused);
+            Assert.True(sync.Standby);
+            Assert.Equal("unknown", sync.ArtStatus);
+            Assert.Contains("turned off 1 time", screen.Report);
+            Assert.True(sync.ObserveArtMode(ArtMode.External, false));
+            Assert.False(sync.Standby);
+        }
+
+        [Fact]
+        public void DisplayChangeWinsOverStalePollAndDoesNotWaitForItsNativeRead()
+        {
+            using var rig = new Rig(10);
+            Display.State = DisplayState.Normal;
+            using var screen = new ScreenWatch(() => rig.Sync, _ => { }, rig.Clock);
+            using var entered = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            int timedOut = 0;
+            Display.OnRead = () =>
+            {
+                entered.Set();
+                if (!release.Wait(TimeSpan.FromSeconds(5))) Interlocked.Exchange(ref timedOut, 1);
+            };
+            var worker = new Thread(screen.Check);
+            worker.Start();
+            try
+            {
+                Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+                Display.Change(DisplayState.Off);
+                Assert.True(screen.Off);
+                Assert.False(screen.CanCapture);
+            }
+            finally { release.Set(); worker.Join(); Display.OnRead = null; }
+            Assert.Equal(0, timedOut);
+            Assert.True(screen.Off);
+            Assert.True(rig.Sync.Standby);
+        }
+
+        [Fact]
+        public void ASlowArtReadCannotBlockTheMenuOrApplyAnOldReadingAfterWake()
+        {
+            using var rig = new Rig(10);
+            Display.State = DisplayState.Normal;
+            ApplicationManager.Running = true;
+            ApplicationRunningContext.Current = ApplicationRunningContext.AppState.Foreground;
+            rig.Sync.SetArtModePolicy(ArtMode.Tv);
+            rig.Sync.SetResumeOnWake(true);
+            using var entered = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            using var screen = new ScreenWatch(() => rig.Sync, _ => { }, rig.Clock);
+            int calls = 0, timedOut = 0;
+            ApplicationManager.OnQuery = () =>
+            {
+                Interlocked.Increment(ref calls);
+                entered.Set();
+                if (!release.Wait(TimeSpan.FromSeconds(5))) Interlocked.Exchange(ref timedOut, 1);
+            };
+            var worker = new Thread(screen.Poll);
+            worker.Start();
+            try
+            {
+                Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+                screen.Check();
+                screen.Poll();
+                Display.Change(DisplayState.Off);
+                Display.Change(DisplayState.Normal);
+                screen.Check();
+                rig.Clock.Advance(1.1);
+                Assert.True(screen.CanCapture);
+            }
+            finally { release.Set(); worker.Join(); ApplicationManager.OnQuery = null; }
+            Assert.Equal(0, timedOut);
+            Assert.Equal(1, calls);
+            Assert.Equal("unknown", rig.Sync.ArtStatus);
+            Assert.True(rig.Sync.Standby);
+            ApplicationRunningContext.Current = ApplicationRunningContext.AppState.Background;
+            screen.Poll();
+            Assert.False(rig.Sync.Standby);
+        }
+
+        [Fact]
         public void ActualScreenWatcherOnlyReadsTheSelectedArtAppAndIgnoresDimAndUnavailableSignals()
         {
             using var rig = new Rig(1);
@@ -198,41 +346,47 @@ namespace TizenHueSync.Core.Tests
             Display.State = DisplayState.Normal;
             ApplicationManager.Running = null;
             ApplicationManager.LastId = null;
-            using var screen = new ScreenWatch(() => sync, _ => { });
+            using var screen = new ScreenWatch(() => sync, _ => { }, rig.Clock);
             Assert.Null(ApplicationManager.LastId);
-            screen.SetArtModePolicy(sync, ArtMode.Tv);
+            sync.SetArtModePolicy(ArtMode.Tv);
+            screen.Check();
+            Assert.Null(ApplicationManager.LastId);
+            screen.Poll();
             Assert.Equal("org.tizen.art-app", ApplicationManager.LastId);
             Assert.Equal("unknown", sync.ArtStatus);
             Assert.False(sync.ArtPaused);
             Assert.False(sync.ArtSeen);
             ApplicationManager.Running = false;
-            screen.Check();
+            screen.Poll();
             Assert.Equal("unknown", sync.ArtStatus);
             ApplicationManager.Running = true;
             ApplicationRunningContext.Current = ApplicationRunningContext.AppState.Background;
             Display.Change(DisplayState.Dim);
             Assert.False(sync.Standby);
             ApplicationRunningContext.Current = ApplicationRunningContext.AppState.Foreground;
-            screen.Check();
+            screen.Poll();
             Assert.True(sync.ArtPaused);
             Assert.Contains("Art Mode: on", screen.Report);
             ApplicationManager.Running = null;
-            screen.Check();
+            screen.Poll();
             Assert.True(sync.ArtPaused);
             ApplicationManager.Running = false;
-            screen.Check();
+            screen.Poll();
             Assert.False(sync.Standby);
             Assert.True(sync.ArtSeen);
             Display.Change(DisplayState.Off);
             Assert.True(screen.Off);
             Display.Change(DisplayState.Unknown);
+            screen.Check();
             Assert.True(screen.Off);
             Assert.True(sync.Standby);
             ApplicationManager.Running = true;
             Display.Change(DisplayState.Normal);
+            rig.Clock.Advance(1.01);
+            screen.Poll();
             Assert.True(sync.ArtPaused);
             ApplicationRunningContext.Current = ApplicationRunningContext.AppState.Background;
-            screen.Check();
+            screen.Poll();
             Assert.False(sync.ArtPaused);
             Assert.True(sync.Standby); // wake is off
             sync.MenuOpened();
@@ -301,7 +455,13 @@ namespace Tizen.System
     internal sealed class DisplayStateChangedEventArgs : EventArgs { public DisplayState State; }
     internal static class Display
     {
-        public static DisplayState State;
+        public static Action OnRead;
+        private static DisplayState _state;
+        public static DisplayState State
+        {
+            get { var state = _state; OnRead?.Invoke(); return state; }
+            set { _state = value; }
+        }
         public static event EventHandler<DisplayStateChangedEventArgs> StateChanged;
         public static void Change(DisplayState state)
         {
@@ -315,10 +475,12 @@ namespace Tizen.Applications
 {
     internal static class ApplicationManager
     {
+        public static Action OnQuery;
         public static bool? Running;
         public static string LastId;
         public static bool IsRunning(string id)
         {
+            OnQuery?.Invoke();
             LastId = id;
             return Running ?? throw new InvalidOperationException();
         }

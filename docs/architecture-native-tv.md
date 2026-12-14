@@ -128,15 +128,34 @@ power, selected settings and hold release together, then closes when the local
 service confirms. BACK from the main menu releases the hold while retaining the
 requested power state.
 
-Each streaming session owns its original area and snapshot of the lights. Stop
-closes DTLS, stops the area and attempts to restore those settings. Reset waits
-for the old workers to finish before forgetting pairing; failure retains the
-old data. Cleanup is best-effort if the bridge is unreachable, and power loss
-cannot run it. Only one TV should sync through a shared bridge at a time.
+Each streaming session owns its original area and light snapshot. The service
+reads all area lights before writing anything. If a lamp is missing, has no
+power state or is still streaming, startup waits and retries. Stop closes
+DTLS, stops the area and restores the settings. Off lamps receive only power
+and transition duration. Lit lamps also receive brightness and, where
+available, a gradient, a valid white temperature or XY color. These are
+static settings. Overscan cannot restart a dynamic scene from a snapshot.
+
+After a 400 ms transition, the service checks the bridge about 1.1 seconds
+after the last write. It retries only a visible mismatch on a light outside
+a stream, then checks that light again after 650 ms. The whole cleanup has a
+ten-second budget. **Last restore** reports what the bridge returned. Actual
+light output and later changes by another client can differ.
+
+If cleanup is incomplete, an automatic reconnect within 30 seconds can reuse
+the original snapshot for the same area and set of light IDs. A manual Stop,
+area switch or standby clears that in-memory copy. Reset waits for the old
+workers to finish before forgetting pairing. Cleanup is best-effort if the
+bridge is unreachable, and power loss cannot run it. Only one TV should sync
+through a shared bridge at a time.
 
 The service reads Tizen's display state (`Tizen.System.Display`, which needs
 the public `display` privilege) from its change event, every two seconds,
-and on each menu request. When the screen turns off, the session is cancelled
+and on each menu request. The display callback records the change and
+queues work. A slow native read cannot hold the display callback lock.
+An off/on pair keeps its off edge even if both events precede the worker.
+New capture calls wait one second after off to on or dim to normal.
+When the screen turns off, the session is cancelled
 through the same path as Stop, so the area is stopped and the lights restored,
 and capture pauses. The saved power setting is not touched; the session state
 reads `standby`. With **Resume on wake** on (`tv.resume_on_wake`), the standby
@@ -157,6 +176,10 @@ or terminated app counts as off. If the app disappears after being observed,
 that also counts as off. An absent app that has never been seen and failed
 queries give an unknown reading. Some firmware hides the app. The service
 never enumerates other applications or sends the Art app a command.
+Only a background poll queries the app manager. Polls cannot overlap.
+At startup or wake, the TV choice waits for the first result. An unknown
+result leaves a previous pause in place. A result that crossed a screen-off
+event is discarded.
 
 For `external`, a paired client reports the state through the same API.
 This choice holds the room at startup and after sleep until a valid signal
@@ -166,7 +189,12 @@ an existing hold. A change of policy clears the old observation.
 The sender and capture share a pause flag combining power and Art Mode.
 Both holds must clear before capture resumes. The mailbox discards pictures
 from before that point, including reads still in progress. A manual Stop
-remains in effect across both transitions.
+remains in effect across both transitions. An automatic return blends from
+an approximation of the current lamp colors to the changing picture over
+1.5 seconds, starting with the first packet. The sender applies a smoothstep
+curve after brightness and color processing. A menu hold freezes the fade.
+Unknown or off lamps start dark. Color is estimated per lamp, so several
+channels on a gradient strip can share a starting color.
 
 Before smoothing, every frame from either source passes a still-picture guard
 (`StillPictureGuard`). Once the zone colors have stayed within 0.02 (sRGB) of
@@ -174,7 +202,9 @@ the previous frame for two seconds, a frame that differs is replaced by the
 still picture, for at most two frames in a row; Dominant color gets the still
 picture's palettes too. A third differing frame is followed and becomes the
 new picture, and a gap of more than a second between frames starts the guard
-again. The guard was added for [a Frame whose light flashed in Art Mode](https://github.com/burkben/Overscan/issues/16). It does not determine whether Art Mode is active.
+again. Stable screen captures can slow to five reads per second. The first
+different reading resumes regular pacing, even if the guard holds the change.
+The guard was added for [a Frame whose light flashed in Art Mode](https://github.com/burkben/Overscan/issues/16). It does not determine whether Art Mode is active.
 
 ## Start at boot
 
@@ -183,7 +213,9 @@ starts at boot depends on the TV. In tests of earlier builds of
 [PR 9](https://github.com/burkben/Overscan/pull/9), a 2023 S90C (Tizen 9) ran it after a full
 restart before anyone opened the menu. On a 2019 Frame (LS03R, Tizen 5.0) it
 did not. The service and local API started once Overscan had been
-opened after power-on.
+opened after power-on. A 2022 Frame on Ethernet also failed to resume
+reliably with 1.2.8. The first menu delay in 1.2.9 helps separate a service
+already running in the background from one starting as the menu opens.
 These flags are intended for the sideloaded package. On the S90C a
 launch-on-event test alone did not start the service at boot.
 

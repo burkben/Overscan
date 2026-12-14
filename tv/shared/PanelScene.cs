@@ -135,14 +135,18 @@ namespace TizenHueSync.Panel
             string body = state.Enabled ? "Colors stay still while you choose." : "Your lights, in time with your TV.";
             string color = state.Enabled ? Accent : Muted;
             int titleY = state.Enabled ? 157 : 217, bodyY = state.Enabled ? 304 : 365, buttonY = state.Enabled ? 428 : 448;
-            bool restore = state.ServiceState == "restoring" || (!state.Enabled && state.PowerPending);
-            bool busy = state.Enabled && state.ServiceState == "retrying" && state.Error.IndexOf("in use", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool restore = state.Reached && (state.ServiceState == "restoring" || (!state.Enabled && state.PowerPending));
+            bool busy = state.Reached && state.Enabled && state.ServiceState == "retrying" && state.Error.IndexOf("in use", StringComparison.OrdinalIgnoreCase) >= 0;
             if (state.Starting)
             { eyebrow = "STARTING SYNC"; title = "Starting your\nlights…"; body = "Returning to your program when confirmed."; titleY = 196; bodyY = 344; buttonY = 467; }
             else if (!state.Reached)
             {
-                eyebrow = "TV CONNECTION"; title = state.ConnectionError.Length == 0 ? "Getting ready…" : "Can't reach the\nTV service.";
-                body = state.ConnectionError.Length == 0 ? "Starting the app. You can browse Help." : "Use Retry connection or open Help.";
+                eyebrow = "TV CONNECTION";
+                title = state.ConnectionError.Length == 0 ? "Getting ready…"
+                    : state.ConnectionError == PanelConnection.Mismatch ? "Restart your TV." : "Can't reach the\nTV service.";
+                body = state.ConnectionError.Length == 0 ? "Starting the app. You can browse Help."
+                    : state.ConnectionError.Split('\n').Any(line => line.Length > 43)
+                        ? "Retry or open Help → Technical details\nfor the service error." : state.ConnectionError;
                 color = Amber; titleY = 181; bodyY = 323; buttonY = 402;
             }
             else if (state.ServiceState == "error")
@@ -178,9 +182,9 @@ namespace TizenHueSync.Panel
             else Glyph("state-symbol", "home-syncoff", 1, 82, orbY + 10, 18, 18);
             T("status-label", eyebrow, 124, orbY + 2, 480, 34, 15, color, weight: 600);
             Heading("status-title", title, 72, titleY, 532, 140, !state.Reached ? 40.5f : 43.5f);
-            if (state.Warning.Length > 0) Notice("save-warning", "A setting wasn't saved. Open Help.", 72, bodyY, 532, 60);
-            else T("status-body", body, 72, bodyY, 532, 56, 21, Muted, single: false);
-            if (state.Enabled && !state.ArtPaused && !state.Starting && !restore && !busy && state.LightColours.Length > 0)
+            if (state.Reached && state.Warning.Length > 0) Notice("save-warning", "A setting wasn't saved. Open Help.", 72, bodyY, 532, 60);
+            else T("status-body", body, 72, bodyY, 532, 56, state.Reached ? 21 : 18, Muted, single: false);
+            if (state.Reached && state.Enabled && !state.ArtPaused && !state.Starting && !restore && !busy && state.LightColours.Length > 0)
             {
                 Surface("held", 72, 368, 310, 36, 18);
                 for (int i = 0; i < Math.Min(4, state.LightColours.Length); i++) Dot("held-" + i, 81 + i * 24, 377, 18, state.LightColours[i]);
@@ -472,8 +476,9 @@ namespace TizenHueSync.Panel
             SettingsRow("external-access", "External access", "Pair Home Assistant or another local client to control sync and settings.",
                 !state.Reached ? "" : state.ApiClients == 0 ? "No devices" : state.ApiClients + (state.ApiClients == 1 ? " device" : " devices"),
                 1, focus == PanelNavigation.SettingsApi, true, compact: compact);
-            SettingsRow("wake", "Resume on wake", "Lights are released when the TV turns off. Sync starts again when "
-                + (state.Wake.Selected ? "it turns back on." : "you open Overscan."),
+            SettingsRow("wake", "Resume on wake", state.Wake.Selected
+                ? "Resume sync on wake. After a restart you may need to open Overscan."
+                : "Release lights in standby. Resume sync when you open Overscan.",
                 state.Wake.Pending ? "Saving…" : state.Wake.Selected ? "On" : "Off",
                 2, focus == PanelNavigation.SettingsWake, false, state.CanConfigure, compact);
             SettingsRow("art", "Art Mode", "Choose what happens to the lights while The Frame shows artwork.",
@@ -493,7 +498,7 @@ namespace TizenHueSync.Panel
             PageHeading("Art Mode", "Pausing releases your lights. Returning to TV resumes sync only if you left it on.");
             string[] hints = {
                 "Let your lights follow artwork as they do during normal viewing.",
-                "Pause when the TV reports its Art app in the foreground. Support varies by TV.",
+                "Pause during artwork and fade back into sync when the TV reports its return.",
                 state.ApiClients == 0 ? "Pair a device in External access first." :
                     "Wait for a paired automation to report whether Art Mode is on after each wake."
             };

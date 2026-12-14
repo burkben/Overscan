@@ -17,6 +17,22 @@ namespace TizenHueSync.Panel
         { Kind = kind; Value = value; Parameter = parameter; }
     }
 
+    internal static class PanelConnection
+    {
+        public const int MaxAttempts = 3;
+        public const string Timeout = "No reply from the TV service.\nFully restart the TV and reopen Overscan.";
+        public const string LaunchFailed = "The TV couldn't start the service.\nFully restart the TV and reopen Overscan.";
+        public const string InvalidReply = "Couldn't read the TV service reply.\nRetry or open Help for details.";
+        public const string Mismatch = "Menu and service versions differ.\nFully restart the TV to load v" + PanelProtocol.Version + ".";
+
+        public static string VersionError(string value)
+        {
+            if (value == PanelProtocol.Version) return "";
+            return Version.TryParse(value, out var version) && version.Build >= 0 && version.ToString() == value
+                ? Mismatch : InvalidReply;
+        }
+    }
+
     internal sealed class PanelViewState
     {
         public bool Reached, Enabled, AreasLoading = false, PowerPending = false, Starting = false;

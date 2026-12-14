@@ -1,6 +1,23 @@
 # Changelog
 
-## 1.2.8 — Unreleased
+## 1.2.9 — Unreleased
+
+- Before sync, Overscan waits for a snapshot of every light in the area.
+  On Stop or an interrupted session, it restores power, brightness and
+  supported colors, white temperatures and gradients. It checks the result
+  with the Hue Bridge and retries a mismatched light once. A short automatic
+  reconnect can reuse the original snapshot if cleanup failed.
+- Automatic returns from Art Mode or sleep fade into the live picture over
+  about 1.5 seconds. A new manual start remains immediate.
+- Art Mode checks run in the background. Screen changes can pause capture
+  without waiting for the Art app. Stable pictures use fewer capture calls.
+- The menu identifies a service timeout or version mismatch.
+  **Help → Technical details → Power & API** shows launch timing, saved
+  sync, the longest screen capture call and the last restoration result.
+- [Device verification is pending](docs/TESTING.md). The cause of a reboot
+  seen on the 2022 Frame with 1.2.8 is unknown.
+
+## 1.2.8 — Private test build
 
 - The TV can start its background service at boot on supported firmware.
   **Resume on wake** controls whether previously enabled sync resumes

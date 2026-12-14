@@ -21,6 +21,16 @@ namespace HueSyncProbe
         public long Published { get; private set; }
         public long CaptureTicks { get; private set; }
         public long LongestInvalidTicks { get; private set; }
+        private int _consecutiveFailures;
+        private const int BackOffAfter = 6;
+
+        // Do not hammer the video service during a source switch. Keep early
+        // retries fast so a protected film can hand over to the color sampler.
+        internal int DelayMs(bool still, int elapsedMs)
+        {
+            if (_consecutiveFailures > 0) return _consecutiveFailures >= BackOffAfter ? 250 : Config.FrameBudgetMs;
+            return Math.Max(0, (still ? 200 : Config.FrameBudgetMs) - elapsedMs);
+        }
 
         internal CaptureResultGate(long frequency = 0)
         { _frequency = frequency == 0 ? Stopwatch.Frequency : frequency;
@@ -38,6 +48,7 @@ namespace HueSyncProbe
                 && width == requestedWidth && height == requestedHeight && format == 0;
             if (!valid)
             {
+                if (_consecutiveFailures < BackOffAfter) _consecutiveFailures++;
                 if (result != 0) NativeErrors++; else InvalidMetadata++;
                 if (!_invalidSince.HasValue) _invalidSince = started;
                 UpdateInvalid(returned);
@@ -45,6 +56,7 @@ namespace HueSyncProbe
             }
             UpdateInvalid(returned);
             _invalidSince = null;
+            _consecutiveFailures = 0;
             Accepted++;
             if (consume()) Published++;
             return true;

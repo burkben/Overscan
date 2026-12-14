@@ -54,6 +54,10 @@ namespace TizenHueSync.Core
         /// <summary>Frames replaced by the still picture, whether or not the change turned out to be real.</summary>
         public long HeldFrames { get { return Interlocked.Read(ref _heldFrames); } }
 
+        /// The capture thread may slow down only while readings agree. The
+        /// first different frame restores normal pacing, even if filtered.
+        public bool IsStill { get { return _still != null && _pending == 0 && _lastAt - _stillSince >= StillSeconds; } }
+
         /// <summary>Forgets the picture. The counters are kept.</summary>
         public void Restart() { _still = null; _pending = 0; }
 

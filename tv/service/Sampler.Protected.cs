@@ -108,6 +108,7 @@ namespace HueSyncProbe
             Action<string, string> log, CancellationToken token, Func<bool> shouldCapture, int hc, int vc, byte[] packet,
             CaptureHealth status = null)
         {
+            if (!_running || token.IsCancellationRequested || !shouldCapture()) return true;
             if (!_colourSamplerTried)
             {
                 _colourSamplerTried = true;
@@ -151,6 +152,7 @@ namespace HueSyncProbe
                         // Slots in one round read points from opposite sides of the ring.
                         for (int slot = 0; slot < slots; slot++)
                         {
+                            if (!_running || token.IsCancellationRequested || !shouldCapture()) return true;
                             int point = round + slot * rounds;
                             if (point >= _layoutPoints) continue;
                             int spot = _pointNext[point];
@@ -162,6 +164,7 @@ namespace HueSyncProbe
                         if (token.WaitHandle.WaitOne(sampler.SettleMs)) return true;
                         for (int slot = 0; slot < slots; slot++)
                         {
+                            if (!_running || token.IsCancellationRequested || !shouldCapture()) return true;
                             int point = round + slot * rounds;
                             if (point >= _layoutPoints) continue;
                             if (sampler.Get(slot, out int r, out int g, out int b) != 0) { failed = true; continue; }

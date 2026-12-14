@@ -24,7 +24,7 @@ namespace HueSyncProbe.Ui
         private string _area = "", _error = "", _serviceState = "waiting", _stats = "", _warning = "", _capture = "", _captureProblem = "", _update = "";
         private int _pendingPower = -1, _lastPower = -1;
         private int _optimistic = -1;
-        private DateTime _optimisticUntil, _nextRequest, _requestStarted;
+        private double _optimisticUntil, _nextRequest, _requestStarted;
         private AppControl _request;
         private long _requestId;
         private int _requestPower = -1, _failedRequests;
@@ -72,7 +72,7 @@ namespace HueSyncProbe.Ui
         private PanelViewState ViewState()
         {
             bool on = _enabled;
-            if (_optimistic >= 0 && DateTime.UtcNow < _optimisticUntil) on = _optimistic == 1;
+            if (_optimistic >= 0 && MonotonicSeconds() < _optimisticUntil) on = _optimistic == 1;
             else _optimistic = -1;
             return new PanelViewState
             {
@@ -108,11 +108,11 @@ namespace HueSyncProbe.Ui
                 }
                 return true;
             }
-            if (_request != null && (DateTime.UtcNow - _requestStarted).TotalSeconds > 4)
+            if (_request != null && MonotonicSeconds() - _requestStarted >= 4)
             {
-                FailRequest("The Hue service did not reply.\nRestart the TV, then open Overscan again.");
+                FailRequest(PanelConnection.Timeout);
             }
-            if (_foreground && _request == null && _failedRequests < 3 && DateTime.UtcNow >= _nextRequest) SendControl();
+            if (_foreground && _request == null && _failedRequests < PanelConnection.MaxAttempts && MonotonicSeconds() >= _nextRequest) SendControl();
             Render();
             return true;
         }
@@ -124,8 +124,8 @@ namespace HueSyncProbe.Ui
 
         private void SendControl()
         {
-            _nextRequest = DateTime.UtcNow.AddSeconds(2);
-            _requestStarted = DateTime.UtcNow;
+            _nextRequest = MonotonicSeconds() + 2;
+            _requestStarted = MonotonicSeconds();
             long id = ++_requestId;
             int power = _pendingPower;
             _pendingPower = -1;
@@ -164,22 +164,18 @@ namespace HueSyncProbe.Ui
                     {
                         if (result != AppControlReplyResult.Succeeded || reply == null)
                         {
-                            FailRequest("The TV could not start the Hue service.\nRestart the TV, then try again.");
+                            FailRequest(PanelConnection.LaunchFailed);
                             return;
                         }
-                        string version = Read(reply, "version");
-                        if (version != PanelProtocol.Version)
-                        {
-                            FailRequest("An older Hue service is still running.\nRestart the TV to load " + PanelProtocol.Version + ".");
-                            return;
-                        }
+                        string versionError = PanelConnection.VersionError(Read(reply, "version"));
+                        if (versionError.Length > 0) { FailRequest(versionError); return; }
                         ReadStatus(reply, request);
                         if (PanelCloseRequest.PowerConfirmed(_requestPower, _lastPower, _pendingPower, Read(reply, "enabled")))
                             _lastPower = _optimistic = -1;
                         if (_apiForget == forget) _apiForget = "";
                         _request = null; _requestPower = -1;
                         _reached = true; _connectionError = ""; _failedRequests = 0;
-                        if (_pendingPower >= 0) _nextRequest = DateTime.MinValue;
+                        if (_pendingPower >= 0) _nextRequest = 0;
                     }
                     catch (Exception ex) { FailRequest("Could not read the Hue service reply (" + ex.GetType().Name + ")."); }
                 });
@@ -250,9 +246,11 @@ namespace HueSyncProbe.Ui
             _requestPower = -1;
             _request = null; _requestId++;
             _reached = false; _connectionError = error;
-            _failedRequests++;
+            // Relaunching a service that answered with another version won't
+            // replace it. Wait for Retry or the next time the menu opens.
+            _failedRequests = error == PanelConnection.Mismatch ? PanelConnection.MaxAttempts : _failedRequests + 1;
             _refreshAreas = true;
-            _nextRequest = DateTime.UtcNow.AddSeconds(2);
+            _nextRequest = MonotonicSeconds() + 2;
             Tizen.Log.Info("TizenHueSync", error.Replace('\n', ' '));
             // Tizen retains reply callbacks until a reply arrives. Bound
             // automatic retries when a crashed/old service never answers.
@@ -317,8 +315,8 @@ namespace HueSyncProbe.Ui
                     {
                         if (result != AppControlReplyResult.Succeeded || reply == null)
                         { FailStart("The TV service could not confirm sync. Try again or open Help."); return; }
-                        if (Read(reply, "version") != PanelProtocol.Version)
-                        { FailStart("An older Hue service is still running. Restart the TV to load " + PanelProtocol.Version + "."); return; }
+                        string versionError = PanelConnection.VersionError(Read(reply, "version"));
+                        if (versionError.Length > 0) { FailStart(versionError); return; }
                         ReadStatus(reply, request);
                         _pendingPower = -1;
                         _optimistic = -1;
@@ -396,13 +394,13 @@ namespace HueSyncProbe.Ui
                 case PanelActionKind.Close: ClosePanel(); return;
                 case PanelActionKind.StartAndClose:
                     _pendingPower = _lastPower = _optimistic = 1;
-                    _optimisticUntil = DateTime.UtcNow.AddSeconds(3);
+                    _optimisticUntil = MonotonicSeconds() + 3;
                     ClosePanel(true);
                     if (!_exiting) Render();
                     return;
                 case PanelActionKind.Power:
                     _pendingPower = _lastPower = _optimistic = action.Value == "true" ? 1 : 0;
-                    _optimisticUntil = DateTime.UtcNow.AddSeconds(3);
+                    _optimisticUntil = MonotonicSeconds() + 3;
                     break;
                 case PanelActionKind.Area: _areaChoice.Select(action.Value); break;
                 case PanelActionKind.Colour: _colourChoice.Select(action.Value); break;
@@ -421,9 +419,10 @@ namespace HueSyncProbe.Ui
                 case PanelActionKind.ApiForget:
                     _apiForget = Guid.NewGuid().ToString("N"); _apiForgetName = action.Value; break;
             }
-            if (action.Kind != PanelActionKind.None)
+            if (action.Kind != PanelActionKind.None && (_failedRequests < PanelConnection.MaxAttempts
+                || action.Kind == PanelActionKind.Retry || action.Kind == PanelActionKind.Power))
             {
-                _nextRequest = DateTime.MinValue;
+                _nextRequest = 0;
                 _failedRequests = 0;
                 // Dispatch immediately when free; preserve the fast power-off path.
                 if (_request == null) SendControl();
@@ -439,7 +438,7 @@ namespace HueSyncProbe.Ui
         {
             base.OnResume();
             if (_closing.IsRunning) return;
-            _foreground = true; _renderer?.ResumeMotion(); _nextRequest = DateTime.MinValue; _failedRequests = 0;
+            _foreground = true; _renderer?.ResumeMotion(); _nextRequest = 0; _failedRequests = 0;
             _refreshAreas = true;
         }
         protected override void OnTerminate()

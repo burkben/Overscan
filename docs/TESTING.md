@@ -1,13 +1,32 @@
-# 1.2.8 qualification status
+# 1.2.9 qualification status
 
-**This build has host coverage only.** The tests use a simulated display, Art
+**Unreleased. Hold public release pending device investigation.** On a 2022
+Frame (LS03B) with 1.2.8, the TV rebooted once on entry to Art Mode while
+sync was active. A later pause and resume worked with the same options.
+Keeping artwork syncing also worked, although one return to the picture
+took about 30 seconds. The cause of the reboot and delay is unknown.
+If a TV becomes unstable, stop sync as soon as practical and leave it off.
+Do not repeat the incident for a report.
+
+On that Frame, a full restart cleared a persistent TV service connection
+message. The Home Assistant switch worked after pairing through HACS.
+Neither standby nor a cold start reliably resumed sync with **Resume on
+wake** on. A manual Start was needed. The service reported a start 28
+seconds after boot and a first request from the menu. That alone does
+not identify what launched the service. White lights also stayed warm
+for more than ten seconds after sync ended or dropped.
+
+**1.2.9 has host coverage only.** The tests use a simulated display, Art
 app and bridge. They cover listener opt-in, pairing, Digest, revocation, all
 four settings, restoration, manual Stop, startup order and independent power
 and Art Mode holds. A loopback run used the community integration's Python
 client, aiohttp, HTTPX and the Home Assistant examples. With pairing open,
 the simulated service also rejected unrelated and unidentified AppControl
 callers without returning panel data. Full Home Assistant and native TV
-behavior still need checks.
+behavior still need checks. Further cases cover a delayed Art app query,
+a quick off/on pair, a 1.5 second fade, a bridge accepting a restore but
+reporting warm white, missing lamps, a failed restore followed by a reconnect
+and a second stream taking a light.
 
 Earlier evidence is model-specific. The [S95H reporter](https://github.com/burkben/Overscan/issues/17#issuecomment-7617361396)
 confirmed restoration and both wake preferences on 1.2.6. In
@@ -17,13 +36,20 @@ needed the menu opened after a cold start. The [Frame Art Mode report](https://g
 indicated that the earlier flash fix helped during artwork. That test did
 not exercise this build's new pause setting.
 
-## 1.2.8 checks on both Frames
+## Checks remaining on both Frames
 
-Run these on the 2019 LS03R and 2022 LS03B separately. Only one TV should
+These are qualification goals on stable test hardware. Evaluate the 2019
+LS03R and 2022 LS03B separately. Only one TV should
 own the shared Hue Bridge at a time. Record model, firmware, source and
 whether the Hue app can control the lights. Preserve pairing by updating in
 place. Keep keys and pairing codes out of screenshots.
 
+- [ ] Set a regular bulb to a known cool white and brightness, leave a
+      second light off and start sync on ordinary video. Stop from the TV
+      and separately from Home Assistant. Compare both lights after the
+      transition and again after ten seconds. Record the **Last restore**
+      count and kelvin readings before another session or service restart.
+      Compare with a static color and a gradient where available.
 - [ ] With no registrations, verify sync and standby before opening External
       access. Verify the API stays closed. Open External access, leave it
       without pairing and check that the port closes.
@@ -37,7 +63,9 @@ place. Keep keys and pairing codes out of screenshots.
 - [ ] Pair [Home Assistant](home-assistant.md). Read `/v1/status` before
       opening the menu after wake, then after a full restart. Record an
       unreachable service separately from `screen: off`. Compare service
-      uptime and **Help → Technical details → Power & API**.
+      uptime and **Help → Technical details → Power & API**. Record the
+      first menu delay and saved sync state at launch. Check the fade on an
+      automatic return to video and confirm that a manual Stop stays off.
 - [ ] Confirm that a TV Stop followed by remote Start survives BACK and
       vice versa. Change all four paired settings with the menu open, close
       it, and check the choices again after restarting. Check that changing

@@ -50,13 +50,20 @@ namespace TizenHueSync.Core
             double mappedZ = (1.0 - clipped.X - clipped.Y) * yValue / clipped.Y;
             // Full-precision inverse of the matrix above keeps boundary projections
             // inside the gamut instead of drifting out through rounded coefficients.
-            double r = 1.656493646741 * mappedX - 0.354852231613 * yValue - 0.255037806750 * mappedZ;
-            double g = -0.707195833688 * mappedX + 1.655398667801 * yValue + 0.036152567055 * mappedZ;
-            double b = 0.051713531912 * mappedX - 0.121365027826 * yValue + 1.011530224670 * mappedZ;
+            var mapped = FromXyz(mappedX, yValue, mappedZ);
+            double r = mapped.R, g = mapped.G, b = mapped.B;
 
             double peak = Math.Max(r, Math.Max(g, b));
             if (peak > 1.0) { r /= peak; g /= peak; b /= peak; }
             return new LinearRgb(Clamp(r, 0, 1), Clamp(g, 0, 1), Clamp(b, 0, 1));
+        }
+
+        internal static LinearRgb FromXyz(double x, double y, double z)
+        {
+            return new LinearRgb(
+                1.656493646741 * x - 0.354852231613 * y - 0.255037806750 * z,
+                -0.707195833688 * x + 1.655398667801 * y + 0.036152567055 * z,
+                0.051713531912 * x - 0.121365027826 * y + 1.011530224670 * z);
         }
 
         static bool IsInsideTriangle(XyPoint p, XyPoint a, XyPoint b, XyPoint c)

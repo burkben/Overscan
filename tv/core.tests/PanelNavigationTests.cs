@@ -36,6 +36,36 @@ namespace TizenHueSync.Core.Tests
             return nav;
         }
 
+        [Theory]
+        [InlineData("", "Connecting to TV service…")]
+        [InlineData(PanelConnection.Timeout, "TV service unavailable")]
+        [InlineData(PanelConnection.LaunchFailed, "TV service unavailable")]
+        [InlineData(PanelConnection.Mismatch, "TV restart needed")]
+        public void ConnectionFailuresReplaceTheSpinnerAndStaleServiceState(string error, string label)
+        {
+            var state = Ready();
+            state.Reached = false;
+            state.ConnectionError = error;
+            state.Warning = "previous save issue";
+            state.ServiceState = "restoring";
+            state.LightColours = new[] { "abc123" };
+            var scene = PanelScene.Create(new PanelNavigation(), state);
+            Assert.Equal(label, scene.Elements.Single(e => e.Id == "connection").Text);
+            Assert.Equal(error == "" ? PanelMotion.Blink : PanelMotion.None, scene.Elements.Single(e => e.Id == "connection-dot").Motion);
+            Assert.DoesNotContain(scene.Elements, e => e.Id == "held" || e.Id == "save-warning" || e.Id == "state-spinner");
+            if (error != "") Assert.Equal(error, scene.Elements.Single(e => e.Id == "status-body").Text);
+        }
+
+        [Fact]
+        public void OnlyAValidDifferentVersionRequiresARestart()
+        {
+            Assert.Empty(PanelConnection.VersionError(PanelProtocol.Version));
+            Assert.Equal(PanelConnection.Mismatch, PanelConnection.VersionError("1.2.8"));
+            Assert.Equal(PanelConnection.Mismatch, PanelConnection.VersionError("2.0.0"));
+            Assert.Equal(PanelConnection.InvalidReply, PanelConnection.VersionError(""));
+            Assert.Equal(PanelConnection.InvalidReply, PanelConnection.VersionError("untrusted\ntext"));
+        }
+
         [Fact]
         public void AlternativeCaptureIsOfferedOnlyWhereTheServiceReportsItAndChangesOnAnExplicitToggle()
         {

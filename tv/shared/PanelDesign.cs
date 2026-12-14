@@ -70,8 +70,11 @@ namespace TizenHueSync.Panel
             int pillWidth = state.Reached ? 222 : 282, pillX = 1208 - pillWidth;
             Surface("connection-pill", pillX, 41, pillWidth, 38, 18, style: state.Reached ? "rest" : "notice");
             Dot("connection-dot", pillX + 16, 56, 8, state.Reached ? Daylight : Amber);
-            if (!state.Reached) Motion(PanelMotion.Blink);
-            T("connection", state.Reached ? "TV service connected" : "Connecting to TV service…", pillX + 34, 44, pillWidth - 46, 32, 16, state.Reached ? Muted : Ink);
+            bool waiting = !state.Reached && state.ConnectionError.Length == 0;
+            if (waiting) Motion(PanelMotion.Blink);
+            string label = state.Reached ? "TV service connected" : waiting ? "Connecting to TV service…"
+                : state.ConnectionError == PanelConnection.Mismatch ? "TV restart needed" : "TV service unavailable";
+            T("connection", label, pillX + 34, 44, pillWidth - 46, 32, 16, state.Reached ? Muted : Ink);
         }
         private static int[] SpillSlots(EntertainmentArea area, int count)
         {

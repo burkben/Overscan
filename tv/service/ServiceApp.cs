@@ -32,6 +32,7 @@ namespace HueSyncProbe
         private ApiAccess _apiAccess;
         private string _apiAddress, _apiForgotten;
         private LaunchRecord _launches;
+        private string _startupPower = "not set up";
         private string _guardReset = "";
         private bool _serviceStarting;
         private const string UpdateKey = "huesync.update.v1";
@@ -44,8 +45,7 @@ namespace HueSyncProbe
         {
             base.OnCreate();
             // Before PairingController starts the runtime and its capture thread.
-            // The service starts at boot (on-boot in the manifest) or when the menu
-            // opens it, so this runs on both.
+            // Apply the same policy at boot, restart or first menu launch.
             var outcome = SamplerGuard.Outcome.NothingToClear; string step = null; Exception failure = null;
             try { outcome = SamplerGuard.ResetOncePerBoot(LaunchRecord.CurrentBoot(), out step); }
             catch (Exception ex) { failure = ex; }
@@ -178,7 +178,7 @@ namespace HueSyncProbe
 
         private void HandleControl(ReceivedAppControl request)
         {
-            try { _launches?.Record(request.Operation, request.Uri, request.CallerApplicationId); }
+            try { _launches?.Record(request.Operation, request.Uri, request.CallerApplicationId, StartupWatch.Elapsed.TotalSeconds); }
             catch (Exception ex) { Log("Could not record the launch (" + ex.GetType().Name + ")."); }
             // Only the bundled panel may send commands or receive the panel
             // reply, which can carry setup details and an active pairing code.
@@ -268,7 +268,7 @@ namespace HueSyncProbe
                                 sync?.SetResumeOnWake(wake == "true");
                             }
                             if (request.ExtraData.TryGet("art_mode_policy", out string policy) && sync != null)
-                                _screen.SetArtModePolicy(sync, policy);
+                                sync.SetArtModePolicy(policy);
                             // Sent only while the menu's brightness picker is open. A request
                             // without it, including the close request, ends the preview.
                             request.ExtraData.TryGet("brightness_preview", out string preview);
@@ -306,12 +306,17 @@ namespace HueSyncProbe
             var sync = runtime?.Sync;
             string effectiveError = error != "" ? error : _startupError != "" ? _startupError : sync?.Error;
             string sampler = Sampler.SamplerReport, edge = Sampler.CaptureEdgeReport, still = Sampler.StillPictureReport;
+            string longest = Sampler.LongestCaptureReport;
             string power = (_screen?.Report ?? "TV screen: unavailable")
                 + (sync == null ? "" : "\nResume on wake: " + (sync.ResumeOnWake ? "on" : "off")
                     + "\nArt Mode choice: " + ArtMode.Label(sync.ArtModePolicy)
                     + (sync.ArtSeen ? " (artwork detected this session)" : ""))
                 + "\nService uptime: " + ((long)StartupWatch.Elapsed.TotalSeconds).ToString(CultureInfo.InvariantCulture) + "s"
                 + (_launches == null ? "" : "\nLaunch: " + _launches.Summary)
+                + (string.IsNullOrEmpty(_launches?.MenuTiming) ? "" : "\n" + _launches.MenuTiming)
+                + "\nSaved sync at launch: " + _startupPower + (sync == null ? "" : ", now " + (sync.Control.Enabled ? "on" : "off") + " (" + sync.State + ")")
+                + (string.IsNullOrEmpty(sync?.RestoreReport) ? "" : "\n" + sync.RestoreReport)
+                + (longest.Length == 0 ? "" : "\n" + longest)
                 + (_api == null ? "" : "\n" + _api.Report)
                 + "\n" + _guardReset;
             // Without this key the menu does not show the switch.
@@ -358,8 +363,9 @@ namespace HueSyncProbe
                 _stop.Token.ThrowIfCancellationRequested();
                 if (_runtime != null) throw new ConfigurationException("The previous sync is still stopping. Try reset again.");
                 _lastStats = "";
-                _runtime = new NativeRuntime(configuration, save, Log);
-                // Also handles a cold start directly into Art Mode.
+                if (_serviceStarting) _startupPower = configuration.Output.Enabled ? "on" : "off";
+                _runtime = new NativeRuntime(configuration, save, Log, () => _screen.CanCapture);
+                // Apply the screen state before either worker can start.
                 _screen?.Check();
                 // Sync left on before the service started (at power-on, or before a
                 // crash) waits for the menu unless resume on wake is on.
