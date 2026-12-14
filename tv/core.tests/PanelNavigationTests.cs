@@ -40,36 +40,37 @@ namespace TizenHueSync.Core.Tests
         public void AlternativeCaptureIsOfferedOnlyWhereTheServiceReportsItAndChangesOnAnExplicitToggle()
         {
             Func<PanelNavigation, PanelViewState, bool> shown = (n, s) =>
-                PanelScene.Create(n, s).Elements.Any(e => e.Id == "alternative-capture-text");
+                PanelScene.Create(n, s).Elements.Any(e => e.Id == "alternative-capture-title");
             var state = Ready();
-            var nav = Open(state, PanelNavigation.Help);
-            for (int i = 0; i < 5; i++) nav.Handle(PanelKey.Down, state);
-            // Standard screen capture loaded: no switch, and focus stops on the last button shown.
-            Assert.Equal(3, nav.HelpFocus);
+            var nav = Open(state, PanelNavigation.Settings);
+            Assert.Equal(PanelPage.Settings, nav.Page);
+            for (int i = 0; i < 6; i++) nav.Handle(PanelKey.Down, state);
+            // Standard screen capture loaded: no switch, and focus stops on the last row shown.
+            Assert.Equal(PanelNavigation.SettingsWake, nav.SettingsFocus);
             Assert.False(shown(nav, state));
             state.CaptureChoiceAvailable = true;
             Assert.True(shown(nav, state));
             Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Down, state).Kind);
-            Assert.Equal(4, nav.HelpFocus);
+            Assert.Equal(PanelNavigation.SettingsCapture, nav.SettingsFocus);
             var enable = nav.Handle(PanelKey.Accept, state);
             Assert.Equal(PanelActionKind.AlternativeCapture, enable.Kind);
             Assert.Equal("true", enable.Value);
             state.AlternativeCapture = true;
             Assert.Equal("false", nav.Handle(PanelKey.Accept, state).Value);
+            Assert.Equal(PanelPage.Settings, nav.Page);
 
-            // It shares the second row with Resume on wake and its hint, above the footer.
+            // It is the last row, below Resume on wake and above the footer.
             var scene = PanelScene.Create(nav, state);
             Func<string, PanelElement> element = id => scene.Elements.Single(e => e.Id == id);
-            var wake = element("wake-border"); var capture = element("alternative-capture-border"); var hint = element("wake-hint");
-            Assert.Equal(wake.Y, capture.Y);
-            Assert.True(wake.X + wake.Width < capture.X);
-            Assert.True(capture.X + capture.Width < hint.X);
+            var wake = element("wake-border"); var capture = element("alternative-capture-border");
+            Assert.True(wake.Y + wake.Height < capture.Y);
             Assert.True(capture.Y + capture.Height < element("footer-line").Y);
+            Assert.Equal("On", element("alternative-capture-value-text").Text);
 
-            // No longer offered: OK cannot toggle it, and focus returns to a button that is shown.
+            // No longer offered: OK cannot toggle it, and focus returns to a row that is shown.
             state.CaptureChoiceAvailable = false;
             Assert.NotEqual(PanelActionKind.AlternativeCapture, nav.Handle(PanelKey.Down, state).Kind);
-            Assert.Equal(3, nav.HelpFocus);
+            Assert.Equal(PanelNavigation.SettingsWake, nav.SettingsFocus);
             Assert.False(shown(nav, state));
         }
 

@@ -111,6 +111,49 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void SyncLeftOnWaitsForTheMenuWhenTheServiceStarts()
+        {
+            using (var rig = new Rig(6))
+            {
+                rig.Sync.ServiceStarted();
+                int startsBeforeMenu = -1; string state = null;
+                rig.Clock.At(3, () => { startsBeforeMenu = rig.Bridge.Count("start"); state = rig.Sync.State; });
+                rig.Clock.At(3.5, () => rig.Sync.MenuOpened());
+                rig.Run();
+                Assert.Equal(0, startsBeforeMenu);
+                Assert.Equal("standby", state);
+                Assert.Equal(1, rig.Bridge.Count("start"));
+                Assert.False(rig.Sync.Standby);
+                Assert.True(rig.Sync.Control.Enabled);
+                Assert.Equal(0, rig.Saves);
+            }
+        }
+
+        [Fact]
+        public void WithResumeOnWakeSyncLeftOnStartsWithTheService()
+        {
+            using (var rig = new Rig(4))
+            {
+                rig.Sync.SetResumeOnWake(true);
+                rig.Sync.ServiceStarted();
+                Assert.False(rig.Sync.Standby);
+                rig.Run();
+                Assert.Equal(1, rig.Bridge.Count("start"));
+            }
+        }
+
+        [Fact]
+        public void SyncLeftOffIsNotPutOnStandbyWhenTheServiceStarts()
+        {
+            using (var rig = new Rig(1))
+            {
+                rig.Sync.SetEnabled(false);
+                rig.Sync.ServiceStarted();
+                Assert.False(rig.Sync.Standby);
+            }
+        }
+
+        [Fact]
         public void ResumeOnWakeStartsAgainWhenTheScreenComesBack()
         {
             using (var rig = new Rig(10))
@@ -229,21 +272,30 @@ namespace TizenHueSync.Core.Tests
             return nav;
         }
 
+        private static PanelNavigation OpenSettings(PanelViewState state)
+        {
+            var nav = new PanelNavigation();
+            for (int i = 0; nav.HomeFocus != PanelNavigation.Settings && i < 10; i++) nav.Handle(PanelKey.Down, state);
+            nav.Handle(PanelKey.Accept, state);
+            Assert.Equal(PanelPage.Settings, nav.Page);
+            return nav;
+        }
+
         [Fact]
-        public void TheHelpPageSwitchFlipsInPlaceAndIsTheLastStop()
+        public void TheSwitchFlipsInPlaceAndIsTheLastStop()
         {
             var state = Ready();
-            var nav = OpenHelp(state);
-            for (int i = 0; i < 6; i++) nav.Handle(PanelKey.Right, state);
-            Assert.Equal(3, nav.HelpFocus);
+            var nav = OpenSettings(state);
+            for (int i = 0; i < 6; i++) nav.Handle(PanelKey.Down, state);
+            Assert.Equal(PanelNavigation.SettingsWake, nav.SettingsFocus);
             var on = nav.Handle(PanelKey.Accept, state);
             Assert.Equal(PanelActionKind.Wake, on.Kind); Assert.Equal("true", on.Value);
-            Assert.Equal(PanelPage.Help, nav.Page);
+            Assert.Equal(PanelPage.Settings, nav.Page);
             state.Wake.Select(true);
             var off = nav.Handle(PanelKey.Accept, state);
             Assert.Equal("false", off.Value);
-            // The three buttons before it still open what they did.
-            nav.Handle(PanelKey.Left, state); nav.Handle(PanelKey.Accept, state);
+            // The rows above it still open what they did.
+            nav.Handle(PanelKey.Up, state); nav.Handle(PanelKey.Up, state); nav.Handle(PanelKey.Accept, state);
             Assert.Equal(PanelPage.Response, nav.Page);
         }
 
@@ -251,40 +303,29 @@ namespace TizenHueSync.Core.Tests
         public void TheSwitchDoesNothingBeforeSetupOrWithoutTheService()
         {
             var state = new PanelViewState { Reached = false };
-            var nav = OpenHelp(state);
-            for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Down, state);
+            var nav = OpenSettings(state);
+            for (int i = 0; i < 4; i++) nav.Handle(PanelKey.Down, state);
             Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Accept, state).Kind);
-            Assert.Equal(PanelPage.Help, nav.Page);
+            Assert.Equal(PanelPage.Settings, nav.Page);
+            Assert.Contains("disabled", PanelScene.Create(nav, state).Elements.Single(e => e.Id == "wake-border").Asset);
         }
 
         [Fact]
-        public void TheSwitchShowsItsStateAndBothRowsClearTheFooter()
+        public void TheSwitchShowsItsState()
         {
             var state = Ready();
-            var nav = OpenHelp(state);
-            string Label() => PanelScene.Create(nav, state).Elements.Single(e => e.Id == "wake-text").Text;
+            var nav = OpenSettings(state);
+            string Value() => PanelScene.Create(nav, state).Elements.Single(e => e.Id == "wake-value-text").Text;
             string Hint() => PanelScene.Create(nav, state).Elements.Single(e => e.Id == "wake-hint").Text;
-            Assert.Equal("Resume on wake: Off", Label());
+            Assert.Equal("Resume on wake", PanelScene.Create(nav, state).Elements.Single(e => e.Id == "wake-title").Text);
+            Assert.Equal("Off", Value());
             Assert.Contains("when you open Overscan", Hint());
             state.Wake.Select(true);
-            Assert.Equal("Resume on wake: On — saving", Label());
+            Assert.Equal("Saving…", Value());
             state.Wake.ReadStatus("true");
-            Assert.Equal("Resume on wake: On", Label());
+            Assert.Equal("On", Value());
             Assert.Contains("when it turns back on", Hint());
             Assert.Contains("released when the TV turns off", Hint());
-
-            var scene = PanelScene.Create(nav, state);
-            int footer = scene.Elements.Single(e => e.Id == "footer-line").Y;
-            string[] controls = { "technical", "change-bridge", "response", "wake" };
-            foreach (string id in controls)
-            {
-                var border = scene.Elements.Single(e => e.Id == id + "-border");
-                Assert.True(border.Y + border.Height < footer, id);
-                Assert.True(border.Y >= 473, id); // below the help cards
-            }
-            var first = scene.Elements.Single(e => e.Id == "technical-border");
-            var second = scene.Elements.Single(e => e.Id == "wake-border");
-            Assert.True(first.Y + first.Height < second.Y);
         }
 
         [Fact]

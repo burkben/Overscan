@@ -141,9 +141,9 @@ through the same path as Stop, so the area is stopped and the lights restored,
 and capture pauses. The saved power setting is not touched; the session state
 reads `standby`. With **Resume on wake** on (`tv.resume_on_wake`), the standby
 ends when the screen is reported on again. Off, it ends at the first menu
-request that arrives with the screen on. A menu request that arrives while the
-screen is off never ends it, so a menu left open when the TV was switched off
-cannot light the room. An unreported state is ignored. None of this starts the
+request or local API start that arrives with the screen on. A menu request
+that arrives while the screen is off never ends it, so a menu left open when
+the TV was switched off cannot light the room. An unreported state is ignored. None of this starts the
 service: a TV that ends it in standby resumes only once Overscan is opened.
 
 Before smoothing, every frame from either source passes a still-picture guard
@@ -154,6 +154,49 @@ picture's palettes too. A third differing frame is followed and becomes the
 new picture, and a gap of more than a second between frames starts the guard
 again. It was added for a Frame whose light flashed in Art Mode (issue 16) and
 has not been run on a TV.
+
+## Start at boot
+
+The service manifest sets `on-boot` and `auto-restart`. Whether the service then
+starts at boot depends on the TV. On a 2023 S90C (Tizen 9) it runs after a full
+restart before anyone opens the menu. On a 2019 Frame (LS03R, Tizen 5.0) it
+doesn't, and the service, with the local API, starts once Overscan has been
+opened after power-on.
+Samsung's store rejects these attributes; a sideloaded install accepts them.
+Tizen's launch-on-event cannot start an app at boot.
+
+Sync left on when the service starts, whether Tizen started it at boot,
+auto-restart started it again after a crash, or the menu opened it, follows
+**Resume on wake**. Off, the runtime starts in the same standby as after the
+screen turns off, so a TV doesn't light the room on its own at power-on; the
+first menu request with the screen on ends it. On, sync starts with the
+service. The saved choice is not changed.
+
+On TVs where the color sampler is the picture source, the service waits until
+the menu opens or sync is on before calling the sampler. Loading it when the
+menu opens lets the menu say before the first Start when the TV has no usable
+sampler. One test start, made while the TV was still starting, ended the
+service inside the sampler's first call. That left
+the sampler's crash marker set, which disables the sampler for every later
+start and survives updates. The marker is therefore cleared when the service
+starts, at most once per boot. If the retried call ends the service again in
+the same boot, the marker stays until the next boot, so auto-restart cannot
+loop. A boot is recognized by the kernel's boot ID or, where that can't be
+read, by the boot time worked out from `/proc/uptime` and the clock. If
+neither can be read, the marker is left alone. Help → Technical details shows
+the result as `Sampler guard reset: …`.
+
+## Local API
+
+The service answers HTTP on port 8765 of the local network. `GET /v1/status` is
+unauthenticated and read-only. A device registers with a six-character code that
+Settings → External access shows only while that page is open, and gets its own
+API key. `POST /v1/start` and `POST /v1/stop` need HTTP Digest (SHA-256) with
+the name as the username and the key as the password, so the key never crosses
+the network. The TV stores the Digest hash, not the key. The port is open only
+while a device is registered or the External access page shows a code; a code
+left by a menu that ended without closing the page closes the port when its
+lease runs out. See [Local API](api.md).
 
 ## Runtime compatibility
 

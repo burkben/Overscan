@@ -5,8 +5,9 @@ using Tizen.System;
 namespace HueSyncProbe
 {
     /// <summary>
-    /// Whether the TV's screen is on, from Tizen's display state. Where the TV
-    /// doesn't report the state, it is "unknown" and nothing acts on it.
+    /// Whether the TV's screen is on, from Tizen's display state. The local API
+    /// refuses /v1/start while it is off. Where the TV doesn't report the
+    /// state, it is "unknown" and nothing acts on it.
     /// </summary>
     static class ScreenState
     {

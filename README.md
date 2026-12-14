@@ -34,7 +34,7 @@ and I only tested this with downlights, so I would love feedback and more test r
   follow the picture.
 - Includes a response setting for comparing how quickly and how smoothly the
   lights follow the picture. Output-clocked is the default.
-- Lets you change bridges or rerun pairing from Help & details.
+- Lets you change bridges or rerun pairing from Help.
 
 ## Try it
 

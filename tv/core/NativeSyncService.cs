@@ -229,6 +229,23 @@ namespace TizenHueSync.Core
             _frames.Wake();
         }
 
+        /// <summary>
+        /// The service has just started, at power-on, after a crash or because the
+        /// menu opened it. Without resume on wake, sync left on waits for the menu
+        /// as it does after the screen turns off, so the TV doesn't light the room
+        /// on its own. The saved choice is kept.
+        /// </summary>
+        public void ServiceStarted()
+        {
+            lock (_gate)
+            {
+                if (_config.Tv.ResumeOnWake || !_config.Output.Enabled) return;
+                _standby = true;
+                _log("Service started: sync waits for the menu.");
+            }
+            _frames.Wake();
+        }
+
         public void SetResumeOnWake(bool resume)
         {
             lock (_gate)

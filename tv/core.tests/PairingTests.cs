@@ -106,6 +106,17 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public async Task SyncLeftOnIsKeptAfterARestart()
+        {
+            var h = new Harness(); await h.Ready();
+            h.Running.Output.Enabled = true; h.SaveRunning(h.Running);
+            // The service ends without stopping sync, as after a crash.
+            h.Restart();
+            Assert.Equal(2, h.Starts);
+            Assert.True(h.Running.Output.Enabled);
+        }
+
+        [Fact]
         public async Task PairingIsSavedBeforeRoomSelectionAndResumesAfterRestart()
         {
             var h = new Harness(); await h.Pair();
