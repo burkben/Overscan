@@ -107,6 +107,7 @@ namespace TizenHueSync.Core
         private readonly object _gate = new object();
         private readonly AutoResetEvent _changed = new AutoResetEvent(false);
         private EdgeFrame _latest;
+        private double _earliestCapture = double.NegativeInfinity;
         private long _sequence;
         public WaitHandle Changed { get { return _changed; } }
         public long RepairedZones { get; private set; }
@@ -156,6 +157,9 @@ namespace TizenHueSync.Core
             }
             lock (_gate)
             {
+                // A read started before wake may still be in native code
+                // when the TV resumes. It cannot start the new session.
+                if (capturedAt < _earliestCapture) return false;
                 RepairedZones += repaired;
                 if (zones == null) { DroppedFrames++; return false; }
                 _latest = new EdgeFrame(h, v, zones, capturedAt, ++_sequence, palettes, rawZones, returned, published, hasBottom);
@@ -165,6 +169,10 @@ namespace TizenHueSync.Core
         }
 
         public EdgeFrame Latest { get { lock (_gate) return _latest; } }
+        internal void RequireFreshPicture(double now)
+        {
+            lock (_gate) { _latest = null; _earliestCapture = now; }
+        }
         internal void Acknowledge(long sequence)
         {
             lock (_gate)

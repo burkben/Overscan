@@ -219,9 +219,11 @@ namespace TizenHueSync.Core
             if (_record.Ready) _record = _store.Load(); // includes the persisted off/colour/brightness settings
             var fresh = new PairingRecord();
             fresh.Configuration.Tv.ColourMode = _record.Configuration.Tv.ColourMode;
+            fresh.Configuration.Tv.ResponseMode = _record.Configuration.Tv.ResponseMode;
             fresh.Configuration.Tv.Brightness = _record.Configuration.Tv.Brightness;
             fresh.Configuration.Tv.AlternativeVideoCapture = _record.Configuration.Tv.AlternativeVideoCapture;
             fresh.Configuration.Tv.ResumeOnWake = _record.Configuration.Tv.ResumeOnWake;
+            fresh.Configuration.Tv.ArtModePolicy = _record.Configuration.Tv.ArtModePolicy;
             try { _store.Save(fresh); }
             catch
             {

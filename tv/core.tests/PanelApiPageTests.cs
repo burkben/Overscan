@@ -79,6 +79,31 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void SelectADeviceByNameAndConfirmItWithoutAStaleIndexRemovingAnotherClient()
+        {
+            var state = Ready();
+            state.ApiClients = 2;
+            state.ApiNames = new[] { "Home Assistant", "HA settings" };
+            var nav = OpenApi(state);
+            nav.Handle(PanelKey.Left, state);
+            Assert.Equal("HA settings", nav.ApiForgetTarget);
+            nav.Handle(PanelKey.Accept, state);
+            Assert.Contains(PanelScene.Create(nav, state).Elements,
+                e => e.Id == "api-forget-question" && e.Text.Contains("HA settings"));
+            state.ApiNames = new[] { "HA settings", "Home Assistant" };
+            nav.Handle(PanelKey.Right, state);
+            var remove = nav.Handle(PanelKey.Accept, state);
+            Assert.Equal(PanelActionKind.ApiForget, remove.Kind);
+            Assert.Equal("HA settings", remove.Value);
+            Assert.Null(nav.ApiForgetTarget);
+            nav.Handle(PanelKey.Right, state);
+            nav.Handle(PanelKey.Accept, state);
+            state.ApiNames = new[] { "Home Assistant" };
+            nav.Handle(PanelKey.Right, state);
+            Assert.Equal(PanelActionKind.None, nav.Handle(PanelKey.Accept, state).Kind);
+        }
+
+        [Fact]
         public void BackCancelsTheConfirmationWithoutClosingTheCode()
         {
             var state = Ready();
@@ -240,14 +265,19 @@ namespace TizenHueSync.Core.Tests
         public void TheProtocolCarriesTheCodeOnlyWhenOpen()
         {
             var fields = new System.Collections.Generic.Dictionary<string, string>();
-            PanelProtocol.WriteApi((k, v) => fields[k] = v, null, "192.0.2.40", 8765, "", 2);
+            string[] names = { "Home Assistant", "HA settings" };
+            PanelProtocol.WriteApi((k, v) => fields[k] = v, null, "192.0.2.40", 8765, names[0], 2, names);
             Assert.False(fields.ContainsKey("api_code"));
+            Assert.False(fields.ContainsKey("api_address"));
+            Assert.False(fields.ContainsKey("api_names"));
             Assert.False(fields.ContainsKey("api_registered"));
             Assert.Equal("2", fields["api_clients"]);
             Assert.Equal("8765", fields["api_port"]);
-            PanelProtocol.WriteApi((k, v) => fields[k] = v, "K7Q2MX", null, 8765, "Phone", 3);
+            PanelProtocol.WriteApi((k, v) => fields[k] = v, "K7Q2MX", "192.0.2.40", 8765, names[0], 2, names);
             Assert.Equal("K7Q2MX", fields["api_code"]);
-            Assert.Equal("Phone", fields["api_registered"]);
+            Assert.Equal("192.0.2.40", fields["api_address"]);
+            Assert.Equal("Home Assistant", fields["api_registered"]);
+            Assert.Equal("Home Assistant\nHA settings", fields["api_names"]);
         }
     }
 }

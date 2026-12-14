@@ -1,0 +1,41 @@
+# Optional companion to overscan_settings.yaml. Replace 192.0.2.40 and
+# binary_sensor.frame_art_mode. Use an actual artwork signal, separate from power.
+rest_command:
+  overscan_report_art:
+    url: "http://192.0.2.40:8765/v1/art-mode/{{ art_state }}"
+    method: POST
+    authentication: digest
+    username: HA settings
+    password: !secret overscan_settings_key
+    timeout: 8
+
+automation:
+  - alias: Overscan report Frame Art Mode
+    id: overscan_report_frame_art
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.frame_art_mode
+        id: changed
+      - trigger: state
+        entity_id: sensor.overscan_api_settings
+        attribute: art_mode
+      - trigger: state
+        entity_id: sensor.overscan_api_settings
+        attribute: art_mode_policy
+      # Catch a missed event or a service restart when the picture didn't change.
+      - trigger: time_pattern
+        seconds: "/15"
+    variables:
+      art: "{{ states('binary_sensor.frame_art_mode') }}"
+      tv: sensor.overscan_api_settings
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ art in ['on', 'off'] and state_attr(tv, 'art_mode_policy') == 'external'
+             and state_attr(tv, 'screen') in ['on', 'dim', 'unknown']
+             and (trigger.id == 'changed' or state_attr(tv, 'art_mode') != art) }}
+    actions:
+      - action: rest_command.overscan_report_art
+        data:
+          art_state: "{{ art }}"

@@ -24,13 +24,13 @@ remaining checks for each TV.
    installation device's local IP, then restart the TV as instructed. Use the
    installer device's address, not the bridge's address.
 4. Open Apps2Samsung and select your TV. Choose a custom/local package and select
-   a **copy** of `Overscan-1.2.7.tpk`. The tool supports `.tpk`; show that file type
+   a **copy** of `Overscan-1.2.8.tpk`. The tool supports `.tpk`; show that file type
    in the picker if needed. Install it and follow any signing/account prompts.
    The current app requests public `internet`, `appmanager.launch` and `display` privileges;
    it does not request ContentAnalysis or partner privileges. Installation
    requirements can still vary with the TV and firmware.
 5. Launch **Overscan** from the TV's Apps screen or Apps2Samsung's installed-apps
-   list. Check **v1.2.7** on the welcome screen or in Help.
+   list. Check **v1.2.8** on the welcome screen or in Help.
 
 Apps2Samsung may clean up its input file while working. Keep your original
 build and checksum outside its working copy. Use its
@@ -68,6 +68,14 @@ returns to playback. **Stop sync** returns lights to their previous settings;
 lights that were already on may remain on. Open **Room** or **Color**, highlight
 a choice and press OK to save. BACK cancels a picker; BACK from the main menu
 returns to TV without changing whether sync is enabled.
+
+**Settings → Resume on wake** restores a previously active session after
+standby on TVs that report screen state. After a full restart, some models
+need Overscan opened once. **Settings → Art Mode** offers an independent pause
+for Frame owners. See [TV controls](tv-menu.md#art-mode).
+
+[Home Assistant](home-assistant.md) is optional. **External access** stays
+off until you open that page to pair a device. Pair only on a trusted network.
 
 **Settings → Response experiment** chooses how the lights follow the picture.
 **Output-clocked**, the default, smooths each light at a steady 25 Hz.

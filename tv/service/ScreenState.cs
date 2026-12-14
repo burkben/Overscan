@@ -1,6 +1,8 @@
 using System;
 using System.Threading;
+using Tizen.Applications;
 using Tizen.System;
+using TizenHueSync.Core;
 
 namespace HueSyncProbe
 {
@@ -32,16 +34,48 @@ namespace HueSyncProbe
     }
 
     /// <summary>
+    /// Only invoked for the opt-in TV source. Query the Frame's Art app
+    /// alone. Running in the background is common during normal viewing.
+    /// Firmware can hide system apps or use a different ID. Until this app
+    /// has actually been seen, absence is an unknown reading.
+    /// </summary>
+    sealed class FrameArt
+    {
+        private const string ArtId = "org.tizen.art-app";
+        private bool _seen;
+
+        public bool? Current()
+        {
+            try
+            {
+                if (!ApplicationManager.IsRunning(ArtId)) return _seen ? false : (bool?)null;
+                using (var app = new ApplicationRunningContext(ArtId))
+                {
+                    switch (app.State)
+                    {
+                        case ApplicationRunningContext.AppState.Foreground: _seen = true; return true;
+                        case ApplicationRunningContext.AppState.Background:
+                        case ApplicationRunningContext.AppState.Terminated: _seen = true; return false;
+                    }
+                }
+            }
+            catch (Exception) { /* the firmware may not expose this app */ }
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Tells the service when the screen turns off or comes back, so it can
     /// release the lights in standby. Tizen's change event is the fast path;
     /// the state is also read every few seconds and on each menu request,
     /// because the event has not been confirmed on every TV. An unknown
-    /// state changes nothing: sync then keeps running while the TV is off.
+    /// reading preserves the last known power state.
     /// </summary>
     sealed class ScreenWatch : IDisposable
     {
-        private const int PollMs = 5000;
-        private readonly Action<bool> _changed;
+        private const int PollMs = 2000;
+        private readonly Func<NativeSyncService> _sync;
+        private readonly FrameArt _art = new FrameArt();
         private readonly Action<string> _log;
         private readonly object _gate = new object();
         private readonly Timer _poll;
@@ -52,9 +86,9 @@ namespace HueSyncProbe
         /// <summary>The screen is known to be off.</summary>
         public bool Off { get { return _off; } }
 
-        public ScreenWatch(Action<bool> changed, Action<string> log)
+        public ScreenWatch(Func<NativeSyncService> sync, Action<string> log)
         {
-            _changed = changed; _log = log;
+            _sync = sync; _log = log;
             Check();
             try { Display.StateChanged += OnStateChanged; _events = true; }
             catch (Exception ex) { _log("Screen state events are unavailable (" + ex.GetType().Name + ")."); }
@@ -62,39 +96,54 @@ namespace HueSyncProbe
         }
 
         /// <summary>Reads the state now. Safe from any thread.</summary>
-        public void Check() { Observe(ScreenState.Current()); }
+        public void Check() { lock (_gate) Observe(ScreenState.Current()); }
 
-        private void OnStateChanged(object sender, DisplayStateChangedEventArgs e)
-        { Observe(ScreenState.Name(e.State)); }
-
-        private void Observe(string state)
+        public void SetArtModePolicy(NativeSyncService sync, string policy)
         {
-            // One lock orders the event against the poll, so an older reading
-            // can never be delivered after a newer one.
             lock (_gate)
             {
-                _state = state;
-                if (state == ScreenState.Unknown) return;
-                bool off = state == ScreenState.Off;
-                if (off == _off) return;
-                _off = off;
-                if (off) _offs++;
-                try { _changed(!off); }
-                catch (Exception ex) { _log("Could not apply the screen state (" + ex.GetType().Name + ")."); }
+                sync.SetArtModePolicy(policy, policy == ArtMode.Tv && !_off ? _art.Current() : null);
             }
         }
 
-        /// <summary>One line for Technical details → Timings.</summary>
+        private void OnStateChanged(object sender, DisplayStateChangedEventArgs e)
+        { lock (_gate) Observe(ScreenState.Name(e.State)); }
+
+        private void Observe(string state)
+        {
+            // Called under _gate. A new runtime also needs the current state,
+            // even when the last event came in before it was constructed.
+            _state = state;
+            if (state != ScreenState.Unknown && (state == ScreenState.Off) != _off)
+            {
+                _off = state == ScreenState.Off;
+                if (_off) _offs++;
+            }
+            var sync = _sync();
+            if (sync == null) return;
+            try
+            {
+                bool watch = !_off && sync.ArtModePolicy == ArtMode.Tv;
+                bool? active = watch ? _art.Current() : null;
+                sync.ScreenChanged(!_off, active);
+                if (watch) sync.ObserveArtMode(ArtMode.Tv, active);
+            }
+            catch (Exception ex) { _log("Could not apply the screen state (" + ex.GetType().Name + ")."); }
+        }
+
+        /// <summary>Screen and artwork readings for Technical details → Power &amp; API.</summary>
         public string Report
         {
             get
             {
                 string state = _state;
-                if (state == ScreenState.Unknown)
-                    return "TV screen: state not reported, so the lights are not released when the TV turns off";
+                var sync = _sync();
+                string art = sync == null || sync.ArtModePolicy == ArtMode.KeepSyncing ? "" :
+                    "\nArt Mode: " + sync.ArtStatus + " (" + sync.ArtModePolicy + (sync.ArtPaused ? ", paused" : "") + ")";
+                if (state == ScreenState.Unknown) return "TV screen: state not reported" + art;
                 int offs = Volatile.Read(ref _offs);
                 return "TV screen: " + state + (offs == 0 ? "" : ", turned off " + offs + (offs == 1 ? " time" : " times") + " since the service started")
-                    + (_events ? "" : " (no change events; checked every " + PollMs / 1000 + " s)");
+                    + (_events ? "" : " (checked every " + PollMs / 1000 + " s)") + art;
             }
         }
 

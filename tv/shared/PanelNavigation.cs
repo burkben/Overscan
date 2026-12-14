@@ -4,9 +4,9 @@ using TizenHueSync.Core;
 namespace TizenHueSync.Panel
 {
     // Shared with laptop tests and the layout preview; no native UI dependency.
-    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness, Api, Settings }
+    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness, Api, Settings, Art }
     internal enum PanelKey { Up, Down, Left, Right, Accept, Back }
-    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview, Wake, AlternativeCapture, ApiPairing, ApiForget }
+    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview, Wake, AlternativeCapture, ApiPairing, ApiForget, Art }
 
     internal sealed class PanelAction
     {
@@ -35,15 +35,20 @@ namespace TizenHueSync.Panel
         // External access: the code is "" unless the service holds one open for this page.
         public string ApiCode = "", ApiAddress = "", ApiRegistered = "";
         public int ApiPort = 8765, ApiClients = 0;
-        public int DetailTabs { get { return Capture.Length > 0 ? 4 : 3; } }
+        public string[] ApiNames = new string[0];
+        public string PowerReport = "";
+        public int DetailTabs { get { return 3 + (PowerReport.Length > 0 ? 1 : 0) + (Capture.Length > 0 ? 1 : 0); } }
         public PanelAreaChoice Areas = new PanelAreaChoice();
         public PanelColourChoice Colours = new PanelColourChoice();
         public PanelResponseChoice Response = new PanelResponseChoice();
         public PanelBrightnessChoice Brightness = new PanelBrightnessChoice();
         public PanelWakeChoice Wake = new PanelWakeChoice();
+        public PanelArtChoice Art = new PanelArtChoice();
+        public string ArtStatus = "unknown";
+        public bool ArtPaused = false, ArtSeen = false;
         public PanelSetup Setup = new PanelSetup();
         public bool CanConfigure { get { return Reached && ServiceState != "error" && Setup.Ready; } }
-        public bool CanStart { get { return CanConfigure && !Starting && !PowerPending && !CaptureUnavailable && !string.IsNullOrEmpty(Areas.Selected); } }
+        public bool CanStart { get { return CanConfigure && !ArtPaused && !Starting && !PowerPending && !CaptureUnavailable && !string.IsNullOrEmpty(Areas.Selected); } }
         public bool ShowStop { get { return Enabled || PowerPending || ServiceState == "restoring"; } }
     }
 
@@ -71,11 +76,14 @@ namespace TizenHueSync.Panel
         public int SettingsFocus { get; private set; }
         // Settings, top to bottom. Alternative capture is shown only where the
         // service offers it, so it stays last.
-        public const int SettingsResponse = 0, SettingsApi = 1, SettingsWake = 2, SettingsCapture = 3;
+        public const int SettingsResponse = 0, SettingsApi = 1, SettingsWake = 2, SettingsArt = 3, SettingsCapture = 4;
+        public int ArtFocus { get; private set; }
+        internal static readonly string[] ArtChoices = { ArtMode.KeepSyncing, ArtMode.Tv, ArtMode.External };
         public int ResponseFocus { get; private set; }
         // External access: confirming Forget devices; focus 0 keeps them, 1 forgets.
         public bool ApiForgetConfirm { get; private set; }
         public int ApiForgetFocus { get; private set; }
+        public string ApiForgetTarget { get; private set; }
         internal static readonly string[] Responses = { ResponseModes.Current, ResponseModes.Direct, ResponseModes.OutputClocked, ResponseModes.Fast };
         // Keep an ID, not an index: polling may reorder or replace the area list.
         // null is the explicit Refresh row and never means "select the first area".
@@ -93,7 +101,7 @@ namespace TizenHueSync.Panel
                 bool api = Page == PanelPage.Api;
                 // Leaving the brightness picker ends its preview at once.
                 bool previewing = Page == PanelPage.Brightness;
-                Page = Page == PanelPage.Response || api ? PanelPage.Settings
+                Page = Page == PanelPage.Response || Page == PanelPage.Art || api ? PanelPage.Settings
                     : Page == PanelPage.Details ? PanelPage.Help : PanelPage.Home;
                 if (api) return new PanelAction(PanelActionKind.ApiPairing, "close");
                 if (previewing) return new PanelAction(PanelActionKind.Preview);
@@ -110,6 +118,12 @@ namespace TizenHueSync.Panel
                 {
                     int index = Array.IndexOf(items, HomeFocus);
                     HomeFocus = items[Clamp(index + direction, items.Length - 1)];
+                }
+                else if (HomeFocus == Start && key == PanelKey.Accept && state.ArtPaused && state.CanConfigure)
+                {
+                    HomeFocus = Settings;
+                    SettingsFocus = SettingsArt;
+                    OpenArt(state);
                 }
                 else if (HomeFocus == Start && key == PanelKey.Accept && state.CanStart)
                     return new PanelAction(PanelActionKind.StartAndClose, "true");
@@ -199,7 +213,7 @@ namespace TizenHueSync.Panel
             }
             else if (Page == PanelPage.Settings)
             {
-                int last = state.CaptureChoiceAvailable ? SettingsCapture : SettingsWake;
+                int last = state.CaptureChoiceAvailable ? SettingsCapture : SettingsArt;
                 if (SettingsFocus > last) SettingsFocus = last;
                 if (vertical || horizontal) SettingsFocus = Clamp(SettingsFocus + direction, last);
                 else if (key == PanelKey.Accept && SettingsFocus == SettingsResponse)
@@ -211,6 +225,7 @@ namespace TizenHueSync.Panel
                 {
                     Page = PanelPage.Api;
                     ApiForgetConfirm = false;
+                    ApiForgetTarget = null;
                     return new PanelAction(PanelActionKind.ApiPairing, "open");
                 }
                 // Switches, not pages: OK flips one and stays here.
@@ -218,10 +233,23 @@ namespace TizenHueSync.Panel
                 {
                     if (state.CanConfigure) return new PanelAction(PanelActionKind.Wake, state.Wake.Selected ? "false" : "true");
                 }
+                else if (key == PanelKey.Accept && SettingsFocus == SettingsArt && state.CanConfigure)
+                    OpenArt(state);
                 else if (key == PanelKey.Accept && SettingsFocus == SettingsCapture)
                 {
                     if (state.CanConfigure)
                         return new PanelAction(PanelActionKind.AlternativeCapture, state.AlternativeCapture ? "false" : "true");
+                }
+            }
+            else if (Page == PanelPage.Art)
+            {
+                if (vertical || horizontal) ArtFocus = Clamp(ArtFocus + direction, ArtChoices.Length - 1);
+                else if (key == PanelKey.Accept && state.CanConfigure)
+                {
+                    string choice = ArtChoices[ArtFocus];
+                    if (choice == ArtMode.External && state.ApiClients == 0) return new PanelAction();
+                    Page = PanelPage.Settings;
+                    return new PanelAction(PanelActionKind.Art, choice);
                 }
             }
             else if (Page == PanelPage.Response)
@@ -238,6 +266,12 @@ namespace TizenHueSync.Panel
             return new PanelAction();
         }
 
+        private void OpenArt(PanelViewState state)
+        {
+            Page = PanelPage.Art;
+            ArtFocus = Math.Max(0, Array.IndexOf(ArtChoices, state.Art.Selected));
+        }
+
         /// <summary>
         /// The External access page's own keys; null leaves BACK to the common
         /// handling, which closes the page and its code. While confirming, BACK
@@ -245,17 +279,32 @@ namespace TizenHueSync.Panel
         /// </summary>
         private PanelAction HandleApi(PanelKey key, PanelViewState state)
         {
+            // Select by name, never by a position that can change on the
+            // next poll. A missing name must never turn into "Forget all".
+            int selected = ApiForgetTarget == null ? 0 : Array.IndexOf(state.ApiNames, ApiForgetTarget) + 1;
+            bool available = state.Reached && state.ApiClients > 0 && (ApiForgetTarget == null || selected > 0);
             if (!ApiForgetConfirm)
             {
-                if (key == PanelKey.Accept && state.Reached && state.ApiClients > 0) { ApiForgetConfirm = true; ApiForgetFocus = 0; }
+                if (key == PanelKey.Left || key == PanelKey.Right)
+                {
+                    int count = state.ApiNames.Length + 1;
+                    selected = (selected + (key == PanelKey.Left ? count - 1 : 1)) % count;
+                    ApiForgetTarget = selected == 0 ? null : state.ApiNames[selected - 1];
+                }
+                if (key == PanelKey.Accept && available) { ApiForgetConfirm = true; ApiForgetFocus = 0; }
                 return key == PanelKey.Back ? null : new PanelAction();
             }
             if (key == PanelKey.Left || key == PanelKey.Right) ApiForgetFocus = Clamp(ApiForgetFocus + (key == PanelKey.Left ? -1 : 1), 1);
             else if (key == PanelKey.Back || key == PanelKey.Accept)
             {
-                bool forget = key == PanelKey.Accept && ApiForgetFocus == 1;
+                bool forget = key == PanelKey.Accept && ApiForgetFocus == 1 && available;
                 ApiForgetConfirm = false;
-                if (forget) return new PanelAction(PanelActionKind.ApiForget);
+                if (forget)
+                {
+                    string target = ApiForgetTarget;
+                    ApiForgetTarget = null;
+                    return new PanelAction(PanelActionKind.ApiForget, target);
+                }
             }
             return new PanelAction();
         }

@@ -13,12 +13,10 @@ namespace HueSyncProbe
     /// <summary>
     /// The TV's local HTTP API on port 8765, for home automation.
     ///
-    /// <c>GET /status</c> is unauthenticated and read-only. <c>POST /register</c>
-    /// exchanges the code shown in Settings → External access for an API
-    /// key. <c>POST /start</c> and <c>POST /stop</c> need HTTP Digest
-    /// authentication (SHA-256) with the device's name as the username and that
-    /// key as the password, so the key never crosses the network. Tested on a
-    /// TV: other devices reach it on an HDMI input, in other apps and in standby.
+    /// <c>GET /v1/status</c> is unauthenticated and read-only. The
+    /// <c>POST /v1/register</c> reply sends the new API key in clear text.
+    /// All controls and settings use HTTP Digest (SHA-256) with the
+    /// device name and key.
     ///
     /// The port is open only while it is in use: while a device is registered,
     /// or while External access shows a code. On a TV that never pairs a device,
@@ -34,11 +32,14 @@ namespace HueSyncProbe
         // still shown: a menu that ends without closing the page leaves a lease
         // that runs out on its own.
         private const int PairingCheckMs = 2000;
+        private const int RetryMs = 5000;
         private static readonly byte[] HeadEnd = { 13, 10, 13, 10 };
         private readonly object _gate = new object();
         private readonly ApiAccess _access;
         private readonly Func<string> _status;
         private readonly Func<bool, string> _setSync;
+        private readonly Func<string, ApiReply> _settings;
+        private readonly IPAddress _bindAddress;
         private readonly Action<string> _log;
         private readonly Timer _pairingCheck;
         private TcpListener _listener;
@@ -58,12 +59,15 @@ namespace HueSyncProbe
         /// <paramref name="setSync"/> turns sync on or off and returns null, or
         /// a reason it could not.
         /// </summary>
-        public LocalApi(int port, ApiAccess access, Func<string> status, Func<bool, string> setSync, Action<string> log)
+        public LocalApi(int port, ApiAccess access, Func<string> status, Func<bool, string> setSync, Action<string> log,
+            Func<string, ApiReply> settings = null)
         {
             _port = port;
+            _bindAddress = port == 0 ? IPAddress.Loopback : IPAddress.Any;
             _access = access;
             _status = status;
             _setSync = setSync;
+            _settings = settings;
             _log = log ?? (_ => { });
             _pairingCheck = new Timer(_ => Refresh(), null, Timeout.Infinite, Timeout.Infinite);
         }
@@ -86,7 +90,11 @@ namespace HueSyncProbe
                     StopListening();
                     _log("API: stopped listening; no device is registered.");
                 }
-                _pairingCheck.Change(wanted && !devices ? PairingCheckMs : Timeout.Infinite, Timeout.Infinite);
+                if (!wanted) _bindError = null;
+                // At boot a registered client must be able to reconnect after
+                // a transient listener failure without anyone opening the menu.
+                _pairingCheck.Change(wanted && !devices ? PairingCheckMs :
+                    devices && _listener == null ? RetryMs : Timeout.Infinite, Timeout.Infinite);
             }
         }
 
@@ -95,7 +103,7 @@ namespace HueSyncProbe
             TcpListener listener = null;
             try
             {
-                listener = new TcpListener(IPAddress.Any, _port);
+                listener = new TcpListener(_bindAddress, _port);
                 listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 listener.Start();
                 // Port 0 (tests) picks a free port once; later opens reuse it.
@@ -109,6 +117,7 @@ namespace HueSyncProbe
             catch (Exception ex)
             {
                 string error = ex is SocketException socket ? socket.SocketErrorCode.ToString() : ex.GetType().Name;
+                _listener = null;
                 try { listener?.Stop(); } catch (Exception) { }
                 if (error != _bindError) _log("API: could not listen on port " + _port + " (" + error + ").");
                 _bindError = error;
@@ -149,8 +158,8 @@ namespace HueSyncProbe
                     {
                         // Closed by Refresh or Dispose: nothing to report.
                         if (_listener != listener) return;
-                        // The next Refresh opens the port again.
                         _listener = null;
+                        _pairingCheck.Change(RetryMs, Timeout.Infinite);
                     }
                     _log("API: accept failed (" + ex.GetType().Name + "); stopped listening.");
                     try { listener.Stop(); } catch (Exception) { }
@@ -200,7 +209,18 @@ namespace HueSyncProbe
                     if (request.Method != "POST") { NotAllowed(stream, "POST"); return; }
                     SetSync(stream, request, request.Path == "/v1/start");
                     return;
+                case "/v1/settings":
+                    if (request.Method != "GET") { NotAllowed(stream, "GET"); return; }
+                    Settings(stream, request);
+                    return;
                 default:
+                    if (request.Path.StartsWith("/v1/settings/", StringComparison.Ordinal)
+                        || request.Path.StartsWith("/v1/art-mode/", StringComparison.Ordinal))
+                    {
+                        if (request.Method != "POST") { NotAllowed(stream, "POST"); return; }
+                        Settings(stream, request);
+                        return;
+                    }
                     Error(stream, "404 Not Found", "not found");
                     return;
             }
@@ -244,7 +264,7 @@ namespace HueSyncProbe
             }
         }
 
-        private void SetSync(NetworkStream stream, Request request, bool enabled)
+        private string Authorize(NetworkStream stream, Request request)
         {
             string header;
             request.Headers.TryGetValue("Authorization", out header);
@@ -257,8 +277,28 @@ namespace HueSyncProbe
                 Error(stream, "401 Unauthorized", header == null ? "authentication required"
                     : stale ? "nonce expired or already used; retry" : "wrong username or API key",
                     "WWW-Authenticate: " + _access.Challenge(stale) + "\r\n");
+            }
+            return client;
+        }
+
+        private void Settings(NetworkStream stream, Request request)
+        {
+            if (Authorize(stream, request) == null) return;
+            if (request.Body.Length != 0 || request.Target != request.Path)
+            {
+                Error(stream, "400 Bad Request", "send a path without a body or query string");
                 return;
             }
+            ApiReply result;
+            try { result = _settings?.Invoke(request.Path) ?? ApiReply.Error("settings unavailable"); }
+            catch (Exception) { result = ApiReply.Error("the TV could not apply the request", "500 Internal Server Error"); }
+            Write(stream, result.Status, result.Json);
+        }
+
+        private void SetSync(NetworkStream stream, Request request, bool enabled)
+        {
+            string client = Authorize(stream, request);
+            if (client == null) return;
             string refused;
             try { refused = _setSync(enabled); }
             catch (Exception ex) { refused = "the TV service could not change sync (" + ex.GetType().Name + ")"; }

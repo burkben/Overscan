@@ -13,7 +13,7 @@ namespace TizenHueSync.Core.Tests
     /// when the screen does only if resume on wake is on; otherwise it waits
     /// for the menu. The saved on/off choice is never changed by the screen.
     /// </summary>
-    public class StandbyTests
+    public partial class StandbyTests
     {
         sealed class Bridge : IBridgeClient
         {
@@ -240,10 +240,16 @@ namespace TizenHueSync.Core.Tests
                 ["configuration"] = JObject.Parse(cfg.Serialize()) }.ToString();
             var initial = store.Load(Seed());
             Assert.False(initial.Tv.ResumeOnWake);
+            Assert.Equal(ArtMode.KeepSyncing, initial.Tv.ArtModePolicy);
+            initial.Tv.ArtModePolicy = ArtMode.Tv;
+            initial.Tv.ResponseMode = ResponseModes.Fast;
             initial.Tv.ResumeOnWake = true;
             store.Save(initial);
             Assert.True(new ConfigurationStore(() => stored, s => stored = s).Load().Tv.ResumeOnWake);
-            Assert.True(store.Load(Seed()).Tv.ResumeOnWake);
+            var imported = store.Load(Seed());
+            Assert.True(imported.Tv.ResumeOnWake);
+            Assert.Equal(ArtMode.Tv, imported.Tv.ArtModePolicy);
+            Assert.Equal(ResponseModes.Fast, imported.Tv.ResponseMode);
             Assert.True(SyncConfiguration.Parse(initial.Serialize()).Tv.ResumeOnWake);
         }
 
@@ -282,11 +288,11 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
-        public void TheSwitchFlipsInPlaceAndIsTheLastStop()
+        public void TheWakeSwitchFlipsInPlace()
         {
             var state = Ready();
             var nav = OpenSettings(state);
-            for (int i = 0; i < 6; i++) nav.Handle(PanelKey.Down, state);
+            for (int i = 0; i < PanelNavigation.SettingsWake; i++) nav.Handle(PanelKey.Down, state);
             Assert.Equal(PanelNavigation.SettingsWake, nav.SettingsFocus);
             var on = nav.Handle(PanelKey.Accept, state);
             Assert.Equal(PanelActionKind.Wake, on.Kind); Assert.Equal("true", on.Value);

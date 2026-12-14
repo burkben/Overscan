@@ -199,7 +199,9 @@ namespace TizenHueSync.Core.Tests
             Action<SyncConfiguration> oldSave = h.SaveRunning;
             var oldConfiguration = h.Running;
             h.Running.Output.Enabled = true; h.Running.Tv.ColourMode = ColourModes.Dominant;
-            h.Running.Tv.Brightness = BrightnessLevels.Brighter; h.Running.Tv.ResumeOnWake = true; h.SaveRunning(h.Running);
+            h.Running.Tv.Brightness = BrightnessLevels.Brighter; h.Running.Tv.ResumeOnWake = true;
+            h.Running.Tv.ResponseMode = ResponseModes.Direct;
+            h.Running.Tv.ArtModePolicy = ArtMode.Tv; h.SaveRunning(h.Running);
             h.Events.Clear();
             h.StopAction = () => Assert.True(h.Store.Load().HasCredentials);
             await h.Send("reset");
@@ -210,6 +212,8 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(ColourModes.Dominant, h.Store.Load().Configuration.Tv.ColourMode);
             Assert.Equal(BrightnessLevels.Brighter, h.Store.Load().Configuration.Tv.Brightness); // this TV's choices outlive its bridge
             Assert.True(h.Store.Load().Configuration.Tv.ResumeOnWake);
+            Assert.Equal(ArtMode.Tv, h.Store.Load().Configuration.Tv.ArtModePolicy);
+            Assert.Equal(ResponseModes.Direct, h.Store.Load().Configuration.Tv.ResponseMode);
             Assert.DoesNotContain(User, h.Saved); Assert.DoesNotContain(Key, h.Saved);
             Assert.False(h.Controller.AllowsControls(oldContext));
             Assert.False(h.Controller.Request("old-reset", oldContext, "reset"));

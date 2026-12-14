@@ -1,3 +1,56 @@
+# 1.2.8 qualification status
+
+**This build has host coverage only.** The tests use a simulated display, Art
+app and bridge. They cover listener opt-in, pairing, Digest, revocation, all
+four settings, restoration, manual Stop, startup order and independent power
+and Art Mode holds. A loopback run used the community integration's Python
+client, aiohttp, HTTPX and the Home Assistant examples. With pairing open,
+the simulated service also rejected unrelated and unidentified AppControl
+callers without returning panel data. Full Home Assistant and native TV
+behavior still need checks.
+
+Earlier evidence is model-specific. The [S95H reporter](https://github.com/burkben/Overscan/issues/17#issuecomment-7617361396)
+confirmed restoration and both wake preferences on 1.2.6. In
+[PR 9](https://github.com/burkben/Overscan/pull/9), an S90C started the
+service at boot. An earlier build on the [2019 Frame](https://github.com/burkben/Overscan/pull/9#issuecomment-7212014964)
+needed the menu opened after a cold start. The [Frame Art Mode report](https://github.com/burkben/Overscan/issues/16#issuecomment-7581239562)
+indicated that the earlier flash fix helped during artwork. That test did
+not exercise this build's new pause setting.
+
+## 1.2.8 checks on both Frames
+
+Run these on the 2019 LS03R and 2022 LS03B separately. Only one TV should
+own the shared Hue Bridge at a time. Record model, firmware, source and
+whether the Hue app can control the lights. Preserve pairing by updating in
+place. Keep keys and pairing codes out of screenshots.
+
+- [ ] With no registrations, verify sync and standby before opening External
+      access. Verify the API stays closed. Open External access, leave it
+      without pairing and check that the port closes.
+- [ ] Start sync, use full standby and wake after a short pause and overnight.
+      Test both **Resume on wake** choices. Check previous on and off lamp
+      states, restoration time and whether the service survived.
+- [ ] Test **Keep syncing** during artwork, then **Pause on TV**. Leave artwork
+      up for at least ten seconds, return to TV and inspect **Settings → Art
+      Mode** for detection. Pause a movie as a control. Check wake directly
+      into artwork, manual Stop and transitions to full standby.
+- [ ] Pair [Home Assistant](home-assistant.md). Read `/v1/status` before
+      opening the menu after wake, then after a full restart. Record an
+      unreachable service separately from `screen: off`. Compare service
+      uptime and **Help → Technical details → Power & API**.
+- [ ] Confirm that a TV Stop followed by remote Start survives BACK and
+      vice versa. Change all four paired settings with the menu open, close
+      it, and check the choices again after restarting. Check that changing
+      rooms restores the first room and that selecting a room during standby
+      never starts it.
+- [ ] Select **Pause via API** with a verified artwork sensor. Check startup
+      without a reading, on, unknown, off and the next wake. Confirm that
+      Stop persists and a stale or missing reading cannot resume a paused room.
+- [ ] With two registered clients, forget one and verify that the other
+      remains paired. Forget all and leave the page. The port should close.
+
+Earlier qualification notes below describe their respective builds.
+
 # 1.2.7 qualification status
 
 1.2.7 changes four things in 1.2.6. **Settings → Alternative video capture** is a new opt-in switch, offered only on a TV where the usual screen capture library did not load ([pull request 11](https://github.com/burkben/Overscan/pull/11)). A brief flash away from a still picture no longer reaches the lights, after a report of one light flashing in Art Mode ([issue 16](https://github.com/burkben/Overscan/issues/16)). Bright, Brighter and Brightest no longer lift the color of a nearly black region. And the color sampler reads each point at four spots and takes the median, so one small bright detail no longer colors a lamp; both of those follow the yellow lamp in [issue 6](https://github.com/burkben/Overscan/issues/6). **1.2.7 has not yet been installed on the maintainer's TVs.**
@@ -162,7 +215,7 @@ before starting; the TVs must take turns.
       that Overscan had to be opened (the TV ended the service in standby).
 - [ ] Turn the TV off with the Overscan menu open. The lights are released and
       stay released while the screen is off.
-- [ ] Technical details → Timings shows a `TV screen:` line. Record it with
+- [ ] Technical details → Power & API shows a `TV screen:` line. Record it with
       the screen on and after a standby, and on a Frame what happens to the
       lights and that line in Art Mode.
 - [ ] Stop restores both previously-off and previously-on lights appropriately.

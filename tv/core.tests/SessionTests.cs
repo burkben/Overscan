@@ -10,7 +10,7 @@ namespace TizenHueSync.Core.Tests
 {
     public class SessionTests
     {
-        sealed class FakeBridge : IBridgeClient
+        internal sealed class FakeBridge : IBridgeClient
         {
             public readonly List<string> Trace = new List<string>();
             public readonly List<string> AreaTrace = new List<string>();
@@ -54,7 +54,7 @@ namespace TizenHueSync.Core.Tests
         static void Publish(FrameMailbox mailbox, double at)
         { mailbox.Publish(1, 1, Enumerable.Repeat((byte)90, 12).ToArray(), at); }
 
-        static JArray AreaOptions()
+        internal static JArray AreaOptions()
         {
             var first = (JObject)NativeOracle.Data["parsed"][0]["area"].DeepClone();
             first["metadata"] = new JObject { ["name"] = "Upstairs" };

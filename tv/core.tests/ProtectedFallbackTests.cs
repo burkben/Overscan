@@ -165,6 +165,25 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void AutomaticResumeDoesNotLoadTheSamplerDuringTheInitialServiceHold()
+        {
+            Fresh(new FakeTv());
+            Field("_colourSamplerTried", false);
+            bool held = true;
+            using (var cancel = new CancellationTokenSource(2000))
+            {
+                Sampler.RunWithoutScreenCapture(null, (kind, message) =>
+                {
+                    if (!message.Contains("deferred")) return;
+                    Assert.False(Field<bool>("_colourSamplerTried"));
+                    held = false;
+                }, cancel.Token, () => true, () => held, () => false, new CaptureHealth(), () => false);
+            }
+            Assert.False(held);
+            Assert.True(Field<bool>("_colourSamplerTried"));
+        }
+
+        [Fact]
         public void TheSamplerWaitsForTheMenuOrSyncBeforeLoading()
         {
             var tv = new FakeTv();

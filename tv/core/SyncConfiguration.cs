@@ -130,6 +130,13 @@ namespace TizenHueSync.Core
         /// off, it waits until the Overscan menu is opened.
         /// </summary>
         [JsonProperty("resume_on_wake")] public bool ResumeOnWake { get; set; }
+        private string _artModePolicy = ArtMode.KeepSyncing;
+        [JsonProperty("art_mode_policy")]
+        public string ArtModePolicy
+        {
+            get { return _artModePolicy; }
+            set { _artModePolicy = ArtMode.IsValid(value) ? value : ArtMode.KeepSyncing; }
+        }
     }
 
     public sealed class BridgeSettings

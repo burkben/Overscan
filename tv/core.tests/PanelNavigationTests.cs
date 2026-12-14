@@ -46,7 +46,7 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal(PanelPage.Settings, nav.Page);
             for (int i = 0; i < 6; i++) nav.Handle(PanelKey.Down, state);
             // Standard screen capture loaded: no switch, and focus stops on the last row shown.
-            Assert.Equal(PanelNavigation.SettingsWake, nav.SettingsFocus);
+            Assert.Equal(PanelNavigation.SettingsArt, nav.SettingsFocus);
             Assert.False(shown(nav, state));
             state.CaptureChoiceAvailable = true;
             Assert.True(shown(nav, state));
@@ -59,18 +59,18 @@ namespace TizenHueSync.Core.Tests
             Assert.Equal("false", nav.Handle(PanelKey.Accept, state).Value);
             Assert.Equal(PanelPage.Settings, nav.Page);
 
-            // It is the last row, below Resume on wake and above the footer.
+            // It is the last row, below Art Mode and above the footer.
             var scene = PanelScene.Create(nav, state);
             Func<string, PanelElement> element = id => scene.Elements.Single(e => e.Id == id);
-            var wake = element("wake-border"); var capture = element("alternative-capture-border");
-            Assert.True(wake.Y + wake.Height < capture.Y);
+            var art = element("art-border"); var capture = element("alternative-capture-border");
+            Assert.True(art.Y + art.Height < capture.Y);
             Assert.True(capture.Y + capture.Height < element("footer-line").Y);
             Assert.Equal("On", element("alternative-capture-value-text").Text);
 
             // No longer offered: OK cannot toggle it, and focus returns to a row that is shown.
             state.CaptureChoiceAvailable = false;
             Assert.NotEqual(PanelActionKind.AlternativeCapture, nav.Handle(PanelKey.Down, state).Kind);
-            Assert.Equal(PanelNavigation.SettingsWake, nav.SettingsFocus);
+            Assert.Equal(PanelNavigation.SettingsArt, nav.SettingsFocus);
             Assert.False(shown(nav, state));
         }
 

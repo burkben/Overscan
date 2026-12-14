@@ -1,6 +1,30 @@
 # Changelog
 
-## 1.2.7 — Prerelease (not yet installed on a TV)
+## 1.2.8 — Unreleased
+
+- The TV can start its background service at boot on supported firmware.
+  **Resume on wake** controls whether previously enabled sync resumes
+  automatically. A manual Stop persists. On standby, the service releases
+  the room and waits for a fresh picture before starting again.
+- **Settings → Art Mode** keeps syncing artwork by default. Frame owners
+  can choose to pause from a TV signal or from a paired automation.
+  The menu records whether it saw Art Mode during the current session.
+- **Settings → External access** pairs Home Assistant and other local clients.
+  The TV opens a single local HTTP port while pairing or while a device is
+  registered. You can forget one device or all of them.
+  Thanks to @NullScope for the API, boot support and menu work in
+  [pull request 9](https://github.com/burkben/Overscan/pull/9) and the
+  [community Home Assistant integration](https://github.com/NullScope/overscan-homeassistant).
+- The [versioned API](docs/api.md) supports authenticated sync commands,
+  brightness, color, response and Entertainment area selection. Room lists
+  and settings require a key. See the [Home Assistant examples](docs/home-assistant.md).
+  The TV menu retires confirmed commands so closing it preserves newer
+  client changes. Thanks to @printharsh for the settings proposal and
+  power acknowledgement in [pull request 15](https://github.com/burkben/Overscan/pull/15).
+- [Host checks and remaining device tests](docs/TESTING.md) cover both
+  wake settings, Art Mode, setup, permissions and credential removal.
+
+## 1.2.7 — Prerelease
 
 - **Help & details → Alternative video capture** is a new switch, off by
   default, including after an update. It is offered only on a TV where the

@@ -73,6 +73,11 @@ namespace HueSyncProbe
                     if (_stop.Token.WaitHandle.WaitOne(5000)) break;
                 }
             }) { IsBackground = true, Name = "huesync-capture" };
+        }
+
+        // Start only after the service has applied the screen state and wake preference.
+        public void Start()
+        {
             _sender.Start(); _capture.Start();
         }
 

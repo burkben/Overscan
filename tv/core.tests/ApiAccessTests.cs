@@ -265,12 +265,37 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void ForgetOneKeepsTheOtherClientsAcrossARestart()
+        {
+            var access = Access();
+            Registered(access, "Home Assistant", out string one);
+            Registered(access, "HA settings", out string two);
+            Assert.Equal(new[] { "Home Assistant", "HA settings" }, access.ClientNames);
+            string oldCode = access.OpenPairing();
+            Assert.False(access.Forget(null));
+            Assert.False(access.Forget(""));
+            Assert.True(access.Forget("HA settings"));
+            Assert.True(access.Forget("HA settings"));
+            Assert.NotEqual(oldCode, access.Code);
+            Assert.Equal("", access.LastRegistered);
+            Assert.NotNull(access.Authorize("POST", "/v1/start", Sign(access, "Home Assistant", one), out _));
+            Assert.Null(access.Authorize("POST", "/v1/start", Sign(access, "HA settings", two), out _));
+            var again = Access();
+            Assert.Equal(new[] { "Home Assistant" }, again.ClientNames);
+            Assert.NotNull(again.Authorize("POST", "/v1/start", Sign(again, "Home Assistant", one), out _));
+            Registered(again, "HA settings", out string replacement);
+            Assert.NotEqual(two, replacement);
+            Assert.Null(again.Authorize("POST", "/v1/start", Sign(again, "HA settings", two), out _));
+        }
+
+        [Fact]
         public void AFailedForgetKeepsTheDevices()
         {
             bool failing = false;
             var access = new ApiAccess(() => _stored, value => { if (failing) throw new System.IO.IOException(); _stored = value; }, () => _now);
             Registered(access, "Home Assistant", out string key);
             failing = true;
+            Assert.False(access.Forget("Home Assistant"));
             Assert.False(access.ForgetAll());
             Assert.Equal(1, access.ClientCount);
             Assert.NotNull(access.Authorize("POST", "/v1/start", Sign(access, "Home Assistant", key), out _));

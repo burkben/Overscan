@@ -22,13 +22,13 @@ namespace TizenHueSync.Core.Tests
         {
             var record = new LaunchRecord("org.tizenhuesync.tv.ui", 41.6);
             Assert.Null(record.First);
-            Assert.Equal("service started 42s after boot, first launched by nothing yet", record.Summary);
+            Assert.Equal("service started 42s after boot, no launch request yet", record.Summary);
             record.Record(LaunchRecord.LaunchOnEvent, "event://tizen.system.event.wifi_state", null);
             record.Record("http://tizen.org/appcontrol/operation/default", null, "org.tizenhuesync.tv.ui");
             record.Record(LaunchRecord.LaunchOnEvent, "event://tizen.system.event.usb_status", null);
             Assert.Equal("event wifi_state", record.First);
             Assert.Equal(2, record.Events);
-            Assert.Equal("service started 42s after boot, first launched by event wifi_state", record.Summary);
+            Assert.Equal("service started 42s after boot, first request from event wifi_state", record.Summary);
         }
 
         [Fact]
@@ -36,7 +36,7 @@ namespace TizenHueSync.Core.Tests
         {
             var record = new LaunchRecord("org.tizenhuesync.tv.ui", null);
             record.Record("http://tizen.org/appcontrol/operation/default", null, "org.tizenhuesync.tv.ui");
-            Assert.Equal("service start time unknown, first launched by the menu", record.Summary);
+            Assert.Equal("service start time unknown, first request from the menu", record.Summary);
         }
 
         [Fact]

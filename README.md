@@ -28,7 +28,12 @@ and I only tested this with downlights, so I would love feedback and more test r
 - Starts or resumes syncing with one remote action.
 - Restores the lights' previous settings when you stop.
 - Releases the lights when the TV's screen turns off, so they can be used from
-  the Hue app while the TV is off.
+  the Hue app while the TV is off. **Settings → Resume on wake** lets a
+  previously active session restart when the screen comes back.
+- On The Frame, **Settings → Art Mode** can pause sync during artwork.
+  Overscan keeps syncing artwork by default. Detection varies with firmware.
+- Offers opt-in [Home Assistant control](docs/home-assistant.md) and a
+  [local API](docs/api.md) for sync, brightness, color, response and room.
 - Offers Average color blending and an experimental Dominant color style.
 - Has a Brightness setting, from Dim to Brightest, for how strongly the lights
   follow the picture.
@@ -36,9 +41,23 @@ and I only tested this with downlights, so I would love feedback and more test r
   lights follow the picture. Output-clocked is the default.
 - Lets you change bridges or rerun pairing from Help.
 
+## TV power and Home Assistant
+
+Power and local Art Mode detection work with external access off. A manual Stop
+stays off. Tizen decides whether the service starts after a full restart.
+On some TVs you need to open Overscan once after powering on.
+
+For Home Assistant, first [install @NullScope's community integration](docs/home-assistant.md#install-the-home-assistant-integration-first)
+through Marketplace or HACS and restart Home Assistant. Then open
+**Settings → External access** on the TV and choose **Overscan** under
+**Add integration** in Home Assistant. Pair on a trusted network.
+Registration sends a new key over unencrypted HTTP.
+The [setup guide](docs/home-assistant.md) includes optional settings selectors
+and an Art Mode fallback for TVs that hide the Art app.
+
 ## Try it
 
-This is the **1.2.7 prerelease**. Build an installer using the
+This is the **1.2.8 development build**. The new power, Art Mode and API changes have been tested on a computer and still need checks on real TVs. Build an installer using the
 [build guide](docs/BUILDING.md), then follow the [installation and pairing
 guide](docs/INSTALL.md). Downloadable installers will be listed under
 [Releases](https://github.com/burkben/Overscan/releases) when available.

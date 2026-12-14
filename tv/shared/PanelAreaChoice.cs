@@ -42,13 +42,14 @@ namespace TizenHueSync.Panel
             _wanted = _areas[index].Id;
             return true;
         }
-        public void ReadStatus(string id, string name, string json)
+        public void ReadStatus(string id, string name, string json, string sent = null)
         {
             var areas = EntertainmentArea.ReadList(json);
             if (Array.Exists(areas, a => a == null || !Guid.TryParseExact(a.Id, "D", out _) || string.IsNullOrEmpty(a.Name)))
                 throw new ArgumentException("Invalid entertainment area list.");
             _areas = areas;
             _reported = id;
+            if (_wanted == sent && sent == id) _wanted = null;
             _reportedName = string.IsNullOrEmpty(name) ? "Entertainment area" : name;
             // A refreshed list may remove a deleted area. Stop re-sending that
             // stale choice so the user can select an available replacement.

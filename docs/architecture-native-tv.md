@@ -135,7 +135,7 @@ old data. Cleanup is best-effort if the bridge is unreachable, and power loss
 cannot run it. Only one TV should sync through a shared bridge at a time.
 
 The service reads Tizen's display state (`Tizen.System.Display`, which needs
-the public `display` privilege): from its change event, every five seconds,
+the public `display` privilege) from its change event, every two seconds,
 and on each menu request. When the screen turns off, the session is cancelled
 through the same path as Stop, so the area is stopped and the lights restored,
 and capture pauses. The saved power setting is not touched; the session state
@@ -144,7 +144,29 @@ ends when the screen is reported on again. Off, it ends at the first menu
 request or local API start that arrives with the screen on. A menu request
 that arrives while the screen is off never ends it, so a menu left open when
 the TV was switched off cannot light the room. An unreported state is ignored. None of this starts the
-service: a TV that ends it in standby resumes only once Overscan is opened.
+service. If Tizen ends it in standby and does not relaunch it, open Overscan.
+
+## Art Mode
+
+`tv.art_mode_policy` is independent of `tv.resume_on_wake`. The default
+(`sync`) leaves artwork syncing. For `tv`, the service uses Tizen's
+[running application context](https://github.com/Samsung/TizenFX/blob/API5/src/Tizen.Applications.Common/Tizen.Applications/ApplicationRunningContext.cs)
+for [Samsung's Art app ID](https://github.com/TheFab21/ha-samsungtv-smart/blob/master/custom_components/samsungtv_smart/const.py)
+(`org.tizen.art-app`). Only a foreground report counts as artwork. A background
+or terminated app counts as off. If the app disappears after being observed,
+that also counts as off. An absent app that has never been seen and failed
+queries give an unknown reading. Some firmware hides the app. The service
+never enumerates other applications or sends the Art app a command.
+
+For `external`, a paired client reports the state through the same API.
+This choice holds the room at startup and after sleep until a valid signal
+arrives. Observations are in memory only. An unknown reading cannot release
+an existing hold. A change of policy clears the old observation.
+
+The sender and capture share a pause flag combining power and Art Mode.
+Both holds must clear before capture resumes. The mailbox discards pictures
+from before that point, including reads still in progress. A manual Stop
+remains in effect across both transitions.
 
 Before smoothing, every frame from either source passes a still-picture guard
 (`StillPictureGuard`). Once the zone colors have stayed within 0.02 (sRGB) of
@@ -152,18 +174,18 @@ the previous frame for two seconds, a frame that differs is replaced by the
 still picture, for at most two frames in a row; Dominant color gets the still
 picture's palettes too. A third differing frame is followed and becomes the
 new picture, and a gap of more than a second between frames starts the guard
-again. It was added for a Frame whose light flashed in Art Mode (issue 16) and
-has not been run on a TV.
+again. The guard was added for [a Frame whose light flashed in Art Mode](https://github.com/burkben/Overscan/issues/16). It does not determine whether Art Mode is active.
 
 ## Start at boot
 
 The service manifest sets `on-boot` and `auto-restart`. Whether the service then
-starts at boot depends on the TV. On a 2023 S90C (Tizen 9) it runs after a full
-restart before anyone opens the menu. On a 2019 Frame (LS03R, Tizen 5.0) it
-doesn't, and the service, with the local API, starts once Overscan has been
+starts at boot depends on the TV. In tests of earlier builds of
+[PR 9](https://github.com/burkben/Overscan/pull/9), a 2023 S90C (Tizen 9) ran it after a full
+restart before anyone opened the menu. On a 2019 Frame (LS03R, Tizen 5.0) it
+did not. The service and local API started once Overscan had been
 opened after power-on.
-Samsung's store rejects these attributes; a sideloaded install accepts them.
-Tizen's launch-on-event cannot start an app at boot.
+These flags are intended for the sideloaded package. On the S90C a
+launch-on-event test alone did not start the service at boot.
 
 Sync left on when the service starts, whether Tizen started it at boot,
 auto-restart started it again after a crash, or the menu opened it, follows
@@ -172,8 +194,9 @@ screen turns off, so a TV doesn't light the room on its own at power-on; the
 first menu request with the screen on ends it. On, sync starts with the
 service. The saved choice is not changed.
 
-On TVs where the color sampler is the picture source, the service waits until
-the menu opens or sync is on before calling the sampler. Loading it when the
+Screen and wake policy are applied before either worker starts. On TVs where
+the color sampler is the picture source, the service waits until the menu
+opens or sync is on and the initial eight-second hold expires. Loading it when the
 menu opens lets the menu say before the first Start when the TV has no usable
 sampler. One test start, made while the TV was still starting, ended the
 service inside the sampler's first call. That left
@@ -183,7 +206,7 @@ starts, at most once per boot. If the retried call ends the service again in
 the same boot, the marker stays until the next boot, so auto-restart cannot
 loop. A boot is recognized by the kernel's boot ID or, where that can't be
 read, by the boot time worked out from `/proc/uptime` and the clock. If
-neither can be read, the marker is left alone. Help → Technical details shows
+neither can be read, the marker is left alone. Help → Technical details → Power & API shows
 the result as `Sampler guard reset: …`.
 
 ## Local API
@@ -191,12 +214,19 @@ the result as `Sampler guard reset: …`.
 The service answers HTTP on port 8765 of the local network. `GET /v1/status` is
 unauthenticated and read-only. A device registers with a six-character code that
 Settings → External access shows only while that page is open, and gets its own
-API key. `POST /v1/start` and `POST /v1/stop` need HTTP Digest (SHA-256) with
-the name as the username and the key as the password, so the key never crosses
-the network. The TV stores the Digest hash, not the key. The port is open only
-while a device is registered or the External access page shows a code; a code
+API key. The TV sends this key once, in the unencrypted registration reply.
+`POST /v1/start`, `POST /v1/stop`, settings reads and writes, and Art Mode
+reports use HTTP Digest (SHA-256) with the device name and key. Each change
+fits in the signed request target. The TV keeps a separate Digest hash per
+registration, so any one key can be revoked. The port opens only for a
+registered device or while the External access page shows a code. A code
 left by a menu that ended without closing the page closes the port when its
-lease runs out. See [Local API](api.md).
+lease runs out. A failed listener retries while access is enabled. The TV and
+API use one background Hue room refresh and one set of validated controls.
+The menu stops resending settings and power once the request carrying them
+has been acknowledged. Only the bundled UI can send menu commands and
+receive the full Tizen AppControl reply. Other callers get an empty failure
+if they requested a reply. See [Local API](api.md).
 
 ## Runtime compatibility
 

@@ -93,13 +93,17 @@ namespace HueSyncProbe
             {
                 bool useVideo = alternativeEnabled();
                 bool Selected() => alternativeEnabled() == useVideo;
+                // A cold auto-resume can have enabled=true immediately. Give
+                // the sampler the same initial eight-second hold as the sender.
+                // A real panel launch can still check availability right away.
+                bool ReadyForSampler() => enabled() && (_menuOpened || panelPaused == null || !panelPaused());
                 _samplerOnly = !useVideo;
                 _usingAlternative = useVideo;
                 _protectedActive = false;
                 if (useVideo)
                     RunPlaybackFallback(publish, log, token, enabled, panelPaused, gatherPalette, health, openFrame, Selected);
                 else
-                    RunSamplerOnly(publish, log, token, enabled, health, Selected);
+                    RunSamplerOnly(publish, log, token, ReadyForSampler, health, Selected);
                 if (Selected()) return;
             }
         }

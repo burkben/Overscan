@@ -4,8 +4,8 @@ using System.Globalization;
 namespace HueSyncProbe
 {
     /// <summary>
-    /// Records what started the service: the menu, or Tizen at boot through
-    /// the manifest's on-boot attribute (reported as "system").
+    /// Records service startup and the first request separately. The menu
+    /// may contact the service long after Tizen started it at boot.
     /// </summary>
     sealed class LaunchRecord
     {
@@ -61,7 +61,7 @@ namespace HueSyncProbe
                 string started = StartedAfterBoot.HasValue
                     ? "service started " + LocalApi.Json(StartedAfterBoot) + "s after boot"
                     : "service start time unknown";
-                return started + ", first launched by " + (first == null ? "nothing yet" : MenuName(first));
+                return started + (first == null ? ", no launch request yet" : ", first request from " + MenuName(first));
             }
         }
 
