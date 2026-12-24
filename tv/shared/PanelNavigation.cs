@@ -4,9 +4,9 @@ using TizenHueSync.Core;
 namespace TizenHueSync.Panel
 {
     // Shared with laptop tests and the layout preview; no native UI dependency.
-    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness, Api, Settings, Art, AfterSync }
+    internal enum PanelPage { Home, Areas, Colours, Help, Details, Setup, ManualIp, Reset, Response, Brightness, Api, Settings, Art, AfterSync, Calibration }
     internal enum PanelKey { Up, Down, Left, Right, Accept, Back }
-    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview, Wake, AlternativeCapture, ApiPairing, ApiForget, Art, AfterSync }
+    internal enum PanelActionKind { None, StartAndClose, Power, Area, Colour, RefreshAreas, Retry, Close, Setup, CancelSetup, Response, Brightness, Preview, Wake, AlternativeCapture, ApiPairing, ApiForget, Art, AfterSync, CalibrationSave }
 
     internal sealed class PanelAction
     {
@@ -63,6 +63,7 @@ namespace TizenHueSync.Panel
         public PanelAfterSyncChoice AfterSync = new PanelAfterSyncChoice();
         public string ArtStatus = "unknown";
         public bool ArtPaused = false, ArtSeen = false;
+        public PanelCalibration Calibration = new PanelCalibration();
         public PanelSetup Setup = new PanelSetup();
         public bool CanConfigure { get { return Reached && ServiceState != "error" && Setup.Ready; } }
         public bool CanStart { get { return CanConfigure && !ArtPaused && !Starting && !PowerPending && !CaptureUnavailable && !string.IsNullOrEmpty(Areas.Selected); } }
@@ -89,7 +90,7 @@ namespace TizenHueSync.Panel
         public int DetailFocus { get; private set; }
         public int HelpFocus { get; private set; }
         // Help: Technical details, Change bridge.
-        public const int HelpDetails = 0, HelpChangeBridge = 1;
+        public const int HelpDetails = 0, HelpChangeBridge = 1, HelpCalibration = 2;
         public int SettingsFocus { get; private set; }
         // Settings, top to bottom. Alternative capture is shown only where the
         // service offers it, so it stays last.
@@ -113,6 +114,7 @@ namespace TizenHueSync.Panel
             UpdateSetup(state);
             if (Page == PanelPage.Setup || Page == PanelPage.ManualIp || Page == PanelPage.Reset)
                 return HandleSetup(key, state);
+            if (Page == PanelPage.Calibration) return HandleCalibration(key, state);
             if (Page == PanelPage.Api) { var api = HandleApi(key, state); if (api != null) return api; }
             if (key == PanelKey.Back)
             {
@@ -221,7 +223,14 @@ namespace TizenHueSync.Panel
             }
             else if (Page == PanelPage.Help)
             {
-                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, HelpChangeBridge);
+                if (vertical || horizontal) HelpFocus = Clamp(HelpFocus + direction, HelpCalibration);
+                else if (key == PanelKey.Accept && HelpFocus == HelpCalibration)
+                {
+                    if (!state.CanConfigure || !state.Calibration.Available) return new PanelAction();
+                    state.Calibration.Begin();
+                    Page = PanelPage.Calibration; CalibrationFocus = 0; CalibrationSection = -1;
+                    return new PanelAction(PanelActionKind.Preview);
+                }
                 else if (key == PanelKey.Accept && HelpFocus == HelpChangeBridge)
                 { Page = PanelPage.Reset; ResetFocus = 0; }
                 else if (key == PanelKey.Accept)

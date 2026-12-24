@@ -278,6 +278,11 @@ namespace HueSyncProbe
                             if (request.ExtraData.TryGet("areas_refresh", out string refresh) && refresh == "true")
                                 sync?.RequestAreas(_runtime.Token, force: true);
                             if (request.ExtraData.TryGet("area_id", out string area)) sync?.SelectArea(area);
+                            bool previewStrip = request.ExtraData.TryGet("calibration_preview", out string calibrationPreview)
+                                && calibrationPreview == "true";
+                            if (previewStrip || sync?.CalibrationActive == true) sync?.PreviewCalibration(previewStrip);
+                            if (request.ExtraData.TryGet("calibration_save", out string calibration))
+                                sync?.SaveCalibration(calibration);
                         }
                     }
                 }
@@ -349,6 +354,9 @@ namespace HueSyncProbe
                 resumeOnWake: sync == null ? null : sync.ResumeOnWake ? "true" : "false",
                 artModePolicy: sync?.ArtModePolicy, artStatus: sync?.ArtStatus, artPaused: sync?.ArtPaused == true,
                 artSeen: sync?.ArtSeen == true, powerReport: power, afterSync: sync?.AfterSync);
+            string calibration = sync?.CalibrationJson;
+            if (!string.IsNullOrEmpty(calibration)) reply.ExtraData.Add("strip_calibration", calibration);
+            reply.ExtraData.Add("calibration_active", sync != null && sync.CalibrationActive ? "true" : "false");
             if (setup != null)
                 PanelProtocol.WriteSetup((key, value) => reply.ExtraData.Add(key, value), setup);
             if (_apiAccess != null)

@@ -26,6 +26,7 @@ namespace HueSyncProbe
             Func<bool> displayReady)
         {
             Sync = new NativeSyncService(config, _frames, save, log);
+            Sync.SetCaptureZones(Config.HorizontalZones, Config.VerticalZones);
             CaptureHealth = new CaptureHealth(() => Sync.Control.HoldUntil > MonotonicClock.Instance.Now);
             Sync.Hold(8);
             _sender = new Thread(() => Sync.Run(_stop.Token)) { IsBackground = true, Name = "huesync-stream" };
@@ -60,7 +61,7 @@ namespace HueSyncProbe
 #else
                         }, (kind, message) => log(kind + ": " + message), _stop.Token,
 #endif
-                            () => displayReady() && Sync.Control.Enabled && !Sync.Standby && Sync.State != "error",
+                            () => displayReady() && Sync.Control.Enabled && !Sync.Standby && !Sync.CalibrationActive && Sync.State != "error",
                             () => Sync.Control.ColourMode == ColourModes.Dominant, CaptureHealth,
                             Sync.NeedsBottomZones, () => Sync.Control.HoldUntil > MonotonicClock.Instance.Now,
                             () => Sync.AlternativeVideoCapture);
@@ -87,7 +88,7 @@ namespace HueSyncProbe
             lock (_stopGate)
             {
                 if (persistOff) Sync.SetEnabled(false);
-                _stop.Cancel(); _frames.Wake(); Sampler.Stop();
+                _stop.Cancel(); Sync.PreviewCalibration(false); _frames.Wake(); Sampler.Stop();
                 bool senderStopped = _sender.Join(11000);
                 bool captureStopped = _capture.Join(1000);
                 // Never dispose a mailbox beneath a still-blocked native call.

@@ -23,7 +23,7 @@ choice does not change it until you confirm.
 | Color | Choose and confirm Average or experimental Dominant. |
 | Brightness | Choose and confirm how bright the lights follow the picture: Dim, Standard, Bright, Brighter or Brightest. |
 | Settings | Response experiment, External access, Resume on wake, Art Mode, When sync stops and, where offered, Alternative video capture. |
-| Help | Setup help, installed version and any newer release, Technical details and Change bridge. |
+| Help | Setup help, installed version and any newer release, Technical details, Strip calibration and Change bridge. |
 | Retry connection | Retry the TV service connection when it cannot be reached. |
 
 **BACK** cancels an unconfirmed picker. From Technical details it returns to
@@ -60,6 +60,34 @@ and can show more dark-scene noise. Capture speed stays the same. Use the
 arrows to highlight a mode. RIGHT reveals the fourth card. OK saves the
 choice and BACK cancels. The main menu shows the active mode. Changing it
 keeps the bridge session running.
+
+## Strip calibration
+
+**Help → Strip calibration** displays steady identification colors on the strip and a
+matching colored border on the screen. Face the TV normally. Move the entire
+pattern with LEFT/RIGHT, reverse its direction when necessary, then select
+individual numbered sections to fine-tune their positions. Match each numbered
+screen marker to the center of that color's glow behind the TV. This accommodates
+an uncut strip wrapping around the bottom with unequal ends. A section spanning
+a corner still receives one blended color; the marker sets its sample center,
+not a physical LED boundary. The screen and wall colors can differ in shade.
+
+The starting positions use the room's selected fit. Saving without moving the
+markers keeps the current mapping. After you adjust them, **Save alignment**
+stores the new screen positions on this TV. **BACK** discards the edits. Both
+return to Help with Strip calibration focused.
+
+The control becomes available when the TV service finds one identifiable gradient
+strip with two through seven channels in the selected area. While the screen is
+open, calibration can light the strip even when normal sync is stopped. Leaving
+the screen or losing the foreground connection ends the preview, and the lights
+are handed back as [When sync stops](#when-sync-stops) says.
+
+The TV remembers one profile for the matching area, strip and channel set.
+Adjusted sections sample the chosen screen edge, including the bottom, regardless
+of the strip's depth in the Hue room. Other lights keep their usual placement.
+If the TV can't read a saved calibration, it uses the room fit and keeps the
+bridge pairing and other valid settings.
 
 ## When sync stops
 

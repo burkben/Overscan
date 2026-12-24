@@ -41,6 +41,7 @@ namespace HueSyncProbe.Ui
         private PanelAfterSyncChoice _afterSyncChoice = new PanelAfterSyncChoice();
         private string _artStatus = "";
         private bool _artPaused, _artSeen;
+        private PanelCalibration _calibration = new PanelCalibration();
         private PanelAreaChoice _areaChoice = new PanelAreaChoice();
         private readonly PanelSetup _setup = new PanelSetup();
         private bool _refreshAreas = true, _areasLoading;
@@ -87,6 +88,7 @@ namespace HueSyncProbe.Ui
                 PowerReport = _powerReport,
                 AlternativeCapture = (_wantedCapture ?? _reportedCapture) == "true",
                 CaptureChoiceAvailable = !string.IsNullOrEmpty(_reportedCapture),
+                Calibration = _calibration,
                 AreasError = _areasError, Startup = _startup, Shutdown = _shutdown, Stats = _stats, Capture = _capture, CaptureProblem = _captureProblem,
                 ApiCode = _apiCode, ApiAddress = _apiAddress, ApiRegistered = _apiRegistered, ApiPort = _apiPort, ApiClients = _apiClients,
                 ApiNames = _apiNames,
@@ -129,6 +131,7 @@ namespace HueSyncProbe.Ui
             _requestStarted = MonotonicSeconds();
             long id = ++_requestId;
             int power = _pendingPower;
+            string calibrationSave = null;
             _pendingPower = -1;
             _requestPower = power;
             try
@@ -157,6 +160,8 @@ namespace HueSyncProbe.Ui
                     if (preview != null) request.ExtraData.Add("brightness_preview", preview);
                     _areaChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
                     if (_refreshAreas) { request.ExtraData.Add("areas_refresh", "true"); _refreshAreas = false; }
+                    calibrationSave = _calibration.WriteRequest((key, value) => request.ExtraData.Add(key, value),
+                        _foreground && _navigation.Page == PanelPage.Calibration);
                 }
                 _request = request;
                 AppControl.SendLaunchRequest(request, (launch, reply, result) =>
@@ -171,7 +176,7 @@ namespace HueSyncProbe.Ui
                         }
                         string versionError = PanelConnection.VersionError(Read(reply, "version"));
                         if (versionError.Length > 0) { FailRequest(versionError); return; }
-                        ReadStatus(reply, request);
+                        ReadStatus(reply, request, calibrationSave);
                         if (PanelCloseRequest.PowerConfirmed(_requestPower, _lastPower, _pendingPower, Read(reply, "enabled")))
                             _lastPower = _optimistic = -1;
                         if (_apiForget == forget) _apiForget = "";
@@ -189,7 +194,7 @@ namespace HueSyncProbe.Ui
             }
         }
 
-        private void ReadStatus(AppControl reply, AppControl request)
+        private void ReadStatus(AppControl reply, AppControl request, string calibrationSave = null)
         {
             if (_setup.ReadStatus(key => Read(reply, key))) ClearBridgeIntents();
             _enabled = Read(reply, "enabled") == "true";
@@ -228,6 +233,17 @@ namespace HueSyncProbe.Ui
             _apiNames = Read(reply, "api_names").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
             if (!int.TryParse(Read(reply, "api_port"), NumberStyles.None, CultureInfo.InvariantCulture, out _apiPort)) _apiPort = 8765;
             int.TryParse(Read(reply, "api_clients"), NumberStyles.None, CultureInfo.InvariantCulture, out _apiClients);
+            if (_calibration.ReadStatus(Read(reply, "strip_calibration"), Read(reply, "calibration_active") == "true",
+                Read(reply, "area_id"), calibrationSave, _error.Length == 0 && Read(reply, "warning").Length == 0))
+            {
+                _navigation.CalibrationSaved();
+                _nextRequest = DateTime.MinValue;
+            }
+            else if (_navigation.Page == PanelPage.Calibration && _calibration.Draft == null)
+            {
+                _navigation.CalibrationUnavailable();
+                _nextRequest = DateTime.MinValue;
+            }
         }
 
         private void ClearBridgeIntents()
@@ -240,6 +256,7 @@ namespace HueSyncProbe.Ui
             _wakeChoice = new PanelWakeChoice();
             _artChoice = new PanelArtChoice(); _artPaused = _artSeen = false; _artStatus = "";
             _afterSyncChoice = new PanelAfterSyncChoice();
+            _calibration = new PanelCalibration();
             _refreshAreas = true;
             _lightColours.Clear();
         }
@@ -415,6 +432,7 @@ namespace HueSyncProbe.Ui
                 case PanelActionKind.Art: _artChoice.Select(action.Value); break;
                 case PanelActionKind.AfterSync: _afterSyncChoice.Select(action.Value); break;
                 case PanelActionKind.Preview: break; // only needs the request sent below
+                case PanelActionKind.CalibrationSave: break;
                 case PanelActionKind.RefreshAreas: _refreshAreas = true; break;
                 case PanelActionKind.Setup:
                     if (action.Value == "reset") ClearBridgeIntents();
