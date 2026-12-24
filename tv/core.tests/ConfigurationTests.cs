@@ -31,6 +31,23 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void ASavedStripAlignmentSurvivesReprovisioningOnTheSameBridge()
+        {
+            string saved = null;
+            var store = new ConfigurationStore(() => saved, text => saved = text);
+            var config = store.Load(Seed(NativeOracle.Config(), Guid.NewGuid()));
+            config.Tv.StripCalibration = new StripCalibration(config.Area.Id, "00000000-0000-0000-0000-000000000002",
+                new[] { 1, 2 }, new[] { .1, .7 });
+            store.Save(config);
+            var kept = store.Load(Seed(NativeOracle.Config(), Guid.NewGuid())).Tv.StripCalibration;
+            Assert.NotNull(kept);
+            Assert.Equal(new[] { .1, .7 }, kept.Positions);
+
+            var other = NativeOracle.Config(); other.Bridge.Id = "ffffffffffffffff";
+            Assert.Null(store.Load(Seed(other, Guid.NewGuid())).Tv.StripCalibration);
+        }
+
+        [Fact]
         public void ImportsOnceAndPreservesPowerAndPinAcrossOrdinaryUpdates()
         {
             string saved = null;

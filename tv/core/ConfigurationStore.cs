@@ -32,6 +32,11 @@ namespace TizenHueSync.Core
                             var previous = SyncConfiguration.ParseStored(stored["configuration"]?.ToString());
                             imported.Output.Enabled = previous.Output.Enabled;
                             imported.Tv.CopyPreferencesFrom(previous.Tv);
+                            // A strip alignment names its own area and channels and
+                            // applies only to them, so it is safe to keep for the
+                            // same bridge whichever area the new build selects.
+                            if (string.Equals(imported.Bridge.Id, previous.Bridge.Id, StringComparison.OrdinalIgnoreCase))
+                                imported.Tv.StripCalibration = previous.Tv.StripCalibration;
                             // A new private build must not reset the downstairs TV
                             // to the area selected in the laptop's pairing file.
                             if (previous.Tv.AreaSelectedOnTv

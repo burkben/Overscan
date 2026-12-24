@@ -154,7 +154,8 @@ namespace TizenHueSync.Core.Tests
                         try
                         {
                             persistenceEntered = entered.Wait(TimeSpan.FromSeconds(2));
-                            probe = Task.Run(() => sync.NeedsBottomZones(16, 9));
+                            // Both are asked by the capture thread on every frame.
+                            probe = Task.Run(() => sync.NeedsBottomZones(16, 9) | sync.CalibrationActive);
                             responsive = probe.Wait(TimeSpan.FromSeconds(1));
                         }
                         finally { release.Set(); setting.GetAwaiter().GetResult(); probe?.GetAwaiter().GetResult(); block = false; }

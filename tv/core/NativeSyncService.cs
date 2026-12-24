@@ -91,7 +91,9 @@ namespace TizenHueSync.Core
         public string AreaId { get { lock (_gate) return _config.Area.Id; } }
         public string AreasJson { get { return _areasJson; } }
         public string AreasError { get { return _areasError; } }
-        public bool CalibrationActive { get { lock (_gate) return _calibrationUntil > _clock.Now; } }
+        // Capture asks this every frame. It must not wait for _gate, which is
+        // held while a setting is written to storage.
+        public bool CalibrationActive { get { return Volatile.Read(ref _calibrationUntil) > _clock.Now; } }
         public string CalibrationJson
         {
             get
@@ -129,7 +131,7 @@ namespace TizenHueSync.Core
                 if (active && CalibrationSeed() == null)
                     throw new ConfigurationException("This area has no supported gradient strip. Refresh the area list.");
                 bool wasActive = _calibrationUntil > _clock.Now;
-                _calibrationUntil = active ? _clock.Now + 8 : 0;
+                Volatile.Write(ref _calibrationUntil, active ? _clock.Now + 8 : 0);
                 if (wasActive != active || !active && _sessionCalibration)
                 { cancel = _session; _lightColours = null; }
                 else if (active && _sessionCalibration && _session != null && !_session.IsCancellationRequested)
@@ -622,7 +624,7 @@ namespace TizenHueSync.Core
                 }
                 if (!changed) return;
                 _interruptedLights = null;
-                _calibrationUntil = 0;
+                Volatile.Write(ref _calibrationUntil, 0);
                 _bottomLayout = null;
                 _lightColours = null;
                 _areaRevision++;
@@ -750,7 +752,8 @@ namespace TizenHueSync.Core
                 IReadOnlyList<JObject> previous;
                 double[][] wakeColours = null;
                 // Forget the previous room's lights until this session reads its own.
-                _bottomLayout = null;
+                // Under the gate, so a save in progress cannot put the old ones back.
+                lock (_gate) _bottomLayout = null;
                 while (true)
                 {
                     // Normal sync snapshots after panel release. Calibration

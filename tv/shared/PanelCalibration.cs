@@ -29,8 +29,16 @@ namespace TizenHueSync.Panel
             if (!SameIdentity(Draft ?? _reported, profile)) Cancel();
             _reported = profile;
             Active = active;
-            if (_pending == null || sentSave != _pending || !success || profile == null
-                || !SameProfile(Draft, profile)) return false;
+            if (_pending == null || sentSave != _pending) return false;
+            if (!success || profile == null || !SameProfile(Draft, profile))
+            {
+                if (success || profile != null && SameProfile(Draft, profile)) return false;
+                // The service answered this save with an error and still reports
+                // another alignment: it was refused. Stop resending it, and give
+                // the remote back so the user can try again or leave.
+                _pending = null;
+                return false;
+            }
             _pending = null; Draft = null; Saved = true;
             return true;
         }

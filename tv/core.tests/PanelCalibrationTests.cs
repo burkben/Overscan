@@ -117,6 +117,25 @@ namespace TizenHueSync.Core.Tests
         }
 
         [Fact]
+        public void ARefusedSaveStopsBeingSentAndGivesTheRemoteBack()
+        {
+            var state = Ready(); var nav = Open(state); state.Calibration.Move(-1, .005);
+            for (int i = 0; i < 3; i++) nav.Handle(PanelKey.Down, state);
+            Assert.Equal(PanelActionKind.CalibrationSave, nav.Handle(PanelKey.Accept, state).Kind);
+            var request = new Dictionary<string, string>();
+            string sent = state.Calibration.WriteRequest(request.Add, true);
+            // The service answers with an error and still reports the old alignment.
+            Assert.False(state.Calibration.ReadStatus(JsonConvert.SerializeObject(Profile()), true, Area, sent, success: false));
+            Assert.False(state.Calibration.Saving); Assert.False(state.Calibration.Saved);
+            Assert.NotNull(state.Calibration.Draft);
+            request.Clear();
+            state.Calibration.WriteRequest(request.Add, true);
+            Assert.False(request.ContainsKey("calibration_save"));
+            // The edited draft is kept, and Save can be pressed again.
+            Assert.Equal(PanelActionKind.CalibrationSave, nav.Handle(PanelKey.Accept, state).Kind);
+        }
+
+        [Fact]
         public void BackDropsTheDraftAndPendingSaveAndStopsRequestingPreview()
         {
             var state = Ready(); var nav = Open(state);

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Help → Strip calibration** lines the picture up with a gradient strip
+  that wraps around the TV ([#12](https://github.com/burkben/Overscan/pull/12)).
+  The strip shows one color per section. Move or reverse the matching border
+  on screen, fine-tune single sections and save. It is offered when the
+  selected area has one gradient strip with two to seven channels. See
+  [Strip calibration](docs/tv-menu.md#strip-calibration). Not yet tried on a
+  TV with a strip.
+
 ## 1.2.10 — Prerelease
 
 [Download and installation notes](https://github.com/burkben/Overscan/releases/tag/v1.2.10)
