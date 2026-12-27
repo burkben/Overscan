@@ -107,6 +107,13 @@ the Samsung/Tizen .NET ecosystem, Bouncy Castle, Json.NET and the wider open-sou
 community. See [Acknowledgments](ACKNOWLEDGEMENTS.md) for the people and projects
 behind it.
 
+## Support Overscan
+
+Overscan is free, with no ads. If it has made your living room a little better,
+you can [donate through PayPal](https://www.paypal.com/donate/?business=DAABJ7R4P22CC&no_recurring=0&currency_code=USD)
+toward the TVs and lights I test it on. Donating is optional and doesn't unlock
+anything.
+
 ## License
 
 Overscan is [MIT-licensed](LICENSE). Adapted upstream code retains its
