@@ -1,10 +1,11 @@
 # Overscan
 
-**Your Hue lights, in time with your TV. Free and open source.**
+**Your Philips Hue lights, in time with your Samsung TV. Free and open source.**
 
-Overscan captures colors on a Samsung Tizen TV and streams them directly to a
-Philips Hue Bridge. Once installed, everything runs on the TV: no sync box or
-computer left running during playback.
+Overscan is Ambilight-style Hue sync for Samsung Tizen TVs, including The
+Frame. It captures colors from the picture on the TV and streams them directly
+to a Philips Hue Bridge. Once installed, everything runs on the TV: no Hue Sync
+Box, HDMI box or computer left running during playback.
 
 ![Overscan TV menu](docs/images/menu.png)
 
