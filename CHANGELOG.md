@@ -1,11 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.2.11 — Prerelease
 
-Checked on a 2022 Frame: the color sampler change during a copy-protected
-film, the still account screen below, and External access staying on 8765 with
-a device registered. Not yet checked on a TV: the move to another port, and
-the color sampler change on the S95D that reported the flashing.
+[Download and installation notes](https://github.com/burkben/Overscan/releases/tag/v1.2.11)
+
+Checked on a 2022 Frame, in test builds of this source: the color sampler
+change during a copy-protected film, and External access staying on 8765 with
+a device registered. The still account screen below stopped stepping in a test
+build; a later adjustment for soft edges was checked only against the readings
+recorded on that screen. Not yet checked on a TV: this installer, a film with
+black bars after the picture-area change, the move to another port, and the
+color sampler change on the S95D that reported the flashing.
 
 - On TVs that use the color sampler, a moving picture is read at one fixed
   spot per point again, as before 1.2.7. Scrolling a page of thumbnails made

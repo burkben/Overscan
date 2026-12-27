@@ -12,10 +12,10 @@ remaining checks for each TV.
 
 ## Install with Apps2Samsung
 
-1. Review the [1.2.10 prerelease notes](https://github.com/burkben/Overscan/releases/tag/v1.2.10),
+1. Review the [1.2.11 prerelease notes](https://github.com/burkben/Overscan/releases/tag/v1.2.11),
    including the known Frame startup and Art Mode issues. Download
-   [Overscan-1.2.10.tpk](https://github.com/burkben/Overscan/releases/download/v1.2.10/Overscan-1.2.10.tpk)
-   and [SHA256SUMS](https://github.com/burkben/Overscan/releases/download/v1.2.10/SHA256SUMS)
+   [Overscan-1.2.11.tpk](https://github.com/burkben/Overscan/releases/download/v1.2.11/Overscan-1.2.11.tpk)
+   and [SHA256SUMS](https://github.com/burkben/Overscan/releases/download/v1.2.11/SHA256SUMS)
    into the same folder. [Verify the checksum](BUILDING.md#build-the-installer)
    before installing. You can also [build Overscan](BUILDING.md) from source.
 2. Download [Apps2Samsung from its official releases](https://github.com/Apps2Samsung/Apps2Samsung/releases)
@@ -27,13 +27,13 @@ remaining checks for each TV.
    installation device's local IP, then restart the TV as instructed. Use the
    installer device's address, not the bridge's address.
 4. Open Apps2Samsung and select your TV. Choose a custom/local package and select
-   a **copy** of `Overscan-1.2.10.tpk`. The tool supports `.tpk`. Show that file type
+   a **copy** of `Overscan-1.2.11.tpk`. The tool supports `.tpk`. Show that file type
    in the picker if needed. Install it and follow any signing/account prompts.
    The current app requests public `internet`, `appmanager.launch` and `display` privileges;
    it does not request ContentAnalysis or partner privileges. Installation
    requirements can still vary with the TV and firmware.
 5. Launch **Overscan** from the TV's Apps screen or Apps2Samsung's installed-apps
-   list. Check **v1.2.10** on the welcome screen or in Help.
+   list. Check **v1.2.11** on the welcome screen or in Help.
 
 Apps2Samsung may clean up its input file while working. Keep your original
 build and checksum outside its working copy. Use its

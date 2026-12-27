@@ -30,7 +30,7 @@ closes it once the page is left.
 
 On some TVs another app already answers on port 8765. The TV's SmartThings hub
 did on a 2025 set: `curl` reported `Received HTTP/0.9 when not allowed`, because
-the hub answers in TLS. From the release after 1.2.10, if 8765 is taken when
+the hub answers in TLS. From 1.2.11, if 8765 is taken when
 **Settings → External access** opens and no device is registered, Overscan
 listens on the next free port up to 8774. The address on that page and the
 `API:` line under **Help → Technical details → Power & API** show the port in

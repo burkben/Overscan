@@ -1,6 +1,42 @@
-# 1.2.10 qualification status
+# 1.2.11 qualification status
 
-**Prerelease. Frame startup and Art Mode stability remain under investigation.**
+1.2.11 changes three things in 1.2.10. On TVs that use the color sampler, a
+moving picture is read at one fixed spot per point again, after scrolling
+thumbnails made the lights flash on an S95D ([issue 6](https://github.com/burkben/Overscan/issues/6)).
+With screen capture, the picture area changes only when a new reading repeats,
+after the lights stepped on a still screen that fades into black. And External
+access moves to the next free port when another app holds 8765
+([issue 19](https://github.com/burkben/Overscan/issues/19)). **The published
+1.2.11 installer has not yet been installed on the maintainer's TVs.** The
+checks below used test builds of the same source on the 2022 Frame (LS03B).
+
+Color sampler: during a copy-protected film, Timings showed the sampler in use
+with one spot per point while the picture moved, and the lights did not flash.
+The first test build stepped dimmer once when a picture came to rest. The fade
+back to the four-spot median was added for that and looked right on the same
+film. Whites seemed slightly overemphasized, which has not been investigated.
+The S95D that reported the flashing has not tried it.
+
+Picture area: on an app's account screen, black at the top with a small logo,
+the lights stepped several times a second with 1.2.10, at Standard and more
+visibly at Brightest. Frames recorded on the TV showed the same picture from
+one to the next while the detected top of the picture moved between rows 0 and
+50 of 360. With the hold in a test build the stepping stopped. A later
+adjustment, which ignores soft readings close to the area in use, was checked
+only against the readings recorded on that screen. Not yet checked on a TV: a
+film with black bars, a film that changes shape between scenes, and any other
+model.
+
+External access: with one device registered, the page stayed on port 8765 as
+intended. The move to another port has host tests only. The 2025 TV from
+issue 19 has not tried it.
+
+Still to check on a TV: an in-place update from 1.2.10; a letterboxed film on
+screen capture, where the top and bottom lights should follow the picture and
+not the bars; the same account screen with the published installer; and
+everything still listed for 1.2.10 below.
+
+**1.2.10: prerelease. Frame startup and Art Mode stability remain under investigation.**
 On a 2022 Frame (LS03B) with 1.2.8, the TV rebooted once on entry to Art Mode while
 sync was active. A later pause and resume worked with the same options.
 Keeping artwork syncing also worked, although one return to the picture

@@ -60,14 +60,17 @@ and an Art Mode fallback for TVs that hide the Art app.
 
 ## Try it
 
-**[Overscan 1.2.10](https://github.com/burkben/Overscan/releases/tag/v1.2.10) is a prerelease.** The original light color returned
+**[Overscan 1.2.11](https://github.com/burkben/Overscan/releases/tag/v1.2.11) is a prerelease.** It addresses flashing lights
+with the color sampler, stepping lights on some still screens and an External
+access port that another app holds. The [changelog](CHANGELOG.md) says what has
+been checked on a TV. With 1.2.10, the original light color returned
 after sync on both the 2019 and 2022 Frames. A 2022 Frame running 1.2.8
 rebooted once while switching to Art Mode. Power-on recovery and Art Mode
 stability still need [device verification](docs/TESTING.md).
 If your TV becomes unstable, stop sync and leave it off.
 
-[Download the TV installer](https://github.com/burkben/Overscan/releases/download/v1.2.10/Overscan-1.2.10.tpk)
-and [SHA256SUMS](https://github.com/burkben/Overscan/releases/download/v1.2.10/SHA256SUMS).
+[Download the TV installer](https://github.com/burkben/Overscan/releases/download/v1.2.11/Overscan-1.2.11.tpk)
+and [SHA256SUMS](https://github.com/burkben/Overscan/releases/download/v1.2.11/SHA256SUMS).
 Follow the [installation and pairing guide](docs/INSTALL.md) to install a
 copy with Apps2Samsung. To build from source, see the [build guide](docs/BUILDING.md).
 
