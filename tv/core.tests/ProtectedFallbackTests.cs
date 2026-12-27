@@ -357,7 +357,7 @@ namespace TizenHueSync.Core.Tests
             tv.Picture = SwappingCheckerboard(tv, 20);
             Fresh(tv);
             // 11 still frames, 40 changing ones, then long enough to go back to the spots.
-            Run run = SamplerOnly(tv, done: r => r.Frames.Count >= 90);
+            Run run = SamplerOnly(tv, done: r => r.Frames.Count >= 120);
             var reads = tv.PointsX.Zip(tv.PointsY, (x, y) => (x, y)).ToList();
 
             // From two frames after the first swap until the last one, 16 points are read at 16 places.
@@ -369,8 +369,15 @@ namespace TizenHueSync.Core.Tests
             // still for a while every spot is read again, and the colours are the
             // medians they were before it moved.
             Assert.Equal(16 * 4, reads.Skip(reads.Count - 16 * 8).Distinct().Count());
-            Assert.Equal(run.Frames[9], run.Frames[89]);
-            Assert.All(run.Frames.Skip(80), raw => Assert.Equal(run.Frames[89], raw));
+            Assert.Equal(run.Frames[9], run.Frames[119]);
+            Assert.All(run.Frames.Skip(112), raw => Assert.Equal(run.Frames[119], raw));
+
+            // Going back to the medians is a fade, not a step: between the last
+            // frame at one spot and the medians, no frame moves a zone by more
+            // than a small part of the way.
+            int last = Enumerable.Range(0, 119).Last(n => !run.Frames[n].SequenceEqual(run.Frames[119]));
+            int first = Enumerable.Range(1, last - 1).Last(n => run.Frames[n].SequenceEqual(run.Frames[n - 1]));
+            Assert.True(last - first >= 12, "the fade took " + (last - first) + " frames");
         }
 
         [Fact]

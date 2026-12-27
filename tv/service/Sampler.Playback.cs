@@ -159,8 +159,7 @@ namespace HueSyncProbe
                 // A cold scaler may answer late. Discard the old picture and keep
                 // the edge sampler available until a fresh frame can be requested.
                 if (end - start > 2) return PlaybackSources.LateFrame;
-                int top = FindContentTop(frame.Y, w, h), bottom = FindContentBottom(frame.Y, w, h);
-                if (bottom - top < h / 8) { top = 0; bottom = h; }
+                FindContentArea(frame.Y, w, h, out int top, out int bottom);
                 var palettes = gatherPalette() ? new ColourPalette[(hc + vc) * 2] : null;
                 byte[] raw = BuildFrameWithMatrix(frame.Y, frame.UV, w, h, top, bottom, hc, vc, packet, palettes, true);
                 if (!Active()) return PlaybackSources.Interrupted;

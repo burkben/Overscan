@@ -35,6 +35,15 @@ The tested 2019 Frame path loads the TV's `libsec-video-capture.so.0` and captur
 bottom black bars and uses the outer 12% of the remaining picture. It keeps only
 the latest frame rather than queuing old pictures.
 
+The bars are found by row brightness, and the picture area in use changes only
+when a new reading repeats. A film's bars or a full picture, bright across the
+width at their first and last rows, are taken on the second frame. A reading
+with a soft edge, such as a picture that fades into black or a logo on a black
+screen, must hold for a second and differ from the area in use by more than a
+twelfth of the height. A side with no lit rows changes nothing. Before this,
+the area followed every frame, and on a screen that fades into black at the top
+the lights along that edge stepped several times a second.
+
 Average blends linear-light colors, gamut maps and smooths them. Dominant uses
 local hue distributions to choose a stronger color. Each Hue channel combines
 zones according to its configured light position. New setup uses the tested
