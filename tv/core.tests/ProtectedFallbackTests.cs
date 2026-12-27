@@ -98,6 +98,7 @@ namespace TizenHueSync.Core.Tests
             Field("_layoutBottom", true);
             Field("_samplerOnly", false);
             Field("_lowInputLagLogged", false);
+            Field("_heldFrames", 0L);
             Field("_menuOpened", false);
             Fallback.GetMethod("ResetTemporalState", Any).Invoke(null, new object[] { Zones });
         }
@@ -333,6 +334,59 @@ namespace TizenHueSync.Core.Tests
             // one white read. A median over four reads would still be black.
             Assert.All(run.Frames[12], value => Assert.Equal(255, value));
             Assert.All(run.Frames[13], value => Assert.Equal(255, value));
+        }
+
+        /// A checkerboard that is still for 11 frames, swaps black and white
+        /// every two frames for <paramref name="swaps"/> swaps, then is still.
+        static Func<int, int, int[]> SwappingCheckerboard(FakeTv tv, int swaps)
+        {
+            int changeAt = 16 + 10 * 8;
+            return (x, y) =>
+            {
+                int swap = tv.Sets <= changeAt ? 0 : Math.Min(swaps, (tv.Sets - changeAt - 1) / 16 + 1);
+                return (x / 64 + y / 64 + swap) % 2 == 0 ? new[] { 1023, 1023, 1023 } : new[] { 0, 0, 0 };
+            };
+        }
+
+        [Fact]
+        public void WhileThePictureKeepsChangingEachPointStaysAtOneSpot()
+        {
+            // Public issue 6 on 1.2.10: scrolling a page of thumbnails flashed the
+            // lights, each point showing a different spot's detail at every visit.
+            var tv = new FakeTv();
+            tv.Picture = SwappingCheckerboard(tv, 20);
+            Fresh(tv);
+            // 11 still frames, 40 changing ones, then long enough to go back to the spots.
+            Run run = SamplerOnly(tv, done: r => r.Frames.Count >= 90);
+            var reads = tv.PointsX.Zip(tv.PointsY, (x, y) => (x, y)).ToList();
+
+            // From two frames after the first swap until the last one, 16 points are read at 16 places.
+            int from = 16 + 12 * 8, until = 16 + 50 * 8;
+            Assert.Equal(16, reads.Skip(from).Take(until - from).Distinct().Count());
+            Assert.Contains("one spot each while the picture moves", (string)Fallback.GetProperty("SamplerReport", Any).GetValue(null));
+
+            // An even number of swaps ends on the first picture. Once it has been
+            // still for a while every spot is read again, and the colours are the
+            // medians they were before it moved.
+            Assert.Equal(16 * 4, reads.Skip(reads.Count - 16 * 8).Distinct().Count());
+            Assert.Equal(run.Frames[9], run.Frames[89]);
+            Assert.All(run.Frames.Skip(80), raw => Assert.Equal(run.Frames[89], raw));
+        }
+
+        [Fact]
+        public void AChangeWhileTheOtherSpotsAreReadAgainIsFollowedAtOnce()
+        {
+            var tv = new FakeTv();
+            // Two swaps, still from frame 15. The other spots are read again from
+            // about frame 23 to 35; the picture goes white in the middle of that.
+            Func<int, int, int[]> swapping = SwappingCheckerboard(tv, 2);
+            int whiteAt = 16 + 28 * 8;
+            tv.Picture = (x, y) => tv.Sets > whiteAt ? new[] { 1023, 1023, 1023 } : swapping(x, y);
+            Fresh(tv);
+            Run run = SamplerOnly(tv, done: r => r.Frames.Count >= 34);
+
+            Assert.Contains(run.Frames[28], value => value != 255);
+            Assert.All(run.Frames.Skip(31), raw => Assert.All(raw, value => Assert.Equal(255, value)));
         }
 
         [Fact]

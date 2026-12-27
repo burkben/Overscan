@@ -11,7 +11,8 @@ using TizenHueSync.Core;
 namespace HueSyncProbe
 {
     /// <summary>
-    /// The TV's local HTTP API on port 8765, for home automation.
+    /// The TV's local HTTP API, on port 8765 unless another app has it, for
+    /// home automation.
     ///
     /// <c>GET /v1/status</c> is unauthenticated and read-only. The
     /// <c>POST /v1/register</c> reply sends the new API key in clear text.
@@ -21,10 +22,20 @@ namespace HueSyncProbe
     /// The port is open only while it is in use: while a device is registered,
     /// or while External access shows a code. On a TV that never pairs a device,
     /// nothing listens.
+    ///
+    /// On some TVs another app already answers on 8765: the SmartThings hub
+    /// did on a 2025 set (public issue 19), and its TLS replies looked like a
+    /// broken API. While no device is registered, a port in use makes the API
+    /// take the next free one of <see cref="PortsTried"/>, and the page showing
+    /// the code shows that port. The choice is saved, so a device paired on it
+    /// finds it again. Once a device is registered the port never moves: a
+    /// busy port is retried instead, because the device only knows that one.
     /// </summary>
     sealed class LocalApi : IDisposable
     {
         public const int DefaultPort = 8765;
+        /// <summary>Ports tried in turn from the first, while no device is registered.</summary>
+        public const int PortsTried = 10;
         private const int MaxHeadBytes = 8192, MaxBodyBytes = 4096;
         // How long a client has to send a whole request.
         private const int RequestDeadlineMs = 5000;
@@ -45,6 +56,8 @@ namespace HueSyncProbe
         private TcpListener _listener;
         private Thread _acceptThread;
         private string _bindError;
+        private readonly int _firstPort;
+        private readonly Action<int> _portMoved;
         private int _port;
         private bool _disposed;
 
@@ -57,12 +70,15 @@ namespace HueSyncProbe
         /// <summary>
         /// Listens once <see cref="Refresh"/> finds a use for the port.
         /// <paramref name="setSync"/> turns sync on or off and returns null, or
-        /// a reason it could not.
+        /// a reason it could not. <paramref name="savedPort"/> is the port an
+        /// earlier run moved to, or 0; <paramref name="portMoved"/> saves a new one.
         /// </summary>
         public LocalApi(int port, ApiAccess access, Func<string> status, Func<bool, string> setSync, Action<string> log,
-            Func<string, ApiReply> settings = null)
+            Func<string, ApiReply> settings = null, int savedPort = 0, Action<int> portMoved = null)
         {
-            _port = port;
+            _firstPort = port;
+            _port = port != 0 && savedPort > port && savedPort < port + PortsTried ? savedPort : port;
+            _portMoved = portMoved;
             _bindAddress = port == 0 ? IPAddress.Loopback : IPAddress.Any;
             _access = access;
             _status = status;
@@ -100,27 +116,47 @@ namespace HueSyncProbe
 
         private void Listen()
         {
-            TcpListener listener = null;
-            try
+            // A registered device knows one port; only an unpaired TV may move.
+            bool mayMove = _firstPort != 0 && _access.ClientCount == 0;
+            int wanted = _port;
+            for (int n = -1; ; n++)
             {
-                listener = new TcpListener(_bindAddress, _port);
-                listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-                listener.Start();
-                // Port 0 (tests) picks a free port once; later opens reuse it.
-                _port = ((IPEndPoint)listener.LocalEndpoint).Port;
-                _listener = listener;
-                _bindError = null;
-                _acceptThread = new Thread(() => AcceptLoop(listener)) { IsBackground = true, Name = "huesync-api" };
-                _acceptThread.Start();
-                _log("API: listening on port " + _port + ".");
-            }
-            catch (Exception ex)
-            {
-                string error = ex is SocketException socket ? socket.SocketErrorCode.ToString() : ex.GetType().Name;
-                _listener = null;
-                try { listener?.Stop(); } catch (Exception) { }
-                if (error != _bindError) _log("API: could not listen on port " + _port + " (" + error + ").");
-                _bindError = error;
+                // The port in use first, then the others from the first one up.
+                int port = n < 0 ? wanted : _firstPort + n;
+                if (n >= 0 && port == wanted) continue;
+                TcpListener listener = null;
+                try
+                {
+                    listener = new TcpListener(_bindAddress, port);
+                    listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                    listener.Start();
+                    // Port 0 (tests) picks a free port once; later opens reuse it.
+                    _port = ((IPEndPoint)listener.LocalEndpoint).Port;
+                    _listener = listener;
+                    _bindError = null;
+                    _acceptThread = new Thread(() => AcceptLoop(listener)) { IsBackground = true, Name = "huesync-api" };
+                    _acceptThread.Start();
+                    if (n < 0) _log("API: listening on port " + _port + ".");
+                    else
+                    {
+                        _log("API: port " + wanted + " is in use by another app; listening on port " + _port + ".");
+                        try { _portMoved?.Invoke(_port); }
+                        catch (Exception ex) { _log("API: could not save port " + _port + " (" + ex.GetType().Name + ")."); }
+                    }
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    SocketException socket = ex as SocketException;
+                    string error = socket != null ? socket.SocketErrorCode.ToString() : ex.GetType().Name;
+                    _listener = null;
+                    try { listener?.Stop(); } catch (Exception) { }
+                    bool inUse = socket != null && socket.SocketErrorCode == SocketError.AddressAlreadyInUse;
+                    if (mayMove && inUse && n + 1 < PortsTried) continue;
+                    if (error != _bindError) _log("API: could not listen on port " + wanted + " (" + error + ").");
+                    _bindError = error;
+                    return;
+                }
             }
         }
 

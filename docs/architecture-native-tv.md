@@ -259,7 +259,8 @@ the result as `Sampler guard reset: …`.
 
 ## Local API
 
-The service answers HTTP on port 8765 of the local network. `GET /v1/status` is
+The service answers HTTP on port 8765 of the local network, or the next free
+port up to 8774 if another app holds 8765 before any device is registered. `GET /v1/status` is
 unauthenticated and read-only. A device registers with a six-character code that
 Settings → External access shows only while that page is open, and gets its own
 API key. The TV sends this key once, in the unencrypted registration reply.

@@ -1,6 +1,7 @@
 # Local API
 
-Overscan's TV service answers HTTP requests on port 8765 of the local network.
+Overscan's TV service answers HTTP requests on port 8765 of the local network,
+or on the next free port up to 8774 when [another app has 8765](#when-another-app-uses-port-8765).
 [Home Assistant](home-assistant.md) or another paired client can read
 settings, adjust sync and select a room while another input or app is on screen. Whether the service starts at
 boot depends on the TV. Where it does, the API answers before anyone opens the
@@ -24,6 +25,18 @@ closes it once the page is left.
 | `GET /v1/settings` | Digest | Reads settings, choices, rooms and Art Mode |
 | `POST /v1/settings/{field}/{value}` | Digest | Changes one setting |
 | `POST /v1/art-mode/{state}` | Digest | Reports artwork when the TV owner selected **Pause via API** |
+
+### When another app uses port 8765
+
+On some TVs another app already answers on port 8765. The TV's SmartThings hub
+did on a 2025 set: `curl` reported `Received HTTP/0.9 when not allowed`, because
+the hub answers in TLS. From the release after 1.2.10, if 8765 is taken when
+**Settings → External access** opens and no device is registered, Overscan
+listens on the next free port up to 8774. The address on that page and the
+`API:` line under **Help → Technical details → Power & API** show the port in
+use. Use it in place of 8765 in the examples below. The TV remembers it. While
+a device is registered the port does not move, since that device knows only the
+one it paired on; a busy port is retried and reported on the `API:` line.
 
 Every endpoint is under `/v1`. Paths without it answer 404. Every reply is
 JSON. Errors look like `{"error": "…"}`.

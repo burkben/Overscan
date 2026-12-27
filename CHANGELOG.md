@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+Neither change has run on a TV yet.
+
+- On TVs that use the color sampler, a moving picture is read at one fixed
+  spot per point again, as before 1.2.7. Scrolling a page of thumbnails made
+  the lights flash on an S95D with 1.2.10 ([#6](https://github.com/burkben/Overscan/issues/6)):
+  each point moved between its four spots while the picture changed, and showed
+  a different spot's detail at every visit. The four spots and their median
+  come back once the picture has held still for about a second, so a small
+  badge on a still menu is left out as before. Timings says how often the
+  single spot is in use.
+- External access moves to the next free port, up to 8774, when another app
+  already answers on 8765, and the pairing page shows the port in use. The
+  SmartThings hub held 8765 on a 2025 TV ([#19](https://github.com/burkben/Overscan/issues/19)).
+  The port is remembered, and it never moves while a device is registered.
+
 ## 1.2.10 — Prerelease
 
 [Download and installation notes](https://github.com/burkben/Overscan/releases/tag/v1.2.10)

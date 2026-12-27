@@ -28,6 +28,7 @@ namespace HueSyncProbe
         private static readonly Stopwatch StartupWatch = new Stopwatch();
         private volatile string _loadTiming = "";
         private const string ApiClientsKey = "huesync.api.clients.v2";
+        private const string ApiPortKey = "huesync.api.port";
         private LocalApi _api;
         private ApiAccess _apiAccess;
         private string _apiAddress, _apiForgotten;
@@ -88,7 +89,11 @@ namespace HueSyncProbe
             // shows a code.
             _apiAccess = new ApiAccess(() => Preference.Contains(ApiClientsKey) ? Preference.Get<string>(ApiClientsKey) : null,
                 value => Preference.Set(ApiClientsKey, value));
-            _api = new LocalApi(LocalApi.DefaultPort, _apiAccess, StatusJson, SetSyncFromApi, Log, SettingsFromApi);
+            int savedPort = 0;
+            try { if (Preference.Contains(ApiPortKey)) savedPort = Preference.Get<int>(ApiPortKey); }
+            catch (Exception) { }
+            _api = new LocalApi(LocalApi.DefaultPort, _apiAccess, StatusJson, SetSyncFromApi, Log, SettingsFromApi,
+                savedPort, port => Preference.Set(ApiPortKey, port));
             _api.Refresh();
         }
 
@@ -353,7 +358,7 @@ namespace HueSyncProbe
                 PanelProtocol.WriteSetup((key, value) => reply.ExtraData.Add(key, value), setup);
             if (_apiAccess != null)
                 PanelProtocol.WriteApi((key, value) => reply.ExtraData.Add(key, value), _apiAccess.Code,
-                    _apiAddress, LocalApi.DefaultPort, _apiAccess.LastRegistered, _apiAccess.ClientCount,
+                    _apiAddress, _api?.Port ?? LocalApi.DefaultPort, _apiAccess.LastRegistered, _apiAccess.ClientCount,
                     _apiAccess.Code == null ? null : _apiAccess.ClientNames);
             request.ReplyToLaunchRequest(reply, AppControlReplyResult.Succeeded);
         }
