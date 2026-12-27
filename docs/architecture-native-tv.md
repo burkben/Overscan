@@ -35,6 +35,15 @@ The tested 2019 Frame path loads the TV's `libsec-video-capture.so.0` and captur
 bottom black bars and uses the outer 12% of the remaining picture. It keeps only
 the latest frame rather than queuing old pictures.
 
+The bars are found by row brightness, and the picture area in use changes only
+when a new reading repeats. A film's bars or a full picture, bright across the
+width at their first and last rows, are taken on the second frame. A reading
+with a soft edge, such as a picture that fades into black or a logo on a black
+screen, must hold for a second and differ from the area in use by more than a
+twelfth of the height. A side with no lit rows changes nothing. Before this,
+the area followed every frame, and on a screen that fades into black at the top
+the lights along that edge stepped several times a second.
+
 Average blends linear-light colors, gamut maps and smooths them. Dominant uses
 local hue distributions to choose a stronger color. Each Hue channel combines
 zones according to its configured light position. New setup uses the tested
@@ -259,7 +268,8 @@ the result as `Sampler guard reset: …`.
 
 ## Local API
 
-The service answers HTTP on port 8765 of the local network. `GET /v1/status` is
+The service answers HTTP on port 8765 of the local network, or the next free
+port up to 8774 if another app holds 8765 before any device is registered. `GET /v1/status` is
 unauthenticated and read-only. A device registers with a six-character code that
 Settings → External access shows only while that page is open, and gets its own
 API key. The TV sends this key once, in the unencrypted registration reply.

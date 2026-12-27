@@ -161,7 +161,9 @@ frame has been captured, Timings says whether captured frames use the bottom
 edge; they leave it out when the room has no light along it.
 Once the TV's color sampler has been used, Timings also shows why (protected
 video or no full-frame capture), the slots, block size and settle time the TV
-reports for it, how many points it reads and whether the bottom edge is read. While
+reports for it, how many points it reads and whether the bottom edge is read. After
+the picture has moved, it adds the share of frames in which each point was read
+at one spot, not four: that is how a moving picture is read. While
 the sampler reports Game Mode (low input lag), Timings says so and how long
 it waits before each read: at least 35 ms, meant to stop the flicker Game Mode
 caused at the shorter wait.

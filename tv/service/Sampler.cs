@@ -251,6 +251,7 @@ namespace HueSyncProbe
                         refusals = 0;
                         _protectedActive = false;
                         _stillPicture.Restart();
+                        _contentArea.Restart();
                         LastSource = null;
                         status?.Paused();
 #if CAPTURE_MEASUREMENT
@@ -312,9 +313,7 @@ namespace HueSyncProbe
                             stageClock.Restart();
                             rawTop = FindContentTopRaw(y, w, h);
                             rawBot = FindContentBottomRaw(y, w, h);
-                            top = FindContentTop(y, w, h);
-                            bot = FindContentBottom(y, w, h);
-                            if (bot - top < h / 8) { top = 0; bot = h; }
+                            FindContentArea(y, w, h, out top, out bot);
                             ColourPalette[] palettes = gatherPalette() ? new ColourPalette[(hc + vc) * 2] : null;
                             byte[] raw = BuildFrame(y, uv, w, h, top, bot, hc, vc, packet, palettes);
                             analyseTicks += stageClock.ElapsedTicks;
@@ -441,6 +440,45 @@ namespace HueSyncProbe
             return h;
         }
 
+
+        /// Luma from which a point in the first or last rows of picture is clearly
+        /// brighter than a bar. An edge is sharp when at least half of those rows'
+        /// points are: picture across the width, not a fade into black, and not a
+        /// logo or a line of text on black.
+        const int SharpEdgeLuma = 24;
+        static readonly ContentAreaHold _contentArea = new ContentAreaHold();
+
+        /// <summary>
+        /// The rows of picture between letterbox bars, held steady from frame
+        /// to frame (see ContentAreaHold). A reading with no lit run on a side,
+        /// or with almost no picture between the bars, changes nothing.
+        /// </summary>
+        static void FindContentArea(byte[] y, int w, int h, out int top, out int bottom)
+        {
+            top = FindContentTop(y, w, h);
+            bottom = FindContentBottom(y, w, h);
+            int run = Config.LetterboxRunRows;
+            bool topSharp = false, bottomSharp = false;
+            bool known = bottom - top >= h / 8 && EdgeLit(y, w, top, run, out topSharp) && EdgeLit(y, w, bottom - run, run, out bottomSharp);
+            _contentArea.Apply(ref top, ref bottom, h, known, known && topSharp && bottomSharp, _frameClock());
+        }
+
+        /// Whether every one of <paramref name="rows"/> rows from <paramref name="from"/>
+        /// is lit, and whether at least half of their points are clearly bright.
+        static bool EdgeLit(byte[] y, int w, int from, int rows, out bool sharp)
+        {
+            int bright = 0, points = 0;
+            sharp = false;
+            for (int row = from; row < from + rows; row++)
+            {
+                if (RowMean(y, w, row) <= Config.LetterboxLumaThreshold) return false;
+                // The same points RowMean reads.
+                for (int column = 0, at = row * w; column < w; column += 8, points++)
+                    if (y[at + column] >= SharpEdgeLuma) bright++;
+            }
+            sharp = points > 0 && bright * 2 >= points;
+            return true;
+        }
 
         /// Unfiltered single-row detection, kept so the run filter cannot mask whatever
         /// is actually lighting rows inside the bar.
@@ -600,6 +638,7 @@ namespace HueSyncProbe
             _lastSmoothAt = DateTime.MinValue;
             _fastSmoothUntil = DateTime.MinValue;
             _stillPicture.Restart();
+            _contentArea.Restart();
             _stillPalettes = null;
         }
 

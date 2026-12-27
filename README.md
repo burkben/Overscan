@@ -1,10 +1,11 @@
 # Overscan
 
-**Your Hue lights, in time with your TV. Free and open source.**
+**Your Philips Hue lights, in time with your Samsung TV. Free and open source.**
 
-Overscan captures colors on a Samsung Tizen TV and streams them directly to a
-Philips Hue Bridge. Once installed, everything runs on the TV: no sync box or
-computer left running during playback.
+Overscan is Ambilight-style Hue sync for Samsung Tizen TVs, including The
+Frame. It captures colors from the picture on the TV and streams them directly
+to a Philips Hue Bridge. Once installed, everything runs on the TV: no Hue Sync
+Box, HDMI box or computer left running during playback.
 
 ![Overscan TV menu](docs/images/menu.png)
 
@@ -59,14 +60,17 @@ and an Art Mode fallback for TVs that hide the Art app.
 
 ## Try it
 
-**[Overscan 1.2.10](https://github.com/burkben/Overscan/releases/tag/v1.2.10) is a prerelease.** The original light color returned
+**[Overscan 1.2.11](https://github.com/burkben/Overscan/releases/tag/v1.2.11) is a prerelease.** It addresses flashing lights
+with the color sampler, stepping lights on some still screens and an External
+access port that another app holds. The [changelog](CHANGELOG.md) says what has
+been checked on a TV. With 1.2.10, the original light color returned
 after sync on both the 2019 and 2022 Frames. A 2022 Frame running 1.2.8
 rebooted once while switching to Art Mode. Power-on recovery and Art Mode
 stability still need [device verification](docs/TESTING.md).
 If your TV becomes unstable, stop sync and leave it off.
 
-[Download the TV installer](https://github.com/burkben/Overscan/releases/download/v1.2.10/Overscan-1.2.10.tpk)
-and [SHA256SUMS](https://github.com/burkben/Overscan/releases/download/v1.2.10/SHA256SUMS).
+[Download the TV installer](https://github.com/burkben/Overscan/releases/download/v1.2.11/Overscan-1.2.11.tpk)
+and [SHA256SUMS](https://github.com/burkben/Overscan/releases/download/v1.2.11/SHA256SUMS).
 Follow the [installation and pairing guide](docs/INSTALL.md) to install a
 copy with Apps2Samsung. To build from source, see the [build guide](docs/BUILDING.md).
 

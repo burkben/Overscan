@@ -459,6 +459,95 @@ namespace TizenHueSync.Core.Tests
             Assert.StartsWith("HTTP/1.1 200 OK", Send("GET /v1/status HTTP/1.1\r\n\r\n"));
         }
 
+        /// A port another app holds, with the one after it free.
+        private static System.Net.Sockets.TcpListener BusyPort(out int port)
+        {
+            var blocker = new TcpListener(System.Net.IPAddress.Any, 0) { ExclusiveAddressUse = true };
+            blocker.Start();
+            port = ((System.Net.IPEndPoint)blocker.LocalEndpoint).Port;
+            return blocker;
+        }
+
+        [Fact]
+        public void WithNoDeviceRegisteredABusyPortMovesTheApiToTheNextOneAndSavesIt()
+        {
+            // Public issue 19: the TV's SmartThings hub answered on 8765 with TLS.
+            var log = new List<string>();
+            var saved = new List<int>();
+            TcpListener blocker = BusyPort(out int port);
+            try
+            {
+                var access = new ApiAccess(() => null, _ => { });
+                using var api = new LocalApi(port, access, () => "{\"state\":\"off\"}", _ => null, log.Add, null, 0, saved.Add);
+                access.OpenPairing();
+                api.Refresh();
+                Assert.True(api.Listening);
+                Assert.Equal(port + 1, api.Port);
+                Assert.Equal(new[] { port + 1 }, saved);
+                Assert.StartsWith("API: port " + (port + 1) + ",", api.Report);
+                Assert.Contains("API: port " + port + " is in use by another app; listening on port " + (port + 1) + ".", log);
+                using (var client = new TcpClient())
+                {
+                    client.Connect(System.Net.IPAddress.Loopback, port + 1);
+                    byte[] request = Encoding.ASCII.GetBytes("GET /v1/status HTTP/1.1\r\n\r\n");
+                    client.GetStream().Write(request, 0, request.Length);
+                    var reply = new byte[15];
+                    int read = 0;
+                    while (read < reply.Length)
+                    {
+                        int n = client.GetStream().Read(reply, read, reply.Length - read);
+                        if (n <= 0) break;
+                        read += n;
+                    }
+                    Assert.Equal("HTTP/1.1 200 OK", Encoding.ASCII.GetString(reply, 0, read));
+                }
+            }
+            finally { blocker.Stop(); }
+        }
+
+        [Fact]
+        public void ARegisteredDeviceKeepsItsPortWhenThatPortIsBusy()
+        {
+            var saved = new List<int>();
+            TcpListener blocker = BusyPort(out int port);
+            try
+            {
+                string stored = null;
+                var access = new ApiAccess(() => stored, value => stored = value);
+                string code = access.OpenPairing();
+                Assert.Equal(ApiRegistration.Registered, access.Register(code, "Home Assistant", out _, out _));
+                access.ClosePairing();
+                using var api = new LocalApi(port, access, () => "{}", _ => null, _ => { }, null, 0, saved.Add);
+                api.Refresh();
+                Assert.False(api.Listening);
+                Assert.Equal(port, api.Port);
+                Assert.Empty(saved);
+                Assert.StartsWith("API: could not listen on port " + port + " (", api.Report);
+            }
+            finally { blocker.Stop(); }
+        }
+
+        [Fact]
+        public void ASavedPortIsUsedFirstAndOneOutsideTheRangeIsIgnored()
+        {
+            TcpListener free = BusyPort(out int port);
+            free.Stop();
+            var access = new ApiAccess(() => null, _ => { });
+            access.OpenPairing();
+            using (var api = new LocalApi(port, access, () => "{}", _ => null, _ => { }, null, port + 1))
+            {
+                api.Refresh();
+                Assert.True(api.Listening);
+                Assert.Equal(port + 1, api.Port);
+            }
+            using (var api = new LocalApi(port, access, () => "{}", _ => null, _ => { }, null, port + LocalApi.PortsTried))
+            {
+                api.Refresh();
+                Assert.True(api.Listening);
+                Assert.Equal(port, api.Port);
+            }
+        }
+
         [Fact]
         public void ABindFailureIsReportedNotThrown()
         {

@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.2.11 — Prerelease
+
+[Download and installation notes](https://github.com/burkben/Overscan/releases/tag/v1.2.11)
+
+Checked on a 2022 Frame, in test builds of this source: the color sampler
+change during a copy-protected film, and External access staying on 8765 with
+a device registered. The still account screen below stopped stepping in a test
+build; a later adjustment for soft edges was checked only against the readings
+recorded on that screen. Not yet checked on a TV: this installer, a film with
+black bars after the picture-area change, the move to another port, and the
+color sampler change on the S95D that reported the flashing.
+
+- On TVs that use the color sampler, a moving picture is read at one fixed
+  spot per point again, as before 1.2.7. Scrolling a page of thumbnails made
+  the lights flash on an S95D with 1.2.10 ([#6](https://github.com/burkben/Overscan/issues/6)):
+  each point moved between its four spots while the picture changed, and showed
+  a different spot's detail at every visit. The four spots and their median
+  come back once the picture has held still for about a second, as a fade over
+  about two seconds, so a small badge on a still menu is left out as before.
+  Timings says how often the single spot is in use.
+- With screen capture, the lights no longer step several times a second on a
+  still screen that fades into black at the top or bottom. On an app's account
+  screen on a 2022 Frame, black at the top with a small logo, the detected top
+  of the picture moved between row 0 and row 50 of 360 from frame to frame, and
+  the strip read for the top edge moved on and off the logo. The picture area
+  now changes only when a new reading repeats: on the second frame for a film's
+  bars or a full picture, after a second for a soft edge. The reading itself is
+  unchanged, so that screen's lights still show only what its edges hold.
+- External access moves to the next free port, up to 8774, when another app
+  already answers on 8765, and the pairing page shows the port in use. The
+  SmartThings hub held 8765 on a 2025 TV ([#19](https://github.com/burkben/Overscan/issues/19)).
+  The port is remembered, and it never moves while a device is registered.
+
 ## 1.2.10 — Prerelease
 
 [Download and installation notes](https://github.com/burkben/Overscan/releases/tag/v1.2.10)

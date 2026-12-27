@@ -47,8 +47,21 @@ namespace HueSyncProbe
     /// So each read is compared with the last one at the same spot, which on
     /// a still picture is identical however detailed the picture is. When
     /// half or more of a frame's compared reads differ sharply the picture
-    /// has changed, and every point falls back to its latest read alone, as
-    /// before this change. A slow drift is followed about two visits late.
+    /// has changed, and every point falls back to its latest read alone. A
+    /// slow drift is followed about two visits late.
+    ///
+    /// While the picture keeps changing, a point stays at the spot it read
+    /// last. Moving on while every point showed its latest read alone turned
+    /// the detail between spots into flicker: scrolling a page of thumbnails
+    /// flashed the lights (public issue 6, on 1.2.10). A moving picture is
+    /// therefore read as it was before the spots, one fixed block per point.
+    /// Once the reads at those blocks have agreed for QuietFrames frames,
+    /// every other visit reads one of the point's other spots again, without
+    /// using it yet. When all are read and the picture has still not changed,
+    /// the points go back to the median of their spots. A point's one spot
+    /// and its median can differ in colour, so that return is a fade over
+    /// BlendFrames frames; made at once, it showed as the lights dimming a
+    /// couple of seconds after a film came to rest (2022 Frame, test build).
     /// </summary>
     static partial class Sampler
     {
@@ -69,6 +82,14 @@ namespace HueSyncProbe
         /// share a row or a column.
         static readonly double[] JitterAlong = { -0.375, 0.125, -0.125, 0.375 };
         static readonly double[] JitterInward = { 0.125, 0.625, 0.875, 0.375 };
+        /// Frames in a row without a change before a moving picture's other spots are read again.
+        const int QuietFrames = 8;
+        /// Frames over which the points fade from their one spot back to the median: about two seconds.
+        const int BlendFrames = 24;
+        /// Spots: each visit reads the next spot and a point is the median of them.
+        /// Held: the picture is changing and each point keeps to one spot.
+        /// Refilling: it has stopped, and the other spots are being read again.
+        const int Spots = 0, Held = 1, Refilling = 2;
         const int RoundFailuresBeforeRest = 24, RestSeconds = 30;
 
         static ColourSampler _colourSampler;
@@ -98,6 +119,16 @@ namespace HueSyncProbe
         static bool[] _spotRead, _spotUsed;
         /// Per point: the spot the next visit reads, the one being read, and the last one read.
         static int[] _pointNext, _pointSpot, _pointLatest;
+        /// The spot each point keeps to while the picture changes, and whether
+        /// its next visit while refilling reads that spot or another.
+        static int[] _pointHeld;
+        static bool[] _pointRefill;
+        static int _spotMode, _quietFrames;
+        /// Each point's colour when the points went back to the median, and how
+        /// far the fade from it has got: 0 is that colour, 1 the median alone.
+        static double[] _pointFrom;
+        static double _blend = 1;
+        static long _heldFrames;
 
         /// <summary>
         /// Publishes sampler frames for a while. True when the caller should go
@@ -155,9 +186,8 @@ namespace HueSyncProbe
                             if (!_running || token.IsCancellationRequested || !shouldCapture()) return true;
                             int point = round + slot * rounds;
                             if (point >= _layoutPoints) continue;
-                            int spot = _pointNext[point];
+                            int spot = NextSpot(point);
                             _pointSpot[point] = spot;
-                            _pointNext[point] = (spot + 1) % JitterSpots;
                             int at = point * JitterSpots + spot;
                             if (sampler.Set(slot, _pointX[at], _pointY[at]) != 0) failed = true;
                         }
@@ -186,9 +216,8 @@ namespace HueSyncProbe
                         return false;
                     }
                     sampler.Proven();
-                    // The picture changed under at least half of the reads that could
-                    // tell: follow it at once instead of waiting for the medians.
-                    if (compared >= 2 && changed * 2 >= compared) KeepLatestReadsOnly();
+                    FollowChange(compared, changed);
+                    if (_spotMode != Spots) _heldFrames++;
                     long returned = Stopwatch.GetTimestamp();
                     _lastPassMs = (returned - started) * 1000.0 / Stopwatch.Frequency;
                     if (AllPointsValid())
@@ -295,8 +324,13 @@ namespace HueSyncProbe
                 string text = "Color sampler (" + (_samplerOnly ? "no full-frame capture" : _usingAlternative ? "alternative video fallback" : "copy-protected picture") + "): "
                     + _colourSamplerStatus;
                 if (_pointX != null)
+                {
                     text += "; " + _layoutPoints + " points, " + JitterSpots + " spots each"
                         + (_layoutBottom ? "" : ", bottom edge not read");
+                    long held = _heldFrames, frames = _protectedFrames;
+                    if (held > 0 && frames > 0)
+                        text += "; one spot each while the picture moves (" + Math.Min(100, held * 100 / frames) + "% of frames)";
+                }
                 ColourSampler sampler = _colourSampler;
                 if (sampler != null && sampler.LowInputLag != 0)
                     text += "; Game Mode (low input lag " + sampler.LowInputLag + "), waiting " + sampler.SettleMs + " ms per read";
@@ -322,6 +356,74 @@ namespace HueSyncProbe
             {
                 _pointNext[point] = point % JitterSpots;
                 _pointLatest[point] = -1;
+                _pointHeld[point] = -1;
+            }
+            _spotMode = Spots;
+            _quietFrames = 0;
+            _blend = 1;
+        }
+
+        /// The spot this visit to <paramref name="point"/> reads.
+        static int NextSpot(int point)
+        {
+            int held = _pointHeld[point];
+            if (_spotMode == Spots || held < 0)
+            {
+                int spot = _pointNext[point];
+                _pointNext[point] = (spot + 1) % JitterSpots;
+                return spot;
+            }
+            if (_spotMode == Held) return held;
+            // Refilling: the held spot and a spot not read since the picture
+            // moved take turns, so the held one can still tell a new change.
+            _pointRefill[point] = !_pointRefill[point];
+            if (_pointRefill[point])
+                for (int n = 1; n < JitterSpots; n++)
+                {
+                    int other = (held + n) % JitterSpots;
+                    if (!_spotRead[point * JitterSpots + other]) return other;
+                }
+            return held;
+        }
+
+        /// After a frame's reads, of which <paramref name="compared"/> could be
+        /// set against an earlier read at the same spot and <paramref name="changed"/>
+        /// differed sharply: decides how the next frames are read.
+        static void FollowChange(int compared, int changed)
+        {
+            if (_spotMode == Spots)
+            {
+                // The picture changed under at least half of the reads that could
+                // tell: follow it at once instead of waiting for the medians.
+                if (compared >= 2 && changed * 2 >= compared) HoldSpots();
+                else if (_blend < 1) _blend = Math.Min(1, _blend + 1.0 / BlendFrames);
+                return;
+            }
+            // One odd read in a frame is not the picture moving.
+            if (changed > 0 && changed * 4 >= compared)
+            {
+                if (_spotMode == Refilling) HoldSpots();
+                _quietFrames = 0;
+                return;
+            }
+            if (compared == 0) return;
+            if (_spotMode == Held)
+            {
+                if (++_quietFrames < QuietFrames) return;
+                _spotMode = Refilling;
+                for (int point = 0; point < _layoutPoints; point++) _pointRefill[point] = point % 2 == 0;
+                return;
+            }
+            for (int at = 0; at < _layoutPoints * JitterSpots; at++) if (!_spotRead[at]) return;
+            // Every spot has been read since the picture last changed.
+            _spotMode = Spots;
+            Array.Copy(_pointLinear, _pointFrom, _pointLinear.Length);
+            _blend = 0;
+            for (int point = 0; point < _layoutPoints; point++)
+            {
+                for (int spot = 0; spot < JitterSpots; spot++) _spotUsed[point * JitterSpots + spot] = true;
+                _pointNext[point] = (_pointHeld[point] + 1) % JitterSpots;
+                CombineSpots(point);
             }
         }
 
@@ -342,20 +444,34 @@ namespace HueSyncProbe
             }
             _spotLinear[i] = r; _spotLinear[i + 1] = g; _spotLinear[i + 2] = b;
             _spotRead[at] = true;
-            _spotUsed[at] = true;
-            _pointLatest[point] = spot;
+            // A spot read again while refilling is not used until all of them are.
+            bool used = _spotMode == Spots || spot == _pointHeld[point] || _pointHeld[point] < 0;
+            _spotUsed[at] = used;
+            if (used) _pointLatest[point] = spot;
             _pointValid[point] = true;
             CombineSpots(point);
         }
 
-        /// After a changed picture: every point's colour is its latest read alone.
-        /// The other reads stay as what was last seen at their spots.
-        static void KeepLatestReadsOnly()
+        /// After a changed picture: every point's colour is its latest read
+        /// alone, and it keeps to that spot. What the other spots last showed
+        /// is of an earlier picture and is forgotten.
+        static void HoldSpots()
         {
+            _spotMode = Held;
+            _quietFrames = 0;
+            // A changed picture is followed at once, whatever fade was under way.
+            _blend = 1;
             for (int point = 0; point < _layoutPoints; point++)
             {
+                int held = _pointLatest[point];
+                _pointHeld[point] = held;
+                if (held < 0) continue;
                 for (int spot = 0; spot < JitterSpots; spot++)
-                    _spotUsed[point * JitterSpots + spot] = spot == _pointLatest[point];
+                {
+                    int at = point * JitterSpots + spot;
+                    _spotUsed[at] = spot == held;
+                    if (spot != held) _spotRead[at] = false;
+                }
                 CombineSpots(point);
             }
         }
@@ -471,6 +587,7 @@ namespace HueSyncProbe
 
             _pointX = pointX; _pointY = pointY; _zoneBefore = before; _zoneAfter = after; _zoneWeight = weight;
             _pointLinear = new double[points * 3];
+            _pointFrom = new double[points * 3];
             _pointValid = new bool[points];
             _spotLinear = new double[points * JitterSpots * 3];
             _spotRead = new bool[points * JitterSpots];
@@ -478,6 +595,8 @@ namespace HueSyncProbe
             _pointNext = new int[points];
             _pointSpot = new int[points];
             _pointLatest = new int[points];
+            _pointHeld = new int[points];
+            _pointRefill = new bool[points];
             ForgetReads();
             _layoutPoints = points;
             _layoutZones = zones;
@@ -491,14 +610,21 @@ namespace HueSyncProbe
         static byte[] BuildSampledFrame(byte[] packet)
         {
             var targets = new double[_layoutZones * 3];
+            // While the points fade back to their medians, a frame shows the mix.
+            double[] points = _pointLinear;
+            if (_blend < 1)
+            {
+                points = new double[_pointLinear.Length];
+                for (int i = 0; i < points.Length; i++) points[i] = _pointFrom[i] + (_pointLinear[i] - _pointFrom[i]) * _blend;
+            }
             for (int zone = 0; zone < _layoutZones; zone++)
             {
                 int a = _zoneBefore[zone] * 3, b = _zoneAfter[zone] * 3;
                 double w = _zoneWeight[zone];
                 LinearRgb colour = HueGamut.Map(new LinearRgb(
-                    _pointLinear[a] + (_pointLinear[b] - _pointLinear[a]) * w,
-                    _pointLinear[a + 1] + (_pointLinear[b + 1] - _pointLinear[a + 1]) * w,
-                    _pointLinear[a + 2] + (_pointLinear[b + 2] - _pointLinear[a + 2]) * w));
+                    points[a] + (points[b] - points[a]) * w,
+                    points[a + 1] + (points[b + 1] - points[a + 1]) * w,
+                    points[a + 2] + (points[b + 2] - points[a + 2]) * w));
                 targets[zone * 3] = colour.R;
                 targets[zone * 3 + 1] = colour.G;
                 targets[zone * 3 + 2] = colour.B;

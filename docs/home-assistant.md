@@ -198,6 +198,9 @@ session or override a screen-off hold.
 - **No reply after power-on**. On some models Tizen starts the service only
   after you open Overscan. Check the TV's address and the port in
   **Help → Technical details → Power & API**. A closed port cannot wake the TV.
+- **`Received HTTP/0.9 when not allowed`, or a TLS or certificate error**.
+  Another app on the TV answers on port 8765; the SmartThings hub does on some
+  sets. See [When another app uses port 8765](api.md#when-another-app-uses-port-8765).
 - **401 or a missing key**. On the TV, open **External access**. Use LEFT or
   RIGHT to choose the affected registration by name, press OK and confirm
   **Forget device**. Pair that client again. The other clients keep their keys.
